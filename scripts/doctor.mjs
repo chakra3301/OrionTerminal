@@ -37,7 +37,6 @@ if (version("codex")) {
 }
 version("gemini");
 add("Gemini OAuth file", existsSync(resolve(homedir(), ".gemini/oauth_creds.json")), "Presence only; does not validate or refresh credentials");
-add("Cursor SDK", existsSync(resolve(root, "node_modules/@cursor/sdk/package.json")), "API key and model access must be tested in Control Panel");
 version("typescript-language-server");
 version("pyright");
 version("rust-analyzer");
@@ -45,7 +44,7 @@ version("rust-analyzer");
 const notes = [
   "No credentials are printed, installed, changed, or copied; no AI request is made.",
   "CLI login status is not proof of a successful model/tool call.",
-  "API, local-model, Cursor, and Command/pi credentials need their own live checks.",
+  "API, local-model, and Command/pi credentials need their own live checks.",
   "Release readiness also requires dependency review and packaged desktop smoke tests.",
 ];
 if (process.argv.includes("--json")) console.log(JSON.stringify({ results, notes }, null, 2));

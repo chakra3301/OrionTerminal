@@ -37,7 +37,7 @@ pub fn codex_args(model: &str, cwd: &str, session_id: Option<&str>) -> Vec<Strin
     ]
 }
 
-fn restrict_args(args: &mut Vec<String>, tools: &[String]) {
+fn restrict_args(args: &mut Vec<String>, tools: &[String], strict: bool) {
     let shell = tools.iter().any(|t| t == "Bash");
     if !shell {
         if let Some(at) = args.iter().position(|arg| arg == "workspace-write") { args[at] = "read-only".into(); }
@@ -53,7 +53,26 @@ fn restrict_args(args: &mut Vec<String>, tools: &[String]) {
     extra.extend(["--enable".into(), "code_mode_host".into()]);
     // 0.154 keeps unified_exec enabled; ShellTool gates both execution paths.
     if !shell { extra.extend(["--disable".into(), "shell_tool".into()]); }
+    if strict {
+        // exec resume has no -s flag. Reapply the read-only policy through
+        // the reviewed CLI's config override as well as the scoped MCP grants.
+        extra.extend([
+            "-c".into(), "sandbox_mode=\"read-only\"".into(),
+            "-c".into(), "agents.max_threads=1".into(),
+        ]);
+        for feature in ["goals", "multi_agent_v2", "default_mode_request_user_input", "tool_call_mcp_elicitation"] {
+            extra.extend(["--disable".into(), feature.into()]);
+        }
+    }
     args.splice(1..1, extra);
+}
+
+pub(super) fn working_dir(project_root: Option<&str>) -> String {
+    project_root
+        .filter(|path| !path.trim().is_empty())
+        .map(str::to_owned)
+        .or_else(|| std::env::var("HOME").ok())
+        .unwrap_or_else(|| ".".into())
 }
 
 /// MCP secrets travel through the child environment, never command arguments.
@@ -66,22 +85,20 @@ pub fn prepare(
     system_append: &str,
     allowed_tools: Option<&[String]>,
     ui_run_id: Option<&str>,
+    scoped_fx: bool,
+    strict_toolless: bool,
 ) -> Result<SpawnSpec, String> {
     crate::mcp_grants::orion_only(allowed_tools)?;
-    if allowed_tools.is_some() && session_id.is_some_and(|id| !id.is_empty()) {
+    if !scoped_fx && allowed_tools.is_some() && session_id.is_some_and(|id| !id.is_empty()) {
         return Err("Restricted Codex turns must start fresh with text history, not resume an older sandbox policy.".into());
     }
     if allowed_tools.is_some_and(|ts| ts.iter().any(|t| t == "WebFetch") && !ts.iter().any(|t| t == "WebSearch")) {
         return Err("Codex cannot enforce a fetch-only web grant. Choose a connector with separate WebFetch support.".into());
     }
-    let cwd = project_root
-        .filter(|p| !p.trim().is_empty())
-        .map(|p| p.to_string())
-        .or_else(|| std::env::var("HOME").ok())
-        .unwrap_or_else(|| ".".into());
+    let cwd = working_dir(project_root);
 
     let mut args = codex_args(model, &cwd, session_id);
-    if let Some(tools) = allowed_tools { restrict_args(&mut args, tools); }
+    if let Some(tools) = allowed_tools { restrict_args(&mut args, tools, scoped_fx || strict_toolless); }
     let server = crate::mcp_config::scoped_server(app, allowed_tools, ui_run_id)?;
     let overrides = mcp_overrides(&server);
     args.splice(1..1, overrides);
@@ -128,7 +145,7 @@ mod codex_args_tests {
     #[test]
     fn restricted_turns_disable_native_execution_and_cloud_capabilities() {
         let mut args = codex_args("model", "/proj", None);
-        restrict_args(&mut args, &[]);
+        restrict_args(&mut args, &[], false);
         assert!(args.windows(2).any(|w| w == ["-s", "read-only"]));
         assert!(args.contains(&"web_search=\"disabled\"".into()));
         assert!(args.contains(&"approval_policy=\"never\"".into()));
@@ -156,7 +173,7 @@ mod codex_args_tests {
     #[test]
     fn shell_and_web_access_require_explicit_grants() {
         let mut args = codex_args("model", "/proj", None);
-        restrict_args(&mut args, &["Bash".into(), "WebSearch".into()]);
+        restrict_args(&mut args, &["Bash".into(), "WebSearch".into()], false);
         assert!(args.windows(2).any(|w| w == ["-s", "workspace-write"]));
         assert!(!args.windows(2).any(|w| w == ["--disable", "shell_tool"]));
         assert!(args.contains(&"web_search=\"live\"".into()));
@@ -188,5 +205,19 @@ mod codex_args_tests {
         assert!(!a.contains(&"-s".to_string()));
         assert!(!a.contains(&"-C".to_string()));
         assert_eq!(a.last().map(String::as_str), Some("-"));
+    }
+
+    #[test]
+    fn scoped_fx_resume_reapplies_read_only_with_no_shell_or_web() {
+        let mut args = codex_args("model", "/fx", Some("original"));
+        restrict_args(&mut args, &["mcp__orion__orion_fx_get_scene".into()], true);
+        assert_eq!(args[0], "exec");
+        assert!(args.windows(2).any(|w| w == ["resume", "original"]));
+        assert!(args.contains(&"sandbox_mode=\"read-only\"".into()));
+        assert!(args.contains(&"agents.max_threads=1".into()));
+        assert!(args.contains(&"web_search=\"disabled\"".into()));
+        assert!(args.windows(2).any(|w| w == ["--disable", "shell_tool"]));
+        assert!(!args.contains(&"-s".into()));
+        assert!(!args.contains(&"-C".into()));
     }
 }

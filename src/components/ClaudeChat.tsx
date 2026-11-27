@@ -22,6 +22,8 @@ import { ASSET_DRAG_MIME } from "@/lib/dragMimes";
 import { useFileDropZone } from "@/lib/fileDrop";
 import { ModelSelect } from "@/components/ModelSelect";
 import { AiActivity, OrionOrb } from "@/components/effects/OrionOrb";
+import { useAgentFollowUp } from "@/features/agents/useAgentFollowUp";
+import { AgentFollowUpNotice } from "@/features/agents/AgentFollowUpNotice";
 // Type-only — keeps ClaudeChat decoupled from any provider implementation.
 import type {
   ContextChip,
@@ -45,6 +47,7 @@ export type ClaudeChatMessage = {
   id: string;
   role: "user" | "assistant";
   content: ReactNode | string;
+  editResult?: string;
   pending?: boolean;
   planning?: boolean;
   pills?: ClaudeChatPill[];
@@ -62,10 +65,20 @@ export type ClaudeChatProps = {
   disabledReason?: string | null;
   messages: ClaudeChatMessage[];
   running?: boolean;
+  fabricating?: boolean;
   cost?: number;
-  onSend: (text: string, chips?: ContextChip[]) => void | Promise<void>;
+  onSend: (text: string, chips?: ContextChip[]) => void | boolean | Promise<void | boolean>;
   onCancel?: () => void;
   onNewChat?: () => void;
+  sessionScope?: string;
+  sessionOwnerId?: string;
+  persistFollowUpChat?: (createOnly: boolean) => Promise<void>;
+  turnError?: string | null;
+  onSteer?: (text: string) => Promise<void>;
+  queuedSteering?: string;
+  unsentSteering?: string;
+  clearUnsentSteering?: () => void;
+  onFork?: (messageId: string) => Promise<void>;
   /** When provided, typing `@` in the input opens the context picker. */
   contextSearch?: (query: string) => Promise<ContextSuggestion[]>;
   composerAccessory?: (disabled: boolean) => ReactNode;
@@ -75,6 +88,8 @@ export type ClaudeChatProps = {
    * composer at the top until the chat has messages.
    */
   variant?: "rail" | "agent";
+  /** The surrounding window already identifies the assistant. */
+  compactRail?: boolean;
   /** Agent variant: the conversation title shown in the header. */
   title?: string;
   /** Agent variant: extra header buttons (history, more…). */
@@ -182,6 +197,7 @@ function PlanningBlock({
 }
 
 export function ClaudeChat(props: ClaudeChatProps) {
+  const compactRail = props.compactRail === true;
   const {
     name,
     subtitle,
@@ -199,6 +215,15 @@ export function ClaudeChat(props: ClaudeChatProps) {
   } = props;
 
   const [input, setInput] = useState("");
+  const { unsentSteering, clearUnsentSteering } = props;
+  const restoredSteering = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (unsentSteering && restoredSteering.current !== unsentSteering) {
+      setInput(current => current ? `${unsentSteering}\n${current}` : unsentSteering);
+    }
+    restoredSteering.current = unsentSteering;
+    if (unsentSteering) clearUnsentSteering?.();
+  }, [unsentSteering, clearUnsentSteering]);
   const [sendError, setSendError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const submitInFlight = useRef(false);
@@ -281,33 +306,85 @@ export function ClaudeChat(props: ClaudeChatProps) {
     if (followOutput.current) el.scrollTop = el.scrollHeight;
   }, [messages, running]);
 
-  const send = async (text?: string) => {
+  const send = async (text?: string, savedChips?: ContextChip[]) => {
     const value = (text ?? input).trim();
-    if (!value || running || disabledReason || submitInFlight.current) return;
-    const attached = chips;
+    if (!value || running || disabledReason || submitInFlight.current) return false;
+    const attached = savedChips ?? chips;
     const generation = lifetime.current;
     submitInFlight.current = true;
     setSubmitting(true);
     setSendError(null);
     followOutput.current = true;
-    setInput("");
-    setChips([]);
+    if (savedChips === undefined) {
+      setInput("");
+      setChips([]);
+    }
     closePicker();
     try {
-      await onSend(value, attached.length > 0 ? attached : undefined);
+      return await onSend(value, attached.length > 0 ? attached : undefined) !== false;
     } catch (error) {
       if (generation === lifetime.current) {
         setSendError(error instanceof Error ? error.message : String(error));
-        setInput((current) => current || value);
-        setChips((current) => current.length ? current : attached);
+        if (savedChips === undefined) {
+          setInput((current) => current || value);
+          setChips((current) => [...attached, ...current.filter(chip => !attached.some(item => item.id === chip.id))]);
+        }
       }
+      return false;
     } finally {
       submitInFlight.current = false;
       if (generation === lifetime.current) setSubmitting(false);
     }
   };
+  const followUp = useAgentFollowUp({
+    surface: props.appId,
+    ownerId: props.sessionOwnerId,
+    scope: props.sessionScope ?? "",
+    waiting: !!running,
+    ready: !submitting && !disabledReason,
+    previousFailed: !running && !!(sendError || props.turnError),
+    prepare: async () => props.persistFollowUpChat?.(true),
+    send: async ({ text, attached }) => {
+      if (!await send(text, attached ?? [])) return false;
+      await props.persistFollowUpChat?.(false);
+      return true;
+    },
+    restore: ({ text, attached = [] }, sameScope) => {
+      setInput(current => current ? `${text}\n${current}` : text);
+      if (sameScope) {
+        setChips(current => [...attached, ...current.filter(chip => !attached.some(item => item.id === chip.id))]);
+      }
+    },
+  });
+  const queueDraft = async () => {
+    if (!input.trim() || !await followUp.enqueue({ text: input.trim(), attached: chips })) return;
+    setInput(current => current === input ? "" : current);
+    setChips(current => current === chips ? [] : current);
+    closePicker();
+  };
+  const steer = async () => {
+    const text = input.trim();
+    if (!text || chips.length || !props.onSteer) return;
+    setInput("");
+    setSendError(null);
+    const generation = lifetime.current;
+    try { await props.onSteer(text); }
+    catch (error) {
+      if (generation !== lifetime.current) return;
+      setInput(current => current ? `${text}\n${current}` : text);
+      setSendError(error instanceof Error ? error.message : String(error));
+    }
+  };
+  const stop = () => {
+    followUp.hold();
+    onCancel?.();
+  };
 
   const streaming = running && messages.some(m => m.role === "assistant" && m.pending && hasChatContent(m.content) && m.content !== "…");
+  const activity = running && <div className="ot-ai-progress">
+    <AiActivity state={props.fabricating ? "shaping" : streaming ? "composing" : "solving"}
+      label={props.fabricating ? "Fabricating…" : streaming ? "responding" : "thinking"} />
+  </div>;
 
   const agent = props.variant === "agent";
   const showOpening = messages.length === 0 && openingLine;
@@ -315,10 +392,11 @@ export function ClaudeChat(props: ClaudeChatProps) {
 
   useLayoutEffect(() => {
     const el = inputElRef.current;
-    if (!agent || !el) return;
+    if ((!agent && !compactRail) || !el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
-  }, [agent, input]);
+    const border = el.offsetHeight - el.clientHeight;
+    el.style.height = `${agent ? Math.min(el.scrollHeight, 220) : Math.min(el.scrollHeight + border, 110)}px`;
+  }, [agent, compactRail, input]);
 
   const addAt = () => {
     const next = input && !/\s$/.test(input) ? `${input} @` : `${input}@`;
@@ -422,7 +500,7 @@ export function ClaudeChat(props: ClaudeChatProps) {
               placeholder ??
               (props.contextSearch ? "Ask your AI… (@ to attach context)" : "Ask your AI…")
             }
-            disabled={!!disabledReason || running || submitting}
+            disabled={!!disabledReason || (running ? !props.sessionScope : submitting)}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
               if (picker) {
@@ -449,7 +527,9 @@ export function ClaudeChat(props: ClaudeChatProps) {
               }
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                void send();
+                if (!running) void send();
+                else if (props.onSteer && !chips.length && !e.altKey) void steer();
+                else void queueDraft();
               }
             }}
           />
@@ -463,7 +543,7 @@ export function ClaudeChat(props: ClaudeChatProps) {
               <ModelSelect surface={props.appId} disabled={running || submitting} />
               <span className="ot-agent-composer-fill" />
               {running ? (
-                <button type="button" className="send stop" onClick={onCancel} title="Stop (⌘.)" aria-label="Stop response">
+                <button type="button" className="send stop" onClick={stop} title="Stop (⌘.)" aria-label="Stop response">
                   <Square size={10} fill="currentColor" />
                 </button>
               ) : (
@@ -477,12 +557,12 @@ export function ClaudeChat(props: ClaudeChatProps) {
           {running ? (
             <button
               type="button"
-              className="send"
-              style={{
+              className={compactRail ? "send stop" : "send"}
+              style={compactRail ? undefined : {
                 background: "rgba(var(--neon-magenta-rgb), 0.12)",
                 color: "var(--neon-magenta)",
               }}
-              onClick={onCancel}
+              onClick={stop}
               title="Cancel (⌘.)"
               aria-label="Stop response"
             >
@@ -509,6 +589,20 @@ export function ClaudeChat(props: ClaudeChatProps) {
   function renderNotices() {
     return (
       <>
+        {running && props.queuedSteering && (
+          <div className="ot-agent-notice ot-agent-follow-up" role="status">Instruction queued for the next step.</div>
+        )}
+        {running && props.sessionScope && input.trim() && (!followUp.item || props.onSteer && !chips.length) && (
+          <div className="ot-agent-notice ot-agent-follow-up" role="status">
+            {!followUp.item && (
+              <button type="button" className="ui-button" disabled={!followUp.canQueue} onClick={() => void queueDraft()}>Queue follow-up</button>
+            )}
+            {props.onSteer && !chips.length && (
+              <button type="button" className="ui-button" onClick={() => void steer()}>Steer next step</button>
+            )}
+          </div>
+        )}
+        <AgentFollowUpNotice followUp={followUp} />
         {sendError && (
           <div role="alert" className="ot-agent-notice error">
             Couldn’t send: {sendError}
@@ -534,7 +628,7 @@ export function ClaudeChat(props: ClaudeChatProps) {
 
   function renderMessages() {
     return messages.map((m) => {
-      if (m.role === "assistant" && (!hasChatContent(m.content) || (m.pending && m.content === "…")) && !m.pills?.length) return null;
+      if (m.role === "assistant" && (!hasChatContent(m.content) || (m.pending && m.content === "…")) && !m.pills?.length && !m.editResult) return null;
       return (
         <div key={m.id} className={`ot-msg ${m.role}`}>
           {m.planning ? (
@@ -543,6 +637,16 @@ export function ClaudeChat(props: ClaudeChatProps) {
             <MessageBody content={m.content} />
           )}
           {m.pills && m.pills.length > 0 && <MessagePills pills={m.pills} />}
+          {m.editResult && <div className="ot-chat-edit-result">{m.editResult}</div>}
+          {props.onFork && m.role === "assistant" && !m.pending && !running && !submitting && (
+            <button type="button" className="ot-agent-icon" title="Start a branch from this reply"
+              aria-label="Start a branch from this reply" onClick={() => {
+                setSendError(null);
+                void props.onFork?.(m.id).catch(error => setSendError(String(error)));
+              }}>
+              <GitBranch size={13} />
+            </button>
+          )}
         </div>
       );
     });
@@ -586,7 +690,7 @@ export function ClaudeChat(props: ClaudeChatProps) {
               followOutput.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
             }}>
               {renderMessages()}
-              {running && <div className="ot-ai-progress"><AiActivity state={streaming ? "composing" : "solving"} label={streaming ? "responding" : "thinking"} /></div>}
+              {activity}
             </div>
             {renderSuggestions()}
             {props.composerAccessory?.(!!running || submitting)}
@@ -595,7 +699,7 @@ export function ClaudeChat(props: ClaudeChatProps) {
           </>
         )}
         {typeof cost === "number" && cost > 0 ? (
-          <div className="ot-claude-cost">${cost.toFixed(4)}</div>
+          <div className="ot-claude-cost" title="Estimated chat cost">Est. ${cost.toFixed(4)}</div>
         ) : null}
       </aside>
     );
@@ -603,14 +707,36 @@ export function ClaudeChat(props: ClaudeChatProps) {
 
   if (agent) return renderAgent();
 
+  const railSuggestions = showSuggest && (
+    <div className="ot-claude-suggest">
+      {suggestionChips!.map((s) => (
+        <button
+          type="button"
+          key={s}
+          className="chip"
+          style={compactRail ? undefined : {
+            background: `${accentColor}10`,
+            borderColor: `${accentColor}40`,
+            color: accentColor,
+          }}
+          onClick={() => send(s)}
+        >
+          {s}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <aside className="ot-claude-rail">
-      <div className="ot-claude-header">
-        <OrionOrb size={24} accent={accentColor} state={streaming ? "composing" : running ? "solving" : submitting ? "connecting" : "idle"} />
-        <div className="ot-claude-identity">
-          <div className="ot-claude-name">{name}</div>
-          <div className="ot-claude-sub">{subtitle}</div>
-        </div>
+      <div className={compactRail ? "ot-claude-header ot-claude-model-row" : "ot-claude-header"}>
+        {compactRail ? <span className="ot-claude-model-label">AI model</span> : <>
+          <OrionOrb size={24} accent={accentColor} state={streaming ? "composing" : running ? "solving" : submitting ? "connecting" : "idle"} />
+          <div className="ot-claude-identity">
+            <div className="ot-claude-name">{name}</div>
+            <div className="ot-claude-sub">{subtitle}</div>
+          </div>
+        </>}
         <ModelSelect surface={props.appId} disabled={running || submitting} />
         {onNewChat ? (
           <button
@@ -620,7 +746,7 @@ export function ClaudeChat(props: ClaudeChatProps) {
             title="New chat"
             aria-label="New chat"
             className="ot-claude-action"
-            style={{
+            style={compactRail ? undefined : {
               background: "none",
               border: 0,
               color: "var(--t-tertiary)",
@@ -639,7 +765,7 @@ export function ClaudeChat(props: ClaudeChatProps) {
         const el = e.currentTarget;
         followOutput.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
       }}>
-        {messages.length === 0 && !openingLine && (
+        {!compactRail && messages.length === 0 && !openingLine && (
           <div className="ot-claude-empty">
             <div className="sparkle">
               <OrionOrb size={42} accent={accentColor} />
@@ -647,13 +773,13 @@ export function ClaudeChat(props: ClaudeChatProps) {
             <div>Ready when you are.</div>
           </div>
         )}
-        {showOpening && (
-          <div className="ot-msg assistant">{openingLine}</div>
-        )}
+        {showOpening && (compactRail
+          ? <p className="ot-claude-intro">{openingLine}</p>
+          : <div className="ot-msg assistant">{openingLine}</div>)}
         {messages.map((m) => {
-          if (m.role === "assistant" && (!hasChatContent(m.content) || (m.pending && m.content === "…")) && !m.pills?.length) return null;
+          if (m.role === "assistant" && (!hasChatContent(m.content) || (m.pending && m.content === "…")) && !m.pills?.length && !m.editResult) return null;
           const userStyle =
-            m.role === "user"
+            !compactRail && m.role === "user"
               ? {
                   background: `${accentColor}1a`,
                   border: `1px solid ${accentColor}40`,
@@ -671,42 +797,21 @@ export function ClaudeChat(props: ClaudeChatProps) {
                 <MessageBody content={m.content} />
               )}
               {m.pills && m.pills.length > 0 && <MessagePills pills={m.pills} />}
+              {m.editResult && <div className="ot-chat-edit-result">{m.editResult}</div>}
             </div>
           );
         })}
-        {running && <div className="ot-ai-progress"><AiActivity state={streaming ? "composing" : "solving"} label={streaming ? "responding" : "thinking"} /></div>}
+        {activity}
+        {compactRail && railSuggestions}
       </div>
 
-      {showSuggest && (
-        <div className="ot-claude-suggest">
-          {suggestionChips!.map((s) => (
-            <button
-              type="button"
-              key={s}
-              className="chip"
-              style={{
-                background: `${accentColor}10`,
-                borderColor: `${accentColor}40`,
-                color: accentColor,
-              }}
-              onClick={() => send(s)}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
-      )}
+      {!compactRail && railSuggestions}
 
       {props.composerAccessory?.(!!running || submitting)}
-      {sendError && (
-        <div role="alert" style={{ padding: "8px 14px", fontSize: 12, color: "var(--neon-magenta)", overflowWrap: "anywhere" }}>
-          Couldn’t send: {sendError}
-        </div>
-      )}
-      {submitting && !running && <div role="status" style={{ padding: "4px 14px", fontSize: 12, color: "var(--t-secondary)" }}>Preparing message…</div>}
+      {renderNotices()}
       {renderComposer()}
       {typeof cost === "number" && cost > 0 ? (
-        <div className="ot-claude-cost">${cost.toFixed(4)}</div>
+        <div className="ot-claude-cost" title="Estimated chat cost">Est. ${cost.toFixed(4)}</div>
       ) : null}
     </aside>
   );

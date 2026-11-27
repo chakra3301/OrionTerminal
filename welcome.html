@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en" class="polished"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orion Studio · Welcome</title></head><body>
+<canvas id="under" aria-hidden="true"></canvas>
+<canvas id="gl"></canvas>
+<div id="vignette" class="layer"></div>
+<div id="grain" class="layer"></div>
+
+<section id="name" class="layer fade" aria-label="Choose a username">
+  <div class="col">
+    <h1 id="namePrompt">username:</h1>
+    <div id="typed" aria-hidden="true"><span id="typedA"></span><i id="caret"></i><span id="typedB"></span></div>
+    <input id="nameInput" class="hit" maxlength="24" spellcheck="false" autocomplete="off" aria-label="Username">
+  </div>
+</section>
+
+<section id="pick" class="layer fade" aria-label="Choose a companion">
+  <div class="info">
+    <div class="ccard" id="card"></div>
+    <p class="sr" id="cSr" aria-live="polite"></p>
+  </div>
+  <div class="list" id="list" role="listbox" aria-label="Companions"></div>
+  <div class="bottom">
+    <button class="hit" id="chooseBtn"><span>Choose <span id="chooseName">R.O.S.I.E</span></span><kbd aria-hidden="true">&crarr;</kbd></button>
+  </div>
+  <button class="edge hit" id="prevBtn" aria-label="Previous companion"><svg viewBox="0 0 11 38" aria-hidden="true"><path d="M10.5 .5 .5 19l10 18.5"/></svg><span id="prevCode"></span></button>
+  <button class="edge hit" id="nextBtn" aria-label="Next companion"><svg viewBox="0 0 11 38" aria-hidden="true"><path d="M.5 .5 10.5 19 .5 37.5"/></svg><span id="nextCode"></span></button>
+</section>
+
+<section id="done" class="layer fade" aria-live="polite">
+  <div class="wrap">
+    <div id="welcomeLine"></div>
+    <div id="welcomeMeta" class="mono"></div>
+  </div>
+</section>
+
+<div id="corners" class="layer">
+  <div class="corner tl"><b>Orion Studio</b> &mdash; Welcome</div>
+  <div class="corner tr"><span data-step="1">01 Identify</span> &middot; <span data-step="2">02 Companion</span></div>
+  <div class="corner bl" id="profile">Local profile &mdash; stays on this Mac</div>
+  <div class="corner br" id="hints"></div>
+</div>
+
+<div id="boot"></div>
+<div id="desk"></div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="err">WebGL is unavailable.</div>
+
+
+<script type="module" src="/src/features/welcome/scene/bootstrap.js"></script></body></html>

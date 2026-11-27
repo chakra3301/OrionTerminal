@@ -50,6 +50,15 @@ it("shows the generated SVG fallback when canvas rendering is unavailable", asyn
   expect(orbAccent("invalid")).toBe("#00e0ff");
 });
 
+it("keeps portrait shells glyph-free, including the no-canvas fallback", async () => {
+  await act(async () => root.render(<ParticleOrb identity="agent:portrait" accent="#00e0ff" showGlyph={false} />));
+  expect(vi.mocked(drawOrb).mock.lastCall?.[0].glyph?.showGlyph).toBe(false);
+  vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValueOnce(null);
+  await act(async () => root.render(<ParticleOrb identity="agent:portrait" accent="#ff3ea5" showGlyph={false} />));
+  expect(host.querySelector("svg path")).toBeNull();
+  expect(host.querySelector("svg circle")?.getAttribute("fill")).toBe("none");
+});
+
 it("keeps a skill's glyph when its label, instructions and accent change", async () => {
   const skill = { id: "imported:stable", name: "Before", accent: "#00e0ff", instructions: "Before", tools: [], builtin: false, icon: "" };
   await act(async () => root.render(<SkillEmblem skill={skill} />));
@@ -70,4 +79,21 @@ it("updates the inner glyph's ink when the theme changes, including while ambien
   expect(frames.size).toBe(0);
   document.documentElement.style.removeProperty("--t-primary");
   document.documentElement.removeAttribute("data-color-mode");
+});
+
+it("reforms attachments without recreating the parent renderer or resetting its particle state", async () => {
+  const attachments = [{ identity: "skill:a", accent: "#00e0ff" }];
+  await act(async () => root.render(<ParticleOrb identity="agent:mesh" accent="#b14cff" attachments={attachments} showGlyph={false} reduced />));
+  step();
+  const orb = vi.mocked(drawOrb).mock.lastCall![0];
+  const surface = orb.glyph!.surface, skillSurface = orb.fusion!.nodes[0]!.surface;
+  expect(frames.size).toBe(0);
+  await act(async () => root.render(<ParticleOrb identity="agent:mesh" accent="#b14cff" attachments={[...attachments, { identity: "skill:b", accent: "#ff3ea5" }]} showGlyph={false} reduced />));
+  expect(frames.size).toBe(1); step();
+  expect(vi.mocked(drawOrb).mock.lastCall![0]).toBe(orb);
+  expect(orb.glyph!.surface).toBe(surface);
+  expect(orb.fusion!.nodes).toHaveLength(2);
+  expect(orb.fusion!.nodes[0]!.surface).toBe(skillSurface);
+  expect(orb.fusion!.settled).toBe(true);
+  expect(frames.size).toBe(0);
 });

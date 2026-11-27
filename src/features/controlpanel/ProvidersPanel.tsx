@@ -19,6 +19,7 @@ import {
 } from "@/apps/xdesign/imageGen";
 import {
   PROVIDER_PRESETS,
+  providerModelLabel,
   requiresBaseUrl,
   usesOAuth,
   validateProviderDraft,
@@ -26,7 +27,7 @@ import {
 
 const KINDS: ProviderKind[] = ["openai", "google", "openai_compat", "custom"];
 
-export function ProvidersPanel() {
+export function ProvidersPanel({ showBackgroundSettings = true }: { showBackgroundSettings?: boolean } = {}) {
   const providers = useProvidersStore((s) => s.providers);
   const save = useProvidersStore((s) => s.save);
   const [adding, setAdding] = useState(false);
@@ -43,7 +44,7 @@ export function ProvidersPanel() {
       {adding
         ? <AddProvider onDone={() => setAdding(false)} onSave={save} />
         : <button className="cp-btn ghost cp-prov-add" onClick={() => setAdding(true)}><Plus size={13} /> Add provider</button>}
-      <BackgroundAiSettings />
+      {showBackgroundSettings && <BackgroundAiSettings />}
     </div>
   );
 }
@@ -53,8 +54,7 @@ export function ProvidersPanel() {
 function ProviderRow({ provider: p, onSave }: { provider: Provider; onSave: (p: Provider) => Promise<void> }) {
   const remove = useProvidersStore((s) => s.remove);
   const isCli = p.kind === "codex_cli" || p.kind === "gemini_cli";
-  const isCursor = p.kind === "cursor_sdk";
-  const isApi = !p.builtin && !isCli && !isCursor && p.kind !== "nous_oauth";
+  const isApi = !p.builtin && !isCli && p.kind !== "nous_oauth";
   const [open, setOpen] = useState(() => p.enabled && isApi && !p.keyRef && !isLocalProvider(p));
   const [removing, setRemoving] = useState(false);
   const removeProvider = async () => {
@@ -83,9 +83,10 @@ function ProviderRow({ provider: p, onSave }: { provider: Provider; onSave: (p: 
           {p.enabled ? <>
             {p.kind === "anthropic" && <CliEngineStatus engine="claude" />}
             {isCli && <CliEngineStatus engine={p.kind as "codex_cli" | "gemini_cli"} />}
-            {isCursor && <CursorProviderStatus />}
             {p.kind === "nous_oauth" && <NousProviderStatus keyRef={p.keyRef} />}
             {isApi && <ApiProviderStatus provider={p} onSave={onSave} />}
+            {(isApi || p.kind === "nous_oauth") && <ProviderCatalog
+              key={JSON.stringify([p.baseUrl, p.keyRef])} provider={p} />}
             {isImageProvider(p) && <ImageModelField provider={p} />}
           </> : <div className="cp-card-sub">Off in Orion. Credentials are kept.</div>}
           <div className="cp-prov-meta">
@@ -152,7 +153,7 @@ function AddProvider({ onDone, onSave }: { onDone: () => void; onSave: (p: Provi
       }
       await onSave({
         id, name: name.trim(), kind, baseUrl: baseUrl.trim(),
-        models: [...new Set(modelIds)].map((m) => ({ id: m, label: m })),
+        models: [...new Set(modelIds)].map((m) => ({ id: m, label: providerModelLabel(m) })),
         keyRef, enabled: true, builtin: false,
       });
       setKey("");
@@ -199,6 +200,46 @@ function isLocalBaseUrl(baseUrl: string): boolean {
 
 function isLocalProvider(provider: Provider): boolean {
   return (provider.kind === "openai_compat" || provider.kind === "custom") && isLocalBaseUrl(provider.baseUrl);
+}
+
+function ProviderCatalog({ provider }: { provider: Provider }) {
+  const addModel = useProvidersStore(state => state.addModel);
+  const [catalog, setCatalog] = useState<Provider["models"] | null>(null);
+  const [selection, setSelection] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const configured = new Set(provider.models.map(model => model.id));
+  const models = catalog?.filter(model => !configured.has(model.id));
+  const model = models?.find(model => model.id === selection);
+
+  const perform = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError("");
+    try { await action(); }
+    catch (cause) { setError(String(cause)); }
+    finally { setBusy(false); }
+  };
+
+  return <div className="cp-cli-status">
+    <button type="button" className="cp-btn ghost" disabled={busy} onClick={() => void perform(async () => {
+      setCatalog(await ipc.providerListModels(provider.id));
+      setSelection("");
+    })}>
+      <RefreshCw size={12} /> Refresh models
+    </button>
+    {!!models?.length && <div className="cp-form-actions">
+      <select className="cp-input" aria-label="Available provider models" value={selection} disabled={busy}
+        onChange={event => setSelection(event.target.value)}>
+        <option value="">Choose a model</option>
+        {models.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+      </select>
+      <button type="button" className="cp-btn" disabled={!model || busy} onClick={() => {
+        if (model) void perform(async () => { await addModel(provider, model); setSelection(""); });
+      }}>Add model</button>
+    </div>}
+    {models && !models.length && <span className="cp-card-sub">No additional chat models found.</span>}
+    {error && <span className="cp-form-error" role="alert">{error}</span>}
+  </div>;
 }
 
 function ApiProviderStatus({ provider, onSave }: { provider: Provider; onSave: (p: Provider) => Promise<void> }) {
@@ -323,108 +364,6 @@ function ImageModelField({ provider }: { provider: Provider }) {
         onChange={(e) => setVal(e.target.value)}
         onBlur={() => setImageModelOverride(provider.id, val)}
       />
-    </div>
-  );
-}
-
-function CursorProviderStatus() {
-  const [stat, setStat] = useState<{ installed: boolean; keySaved: boolean; sdkReady: boolean; ready: boolean; version: string | null; detail: string } | null>(null);
-  const [key, setKey] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState<boolean | null>(null);
-  const [justSaved, setJustSaved] = useState(false);
-  const [err, setErr] = useState("");
-
-  const refresh = async () => {
-    setBusy(true);
-    try {
-      const [status, hasKey] = await Promise.all([
-        ipc.cursorStatus(),
-        ipc.cursorApiKeyStatus(),
-      ]);
-      setStat(status);
-      setSaved(hasKey);
-      if (!hasKey) setJustSaved(false);
-    } catch (e) {
-      setErr(String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  useEffect(() => {
-    void refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const saveKey = async () => {
-    setErr("");
-    setJustSaved(false);
-    setBusy(true);
-    try {
-      if (!key.trim() && saved) {
-        await ipc.cursorApiKeyClear();
-      } else if (key.trim()) {
-        await ipc.cursorApiKeySet(key.trim());
-        setJustSaved(true);
-      } else {
-        setErr("Paste your Cursor API key first.");
-        return;
-      }
-      setKey("");
-      await refresh();
-    } catch (e) {
-      setErr(String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const installSdk = async () => {
-    if (busy || !await confirmAction({ title: "Install optional Cursor SDK?", body: "Downloads the pinned SDK and dependencies from npm into Orion's application-data directory. The SDK is proprietary and governed by Cursor's terms (cursor.com/terms-of-service), not Orion's Apache license. No API key or paid model request is needed for installation. This may take several minutes.", confirmLabel: "Install SDK" })) return;
-    setBusy(true); setErr("");
-    try { await ipc.cursorInstallSdk(); await refresh(); }
-    catch (error) { setErr(String(error)); }
-    finally { setBusy(false); }
-  };
-
-  const keySaved = stat?.keySaved ?? saved === true;
-  const Icon = !stat ? RefreshCw : stat.ready ? CheckCircle2 : keySaved ? CheckCircle2 : LogIn;
-  const cls = stat?.ready ? "live" : keySaved ? "live" : "wait";
-  const label = !stat
-    ? "checking"
-    : stat.ready
-      ? "ready"
-      : keySaved
-        ? "key saved"
-        : "key needed";
-
-  return (
-    <div className="cp-cli-status">
-      <span className={`cp-badge ${cls}`}>
-        <Icon size={12} /> {label}
-      </span>
-      <span className="cp-card-sub">
-        {stat?.detail ?? ""}
-        {stat?.version ? ` · ${stat.version}` : ""}
-      </span>
-      <input
-        className="cp-input"
-        type="password"
-        placeholder={keySaved ? "API key saved — paste to replace" : "Cursor API key (cursor.com/dashboard → Integrations)"}
-        value={key}
-        onChange={(e) => { setKey(e.target.value); setJustSaved(false); }}
-        onKeyDown={(e) => { if (e.key === "Enter") void saveKey(); }}
-      />
-      <div className="cp-form-actions" style={{ marginTop: 8 }}>
-        {!stat?.sdkReady && <button type="button" className="cp-btn" disabled={busy} onClick={() => void installSdk()}>Install SDK</button>}
-        <button type="button" className="cp-link" disabled={busy} onClick={() => void refresh()}>Re-check</button>
-        <button type="button" className="cp-btn" disabled={busy || (!key.trim() && !saved)} onClick={() => void saveKey()}>
-          {saved && !key.trim() ? "Clear key" : "Save key"}
-        </button>
-      </div>
-      {justSaved && !err && <span className="cp-card-sub" style={{ color: "var(--neon-green)" }}>Key saved to keychain.</span>}
-      {err && <span className="cp-form-error">{err}</span>}
     </div>
   );
 }

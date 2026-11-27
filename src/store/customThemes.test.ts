@@ -24,7 +24,7 @@ it("previews and restores without saving, removes tokens, and does not undo a la
   const s = useThemeStore.getState();
   s.preview(themeFixture);
   expect(document.documentElement.dataset.customSurface).toBe("solid");
-  expect(document.documentElement.style.getPropertyValue("--r-lg")).toBe("12px");
+  expect(document.documentElement.style.getPropertyValue("--r-lg")).toBe("5px");
   s.cancelPreview(themeFixture.id);
   expect(useThemeStore.getState().theme).toBe("liquid");
   expect(document.documentElement.style.getPropertyValue("--r-lg")).toBe("");

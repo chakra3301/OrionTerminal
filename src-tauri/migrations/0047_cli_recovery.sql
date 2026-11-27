@@ -1,0 +1,1 @@
+ALTER TABLE orion_agent_run_checkpoints RENAME COLUMN codex_resume_json TO cli_resume_json;

@@ -1,10 +1,11 @@
 export const METRICS = ["cpu", "memory", "claude"] as const;
 export type Metric = typeof METRICS[number] | `provider:${string}` | `quota:${string}`;
 export const providerMetricId = (id: string): Metric => `provider:${encodeURIComponent(id)}`;
-export const DEFAULT_AI_METRICS = ["builtin:codex-cli", "builtin:gemini-cli", "builtin:cursor-sdk"].map(providerMetricId);
+export const DEFAULT_AI_METRICS = ["builtin:codex-cli", "builtin:gemini-cli"].map(providerMetricId);
 function isMetric(value: unknown): value is Metric {
   if (typeof value !== "string") return false;
   if ((METRICS as readonly string[]).includes(value)) return true;
+  if (value === providerMetricId("builtin:cursor-sdk")) return false;
   if (!value.startsWith("provider:") || value.length > 1600) return false;
   try { const id = decodeURIComponent(value.slice(9)); return id.length > 0 && id.length <= 512 && providerMetricId(id) === value; }
   catch { return false; }

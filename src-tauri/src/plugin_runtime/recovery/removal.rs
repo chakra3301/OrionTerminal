@@ -45,6 +45,7 @@ fn remove_with(
     if let Some(expected) = expected {
         verify_reviewed_state(Some(&current.state), Some(Some(expected)))?;
     }
+    local_service::close_plugin(id);
     let prior = previous(root, id);
     let previous = if exists(&prior)? {
         Some(verified(&prior, id)?.0)

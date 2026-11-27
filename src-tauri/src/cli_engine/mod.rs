@@ -46,6 +46,21 @@ fn reviewed_restricted_version(engine: CliEngine, output: &str) -> bool {
     prefixes.iter().any(|prefix| version.strip_prefix(prefix).is_some_and(|patch| !patch.is_empty() && patch.bytes().all(|b| b.is_ascii_digit())))
 }
 
+const FX_RECOVERY_CODEX: &str = "codex-cli 0.169.0";
+
+fn reviewed_toolless_codex(engine: CliEngine, output: &str, tools: Option<&[String]>) -> bool {
+    engine == CliEngine::Codex && output.trim() == FX_RECOVERY_CODEX && tools.is_some_and(<[String]>::is_empty)
+}
+
+fn fx_recovery_tools<'a>(engine: CliEngine, chat: &str, tools: Option<&'a [String]>) -> Option<&'a [String]> {
+    if !cfg!(unix) || engine != CliEngine::Codex || !chat.starts_with("xdesign.fxThread.") {
+        return None;
+    }
+    tools.filter(|tools| !tools.is_empty() && tools.iter().all(|tool| {
+        tool.strip_prefix("mcp__orion__orion_fx_").is_some_and(|name| !name.is_empty())
+    }))
+}
+
 #[derive(Serialize, Clone)]
 struct EventPayload {
     #[serde(rename = "chatId")]
@@ -311,6 +326,20 @@ pub async fn cli_status(engine: String) -> CliStatus {
 }
 
 #[tauri::command]
+pub async fn cli_subscription_fingerprint(
+    engine: String,
+    project_root: Option<String>,
+) -> Result<Option<String>, String> {
+    let _account = crate::cli_auth::use_account(&engine)?;
+    match engine.as_str() {
+        "claude" => crate::connector_status::require_claude_subscription(true).await,
+        "codex_cli" => Ok(crate::codex_subscription::recovery_identity()),
+        "gemini_cli" => Ok(gemini::recovery_identity(&codex::working_dir(project_root.as_deref()))),
+        _ => Err("Unknown subscription connector.".into()),
+    }
+}
+
+#[tauri::command]
 pub async fn cli_send(
     app: AppHandle,
     engine: String,
@@ -323,13 +352,20 @@ pub async fn cli_send(
     image_path: Option<String>,
     allowed_tools: Option<Vec<String>>,
     ui_run_id: Option<String>,
+    checkpoint_turn_id: Option<String>,
+    cli_recovery: Option<crate::runtime::journal::CliRecoveryRequest>,
+    expected_account: Option<String>,
 ) -> Result<(), String> {
+    use crate::runtime::journal::{CliProgress, ConnectorCheckpoint, RecoveryConnector, CONTINUE};
+
     crate::ui_bridge::validate_run_id(ui_run_id.as_deref())?;
     let eng = CliEngine::from_str(&engine).ok_or_else(|| format!("unknown engine: {engine}"))?;
     let _account = crate::cli_auth::use_account(&engine)?;
     let run = CliRun::start(&chat_id)?;
     let cancel = run.cancel.clone();
     let allowed_tools = crate::mcp_grants::normalized(allowed_tools.as_deref())?;
+    let mut fx_tools = None;
+    let mut strict_toolless = false;
     if allowed_tools.is_some() {
         let program = match eng { CliEngine::Codex => "codex", CliEngine::Gemini => "gemini" };
         let output = tokio::select! {
@@ -337,23 +373,87 @@ pub async fn cli_send(
             _ = cancel.notified() => return Err("Cancelled before CLI start".into()),
             output = crate::connector_status::probe(program, &["--version"]) => output,
         };
-        if !output.filter(|out| out.status.success()).is_some_and(|out| reviewed_restricted_version(eng, &String::from_utf8_lossy(&out.stdout))) {
-            return Err("Restricted tool grants require a reviewed CLI version: Codex 0.154.x/0.163.x or Gemini 0.47.x. No model request was started.".into());
+        let version = output.filter(|out| out.status.success()).map(|out| String::from_utf8_lossy(&out.stdout).into_owned());
+        strict_toolless = version.as_deref().is_some_and(|version| reviewed_toolless_codex(eng, version, allowed_tools.as_deref()));
+        if cli_recovery.is_some() && image_path.is_none()
+            && version.as_deref().is_some_and(|version| version.trim() == FX_RECOVERY_CODEX) {
+            fx_tools = fx_recovery_tools(eng, &chat_id, allowed_tools.as_deref());
+        }
+        if fx_tools.is_none() && !strict_toolless && !version.as_deref().is_some_and(|version| reviewed_restricted_version(eng, version)) {
+            return Err("Restricted tool grants require a reviewed CLI version: Codex 0.154.x/0.163.x, Codex 0.169.0 for FX Assist or tool-free turns, or Gemini 0.47.x. No model request was started.".into());
         }
     }
     if eng == CliEngine::Codex && !crate::codex_subscription::status().subscription_ready {
         return Err("ChatGPT subscription login is required. Connect in Providers; API-key authentication will not be used for this subscription connector.".into());
     }
+    let connector = match eng {
+        CliEngine::Codex => RecoveryConnector::CodexCli,
+        CliEngine::Gemini => RecoveryConnector::GeminiCli,
+    };
+    let scoped_fx = fx_tools.is_some();
+    let resume_chat = cli_recovery.as_ref().is_some_and(|request| request.resume_chat);
+    let project_root = if scoped_fx { None } else { project_root };
+    let requested_cwd = codex::working_dir(project_root.as_deref());
+    let projectless_recovery = eng == CliEngine::Codex && project_root.is_none();
+    let has_image = image_path.is_some();
+    let native_account = if cli_recovery.is_some() || expected_account.is_some() {
+        match eng {
+            CliEngine::Codex => crate::codex_subscription::recovery_identity(),
+            CliEngine::Gemini => gemini::recovery_identity(&requested_cwd),
+        }
+    } else {
+        None
+    };
+    crate::connector_status::check_account(expected_account.as_deref(), native_account.as_deref())?;
+    let cwd = if scoped_fx {
+        let turn = checkpoint_turn_id.as_deref().ok_or("The saved FX turn is missing.")?;
+        crate::fs_ops::fx_cli_work_dir(turn, resume_chat)?
+    } else {
+        requested_cwd
+    };
+    let binding = cli_recovery
+        .as_ref()
+        .filter(|request| cfg!(unix) && (scoped_fx || allowed_tools.is_none() && !chat_id.starts_with("xdesign.fxThread."))
+            && (!has_image || projectless_recovery && !request.resume_chat && request.project_id.is_none()))
+        .and_then(|request| {
+            let root = project_root.as_deref().or(projectless_recovery.then_some(cwd.as_str()))?;
+            let binding = request.binding(native_account.as_deref()?, root, &model, &system_append)?;
+            Some(if scoped_fx {
+                crate::runtime::journal::fx_cli_binding(&binding, &chat_id, FX_RECOVERY_CODEX, fx_tools?)
+            } else { binding })
+        });
+    let resume_project = cli_recovery.as_ref().and_then(|request| request.project_id.as_deref());
+    let (mut checkpoint, resumed_session) = if resume_chat || resume_project.is_some() {
+        let name = connector.name();
+        let binding = binding.as_deref().ok_or_else(|| format!("This {name} account or tool policy cannot resume a saved turn."))?;
+        let turn = checkpoint_turn_id.clone().ok_or("The saved turn is missing.")?;
+        let project = match (resume_chat, resume_project, project_root.as_deref()) {
+            (false, Some(id), Some(root)) => Some((id, root)),
+            (true, None, None) if projectless_recovery => None,
+            _ => return Err("Open the saved workspace or conversation before resuming.".into()),
+        };
+        let (checkpoint, session) = ConnectorCheckpoint::resume_cli(
+            &app, &chat_id, turn, project, binding, connector,
+        )?;
+        (Some(checkpoint), Some(session))
+    } else {
+        (None, None)
+    };
+
+    let continuation = resumed_session.is_some();
+    let prompt = if continuation { CONTINUE } else { &prompt };
+    let system = if continuation { "" } else { &system_append };
+    let session = resumed_session.as_deref().or(session_id.as_deref().filter(|_| !scoped_fx));
     let mut spec = match eng {
         CliEngine::Codex => codex::prepare(
-            &app, &prompt, project_root.as_deref(), session_id.as_deref(),
-            &model, &system_append, allowed_tools.as_deref(), ui_run_id.as_deref(),
-        )?,
+            &app, prompt, Some(&cwd), session, &model, system,
+            allowed_tools.as_deref(), ui_run_id.as_deref(), scoped_fx, strict_toolless,
+        ),
         CliEngine::Gemini => gemini::prepare(
-            &app, &prompt, project_root.as_deref(), session_id.as_deref(),
-            &model, &system_append, allowed_tools.as_deref(), ui_run_id.as_deref(),
-        )?,
-    };
+            &app, prompt, project_root.as_deref(), session, &model, system,
+            allowed_tools.as_deref(), ui_run_id.as_deref(),
+        ),
+    }?;
 
     if let Some(path) = image_path.filter(|p| !p.trim().is_empty()) {
         if eng != CliEngine::Codex {
@@ -389,12 +489,24 @@ pub async fn cli_send(
     cmd.stderr(Stdio::piped());
     cmd.kill_on_drop(true);
 
+    if checkpoint.is_none() {
+        checkpoint = ConnectorCheckpoint::begin(
+            &app, &chat_id, checkpoint_turn_id, match eng { CliEngine::Codex => "the previous Codex run", CliEngine::Gemini => "the previous Gemini run" }, project_root.as_deref(),
+        )?;
+    }
     let (mut child, mut process_group) = crate::process_group::spawn(&mut cmd).map_err(|e| {
         format!(
             "failed to spawn `{}` — is the CLI installed and on PATH? ({})",
             spec.program, e
         )
     })?;
+    let mut progress = binding.and_then(|binding| {
+        let checkpoint = checkpoint.as_ref()?;
+        if has_image && !checkpoint.can_track_cli_image() {
+            return None;
+        }
+        CliProgress::new(checkpoint, connector, binding, child.id()?, resumed_session, fx_tools)
+    });
 
     if let Some(data) = spec.stdin_data {
         if let Some(mut stdin) = child.stdin.take() {
@@ -450,6 +562,11 @@ pub async fn cli_send(
                 line = lines.next_line() => {
                     match line {
                         Ok(Some(text)) => {
+                            if let Some((progress, checkpoint)) = progress.as_mut().zip(checkpoint.as_ref()) {
+                                if let Ok(event) = serde_json::from_str(&text) {
+                                    progress.observe(checkpoint, &event)?;
+                                }
+                            }
                             let events = match eng {
                                 CliEngine::Codex => transcode::codex_line_to_events(&text, &mut codex_state),
                                 CliEngine::Gemini => transcode::gemini_line_to_events(&text, &mut gemini_state),
@@ -459,6 +576,9 @@ pub async fn cli_send(
                                     ev["usage_run_id"] = serde_json::json!(ui_run_id);
                                 }
                                 if let Some(detail) = protocol_diagnostic(&ev) { protocol_error = detail; }
+                                if checkpoint.as_mut().is_some_and(|checkpoint| checkpoint.observe(&ev)) {
+                                    continue;
+                                }
                                 let _ = app_loop.emit("claude:event", EventPayload {
                                     chat_id: chat_loop.clone(), event: ev });
                             }
@@ -466,6 +586,11 @@ pub async fn cli_send(
                         Ok(None) => {
                             let status = child.wait().await.map_err(|e| e.to_string())?;
                             process_group.disarm();
+                            if status.success() {
+                                if let Some(progress) = &progress {
+                                    progress.confirmed_session()?;
+                                }
+                            }
                             return Ok(status.code());
                         }
                         Err(e) => { process_group.terminate(); let _ = child.kill().await; return Err(e.to_string()); }
@@ -475,8 +600,21 @@ pub async fn cli_send(
         }
     }
     .await;
+    if result.is_err() {
+        process_group.terminate();
+        let _ = child.kill().await;
+    }
     let stderr_text = stderr_task.await.unwrap_or_default();
 
+    let result = match checkpoint.map(|checkpoint| checkpoint.finish(&result)).transpose() {
+        Ok(event) => {
+            if let Some(event) = event.flatten() {
+                let _ = app.emit("claude:event", EventPayload { chat_id: chat_id.clone(), event });
+            }
+            result
+        }
+        Err(error) => Err(error),
+    };
     match result {
         Ok(code) => {
             let detail = if protocol_error.is_empty() { &stderr_text } else { &protocol_error };
@@ -553,6 +691,11 @@ mod engine_tests {
         assert!(!reviewed(CliEngine::Codex, "codex-cli 0.155.0"));
         assert!(!reviewed(CliEngine::Gemini, "0.47.0-nightly"));
         assert!(!reviewed(CliEngine::Gemini, ""));
+        use super::reviewed_toolless_codex as toolless;
+        assert!(toolless(CliEngine::Codex, "codex-cli 0.169.0\n", Some(&[])));
+        assert!(!toolless(CliEngine::Codex, "codex-cli 0.169.0", None));
+        assert!(!toolless(CliEngine::Codex, "codex-cli 0.169.0", Some(&["Read".into()])));
+        assert!(!toolless(CliEngine::Codex, "codex-cli 0.169.1", Some(&[])));
     }
 
     #[tokio::test]

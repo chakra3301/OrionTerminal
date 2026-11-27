@@ -36,7 +36,7 @@ Claude and GPT models may alternate between sessions. The next session starts fr
 - SQLite via `tauri-plugin-sql`; migrations are **append-only**
 - Subscription Claude path = Claude CLI subprocess (`claude --print --output-format stream-json --verbose --permission-mode acceptEdits`)
 - Inline-edit path = Messages API directly (streaming, OS-keychain key)
-- Fonts: Space Grotesk (UI) + JetBrains Mono (code, mono labels) via `@fontsource/*`
+- Fonts: EMP's system stack for the UI and JetBrains Mono for code and mono labels. Space Grotesk is available in XDesign artwork.
 - Spotlight fuzzy match: `fuse.js`
 
 ## Commands

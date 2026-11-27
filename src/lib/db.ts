@@ -3,6 +3,8 @@ import { useArchiveSearchRevision } from "./archiveSearchRevision";
 import { invoke } from "@tauri-apps/api/core";
 import { log } from "@/lib/log";
 import { decodeVectorBytes, encodeVectorBytes } from "./vectorStorage";
+import type { SavedCliConnector } from "@/features/agents/agentTypes";
+import { wikiSourcesChanged } from "@/features/rosie/wikiEvents";
 
 const DB_URL = "sqlite:orion.db";
 
@@ -36,6 +38,8 @@ export type AppStateKey =
   | "wallpaper"
   | "characters"
   | "preview"
+  | "orion.standaloneAppearance"
+  | "xdesign.standaloneAppearance"
   | "xdesign.doc"
   | "xdesign.projects"
   | "xdesign.libraries"
@@ -47,8 +51,14 @@ export type AppStateKey =
   | `xdesign.roomImagePending.${string}`
   | `xdesign.project.${string}`
   | `xdesign.fx.${string}`
+  | `xdesign.fxThread.${string}.${string}`
   | "shell.focusedWindowId"
   | "rosie.ttsEnabled"
+  | "rosie.activeThread"
+  | "rosie.sharedMemory"
+  | "archives.rosieWiki"
+  | "archives.wikiTopics"
+  | `rosie.fxTask.${string}`
   | "voice.listenMode"
   | "mcp.servers"
   | "models"
@@ -60,7 +70,10 @@ export type AppStateKey =
   | "widget.monitor"
   | "provider_usage"
   | "reduce_glass"
+  | "boot.seen"
+  | "boot.sound"
   | "theme_extras"
+  | "theme_colors"
   | "custom_themes"
   | "tab_autocomplete"
   | "repolens"
@@ -71,6 +84,7 @@ export type AppStateKey =
   | "auth.user"
   | "auth.session"
   | "auth.setupSkipped"
+  | "welcome.profile"
   | "onboarding.completed"
   | "agents.options";
 
@@ -172,9 +186,7 @@ export async function setXDesignStateAtomic(writes: Array<{ key: AppStateKey; va
   });
 }
 
-/** Delete a single app_state key. Used by the auth reset escape hatch to wipe
- * ONLY `auth.user` / `auth.session` — never any user-data table. Row delete,
- * not a schema change (append-only migration rule untouched). */
+/** Delete a single app_state key and any records linked to it by a trigger. */
 export async function deleteAppState(key: AppStateKey): Promise<void> {
   const db = await getDb();
   await db.execute("DELETE FROM app_state WHERE key = $1", [key]);
@@ -402,12 +414,12 @@ export type ChatRow = {
   updated_at: number;
 };
 
-export async function upsertChat(c: ChatRow): Promise<void> {
+export async function upsertChat(c: ChatRow, createOnly = false): Promise<void> {
   const db = await getDb();
   await db.execute(
     `INSERT INTO chats (id, title, messages_json, searchable_text, session_id, project_id, total_cost_usd, origin, created_at, updated_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-     ON CONFLICT(id) DO UPDATE SET
+     ON CONFLICT(id) ${createOnly ? "DO NOTHING" : `DO UPDATE SET
        title = excluded.title,
        messages_json = excluded.messages_json,
        searchable_text = excluded.searchable_text,
@@ -415,7 +427,7 @@ export async function upsertChat(c: ChatRow): Promise<void> {
        project_id = excluded.project_id,
        total_cost_usd = excluded.total_cost_usd,
        origin = excluded.origin,
-       updated_at = excluded.updated_at`,
+       updated_at = excluded.updated_at`}`,
     [
       c.id,
       c.title,
@@ -446,8 +458,61 @@ export async function listChatsForProject(
   );
 }
 
-export async function listAllChats(limit = 50): Promise<ChatRow[]> {
+export type OrionRunCheckpoint = {
+  turn_id: string;
+  state: "running" | "completed" | "cancelled" | "failed";
+  tool_in_flight: string | null;
+  tools_finished: number;
+  answer: string;
+  can_resume?: number;
+  resume_connector?: SavedCliConnector | null;
+};
+
+// A scene edit can be saved ahead of the CLI journal. Offer resume only when
+// the journal and the scene thread record the same results for the saved turn.
+export const fxCliReceiptMatchesThread = `(
+  thread ->> '$.runId' = turn_id AND thread ->> '$.toolInFlight' IS NULL
+  AND json_type(thread, '$.items') = 'array'
+  AND tools_finished = (
+    SELECT (SELECT COUNT(*) FROM json_each(thread, '$.items') result
+      WHERE result.key > prompt.key
+        AND CASE WHEN result.type = 'object' THEN result.value ->> '$.kind' = 'tool' ELSE 0 END)
+    FROM json_each(thread, '$.items') prompt
+    WHERE CASE WHEN prompt.type = 'object' THEN
+      prompt.value ->> '$.kind' = 'user' AND prompt.value ->> '$.id' = turn_id
+    ELSE 0 END
+    ORDER BY prompt.key DESC LIMIT 1
+  )
+)`;
+
+export async function getOrionRunCheckpoint(chatId: string, surface?: "fx"): Promise<OrionRunCheckpoint | null> {
   const db = await getDb();
+  const table = surface === "fx" ? "fx_agent_run_checkpoints" : "orion_agent_run_checkpoints";
+  const connector = `CASE
+    WHEN state = 'running' AND tool_in_flight IS NULL AND json_valid(cli_resume_json)
+      ${surface === "fx" ? `AND ${fxCliReceiptMatchesThread}` : ""}
+    THEN COALESCE(json_extract(cli_resume_json, '$.connector'), 'codex_cli')
+  END`;
+  const rows = await db.select<OrionRunCheckpoint[]>(
+    `WITH receipt AS (
+       SELECT run.* ${surface === "fx" ? ", (SELECT CASE WHEN json_valid(value) THEN value ELSE '{}' END FROM app_state WHERE key = run.chat_id) AS thread" : ""}
+       FROM ${table} run WHERE chat_id = $1
+     ) SELECT turn_id, state, tool_in_flight, tools_finished, answer,
+       (tool_in_flight IS NULL AND state <> 'completed' AND (resume_json IS NOT NULL
+         ${surface === "fx" ? `OR (${connector}) = 'codex_cli'` : ""})) AS can_resume,
+       ${connector} AS resume_connector
+     FROM receipt`,
+    [chatId],
+  );
+  return rows[0] ?? null;
+}
+
+export async function listAllChats(limit = 50, origin?: ChatRow["origin"]): Promise<ChatRow[]> {
+  const db = await getDb();
+  if (origin) return db.select<ChatRow[]>(
+    "SELECT * FROM chats WHERE origin = $1 ORDER BY updated_at DESC LIMIT $2",
+    [origin, limit],
+  );
   return db.select<ChatRow[]>(
     "SELECT * FROM chats ORDER BY updated_at DESC LIMIT $1",
     [limit],
@@ -462,6 +527,7 @@ export async function renameChat(id: string, title: string): Promise<void> {
 export async function deleteChat(id: string): Promise<void> {
   const db = await getDb();
   await db.execute("DELETE FROM chats WHERE id = $1", [id]);
+  wikiSourcesChanged();
 }
 
 export async function countNotes(): Promise<number> {
@@ -476,7 +542,7 @@ export async function countAssets(): Promise<number> {
   return rows[0]?.n ?? 0;
 }
 
-export type AssetKind = "image" | "video" | "audio" | "doc" | "other";
+export type AssetKind = "image" | "video" | "audio" | "doc" | "model" | "other";
 
 export type AssetRow = {
   id: string;
@@ -509,6 +575,12 @@ export async function listAssets(limit = 500): Promise<AssetRow[]> {
     "SELECT * FROM assets ORDER BY created_at DESC LIMIT $1",
     [limit],
   );
+}
+
+export async function getAssetById(id: string): Promise<AssetRow | null> {
+  const db = await getDb();
+  const rows = await db.select<AssetRow[]>("SELECT * FROM assets WHERE id = $1", [id]);
+  return rows[0] ?? null;
 }
 
 export async function insertAsset(
@@ -634,6 +706,36 @@ export async function listMoodBoards(): Promise<MoodBoardRow[]> {
   return db.select<MoodBoardRow[]>(
     "SELECT * FROM mood_boards ORDER BY updated_at DESC",
   );
+}
+
+export async function searchMoodBoards(terms: string[], limit: number): Promise<MoodBoardRow[]> {
+  if (!terms.length) return [];
+  const db = await getDb();
+  const match = (field: string) => terms.map((_, i) => `(instr(lower(${field}), $${i + 1}) > 0)`).join(" + ");
+  return db.select<MoodBoardRow[]>(
+    `SELECT b.* FROM mood_boards b
+      WHERE (${match("b.title")}) > 0 OR EXISTS (
+        SELECT 1 FROM mood_board_assets m JOIN assets a ON a.id = m.asset_id
+        WHERE m.board_id = b.id AND (${match("coalesce(a.title, a.original_name)")}) > 0
+      )
+      ORDER BY (${match("b.title")}) DESC, b.updated_at DESC, b.id
+      LIMIT $${terms.length + 1}`,
+    [...terms, limit],
+  );
+}
+
+export async function getMoodBoardSource(id: string) {
+  const db = await getDb();
+  const [boards, members] = await Promise.all([
+    db.select<MoodBoardRow[]>("SELECT * FROM mood_boards WHERE id = $1", [id]),
+    db.select<{ title: string; kind: AssetKind }[]>(
+      `SELECT coalesce(nullif(a.title, ''), a.original_name) AS title, a.kind
+        FROM mood_board_assets m JOIN assets a ON a.id = m.asset_id
+        WHERE m.board_id = $1 ORDER BY m.position, a.id LIMIT 12`,
+      [id],
+    ),
+  ]);
+  return boards[0] ? { ...boards[0], members } : null;
 }
 
 export async function insertMoodBoard(
@@ -858,6 +960,7 @@ type SearchRow = {
 export async function searchArchive(
   query: string,
   limit = 20,
+  type?: "note" | "asset",
 ): Promise<SearchHit[]> {
   const cleaned = query.replace(/["*()]/g, " ").trim();
   if (!cleaned) return [];
@@ -866,7 +969,7 @@ export async function searchArchive(
     .filter(Boolean)
     .map((t) => t + "*")
     .join(" ");
-  if (await invoke<boolean>("media_download_refresh_caption_matches", { query: ftsQuery })) useArchiveSearchRevision.getState().changed();
+  if (type === undefined && await invoke<boolean>("media_download_refresh_caption_matches", { query: ftsQuery })) useArchiveSearchRevision.getState().changed();
   const db = await getDb();
   const rows = await db.select<SearchRow[]>(
     `SELECT s.entity_id  AS entity_id,
@@ -881,6 +984,8 @@ export async function searchArchive(
        LEFT JOIN chats c
          ON c.id = s.entity_id AND s.entity_type = 'chat'
       WHERE search_index MATCH $1
+        ${type === "note" ? "AND s.entity_type = 'note' AND n.id IS NOT NULL" :
+          type === "asset" ? "AND s.entity_type = 'asset' AND EXISTS (SELECT 1 FROM assets a WHERE a.id = s.entity_id)" : ""}
       ORDER BY rank
       LIMIT $2`,
     [ftsQuery, limit],
@@ -893,6 +998,17 @@ export async function searchArchive(
     noteKind: r.note_kind ?? null,
     chatOrigin: r.chat_origin ?? null,
   }));
+}
+
+export async function searchAssetNames(terms: string[], limit: number): Promise<AssetRow[]> {
+  if (!terms.length) return [];
+  const db = await getDb();
+  const score = terms.map((_, i) => `(instr(lower(coalesce(title, '') || ' ' || original_name), $${i + 1}) > 0)`).join(" + ");
+  return db.select<AssetRow[]>(
+    `SELECT * FROM assets WHERE (${score}) > 0
+      ORDER BY (${score}) DESC, created_at DESC, id LIMIT $${terms.length + 1}`,
+    [...terms, limit],
+  );
 }
 
 // ── Embeddings (semantic search) ─────────────────────────────
@@ -1441,6 +1557,66 @@ export async function getNoteById(id: string): Promise<NoteRow | null> {
   return rows[0] ?? null;
 }
 
+export async function readMemoryNotes(ids: string[]): Promise<Pick<NoteRow, "id" | "title" | "plaintext">[]> {
+  if (!ids.length) return [];
+  const db = await getDb();
+  return db.select(
+    `SELECT id, title, plaintext FROM notes WHERE id IN (${ids.map((_, i) => `$${i + 1}`).join(", ")})`,
+    ids,
+  );
+}
+
+export type WikiNoteRevision = Pick<NoteRow, "id" | "title" | "created_at" | "updated_at">;
+export type WikiNoteSnapshot = WikiNoteRevision & {
+  plaintext: string | null;
+  blocks_json: string | null;
+  changed: number;
+};
+
+export async function listWikiNoteRevisions(included: string[]): Promise<WikiNoteRevision[]> {
+  const db = await getDb();
+  return db.select<WikiNoteRevision[]>(`
+    SELECT id, title, created_at, updated_at FROM notes
+    WHERE coalesce(trim(plaintext), '') <> '' AND
+          (kind = 'note' OR id IN (SELECT value FROM json_each($1)))
+    ORDER BY updated_at, id
+  `, [JSON.stringify(included)]);
+}
+
+export async function readWikiNoteText(ids: string[]): Promise<Array<WikiNoteRevision & { plaintext: string }>> {
+  if (!ids.length) return [];
+  const db = await getDb();
+  return db.select(`
+    SELECT id, title, created_at, updated_at, substr(plaintext, 1, 12000) AS plaintext
+    FROM notes WHERE id IN (SELECT value FROM json_each($1))
+  `, [JSON.stringify(ids)]);
+}
+
+export async function listWikiChatSources(ids: string[]): Promise<Array<{ id: string; title: string }>> {
+  if (!ids.length) return [];
+  const db = await getDb();
+  return db.select("SELECT id, title FROM chats WHERE origin = 'rosie' AND id IN (SELECT value FROM json_each($1))", [JSON.stringify(ids)]);
+}
+
+export async function readWikiNotes(sources: Array<{ id: string; revision?: WikiNoteRevision }>): Promise<WikiNoteSnapshot[]> {
+  if (!sources.length) return [];
+  const db = await getDb();
+  // Get the revision and any changed body in one snapshot. Unchanged pages only transfer metadata.
+  return db.select<WikiNoteSnapshot[]>(`
+    WITH lookup AS (
+      SELECT n.id, n.title, n.created_at, n.updated_at, n.plaintext, n.blocks_json,
+             CASE WHEN n.updated_at = json_extract(s.value, '$.revision.updated_at')
+                       AND n.created_at = json_extract(s.value, '$.revision.created_at')
+                       AND n.title = json_extract(s.value, '$.revision.title') THEN 0 ELSE 1 END AS changed
+      FROM json_each($1) AS s JOIN notes AS n ON n.id = json_extract(s.value, '$.id')
+    )
+    SELECT id, title, created_at, updated_at, changed,
+           CASE WHEN changed = 1 THEN substr(plaintext, 1, 120000) END AS plaintext,
+           CASE WHEN changed = 1 AND length(blocks_json) <= 450000 THEN blocks_json END AS blocks_json
+    FROM lookup
+  `, [JSON.stringify(sources)]);
+}
+
 export async function insertNote(
   n: Omit<NoteRow, "favorite">,
 ): Promise<void> {
@@ -1461,6 +1637,7 @@ export async function insertNote(
       n.updated_at,
     ],
   );
+  wikiSourcesChanged();
 }
 
 export async function updateNote(
@@ -1516,11 +1693,13 @@ export async function updateNote(
     vals,
   );
   if (result.rowsAffected !== 1) throw new Error("The note no longer exists in storage. Your unsaved draft has not been saved.");
+  wikiSourcesChanged();
 }
 
 export async function deleteNote(id: string): Promise<void> {
   const db = await getDb();
   await db.execute("DELETE FROM notes WHERE id = $1", [id]);
+  wikiSourcesChanged();
 }
 
 // ─────────────────────────────────────────────────────────────

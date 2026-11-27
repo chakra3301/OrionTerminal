@@ -1,7 +1,9 @@
 import { create } from "zustand";
+import { isModelAsset } from "@/apps/archives/models/modelFormats";
 import { useArchiveSearchRevision } from "@/lib/archiveSearchRevision";
 import {
   listAssets,
+  getAssetById,
   getDb,
   insertAsset,
   deleteAsset,
@@ -58,7 +60,7 @@ function rowToAsset(
   } catch { /* Older assets need not carry structured source metadata. */ }
   return {
     id: r.id,
-    kind: r.kind,
+    kind: isModelAsset({ originalName: r.original_name, filePath: r.file_path ?? "", mimeType: r.mime_type }) ? "model" : r.kind,
     title: r.title ?? r.original_name ?? "Untitled",
     filePath: r.file_path ?? "",
     mimeType: r.mime_type ?? "",
@@ -101,6 +103,7 @@ type AssetsState = {
   taggingIds: Set<string>;
 
   load: () => Promise<void>;
+  loadAsset: (id: string) => Promise<Asset | null>;
   acceptDownload: (id: string, autoTag: boolean) => Promise<void>;
   /**
    * Ingest one or more files by their host-side absolute paths. Each file is
@@ -145,18 +148,24 @@ export const useAssetsStore = create<AssetsState>((set, get) => ({
     }
   },
 
-  acceptDownload: async (id, autoTag) => {
+  loadAsset: async (id) => {
+    const row = await getAssetById(id);
+    if (!row) return null;
     const db = await getDb();
-    const rows = await db.select<AssetRow[]>("SELECT * FROM assets WHERE id = $1", [id]);
-    if (!rows[0]) throw new Error("The saved download is no longer in Media.");
     const tags = await db.select<Array<{ name: string }>>(
       "SELECT tags.name FROM tags JOIN asset_tags ON tags.id = asset_tags.tag_id WHERE asset_tags.asset_id = $1", [id],
     );
-    const asset = rowToAsset(rows[0], tags.map((t) => t.name));
+    const asset = rowToAsset(row, tags.map((t) => t.name));
     set((s) => {
       const assets = new Map(s.assets); assets.set(id, asset);
       return { assets };
     });
+    return asset;
+  },
+
+  acceptDownload: async (id, autoTag) => {
+    const asset = await get().loadAsset(id);
+    if (!asset) throw new Error("The saved download is no longer in Media.");
     scheduleReindex("asset", id, () => assetIndexableText(id));
     if (autoTag && !get().taggingIds.has(id)) {
       set((s) => ({ taggingIds: new Set([...s.taggingIds, id]) }));
@@ -200,6 +209,7 @@ export const useAssetsStore = create<AssetsState>((set, get) => ({
         created.push(rowToAsset(row));
       } catch (e) {
         log.error("blob ingest failed", e);
+        toast.error("Could not import asset", { body: `${suggestedName || "File"}: ${String(e)}` });
       }
     }
     if (created.length > 0) {
@@ -242,6 +252,7 @@ export const useAssetsStore = create<AssetsState>((set, get) => ({
         created.push(asset);
       } catch (e) {
         log.error("asset ingest failed", sourcePath, e);
+        toast.error("Could not import asset", { body: `${sourcePath.split(/[\\/]/).pop()}: ${String(e)}` });
       }
     }
     if (created.length > 0) {

@@ -23,6 +23,7 @@ import { currentSharedPencilBinding } from "./runtime";
 import { useXDProjects } from "../projectsStore";
 import type { CanvasRoomSession, RoomUiState } from "./roomSession";
 import { PresenceCanvas, PresenceControls } from './PresenceCanvas';
+import { DesignBuildPreview } from "./DesignBuildPreview";
 import { ChevronDown, File, PanelLeft, PanelRight, Play, Sparkle, Sparkles } from "lucide-react";
 import { InspectorSection, PanelResize, useEditorPanels } from "../EditorChrome";
 import { DESIGN_TOOL_GROUPS } from "../editorTools";
@@ -60,8 +61,11 @@ function Actions({close}:{close:()=>void}) {
     {tool&&<ActionFields fields={schemaFields(toJsonSchema(tool.input,{errorMode:"ignore"}))} values={values} disabled={busy} change={(key,value)=>setValues(previous=>({...previous,[key]:value}))}/>}<details><summary>Advanced parameters</summary><pre>{tool&&JSON.stringify(toJsonSchema(tool.input,{errorMode:"ignore"}),null,2)}</pre><label>Additional values<textarea aria-label="Action values" value={params} onChange={e=>setParams(e.target.value)} spellCheck={false}/></label></details><button type="submit" disabled={busy}>{busy?"Running…":"Run action"}</button><pre role="status">{result}</pre>
   </form></div>;
 }
+import { InfinityBar, InfinityInstances, InfinityBoardProperties, InfinitySurface, type InfinityActions } from "../infinity/InfinityWorkspace";
+import { useInfinity } from "../infinity/runtime";
 const NAV_WIDTH = 52;
-export function PencilStudio() {
+export function PencilStudio({infinity}:{infinity?:InfinityActions}) {
+  const inlineEditor=useInfinity(s=>s.editId);
   const element=useRef<HTMLDivElement>(null);const [loading,setLoading]=useState(true);const [actions,setActions]=useState(false);const [scripts,setScripts]=useState(false);const [resources,setResources]=useState(false);const [libraries,setLibraries]=useState(false);
   const [sharing,setSharing]=useState(false),[roomSession,setRoomSession]=useState<CanvasRoomSession|null>(null),[roomState,setRoomState]=useState<RoomUiState|null>(null);
   const readOnly=usePencilWorkspace(s=>s.readOnly);
@@ -136,8 +140,8 @@ export function PencilStudio() {
   const avatar=<span className="xd-figma-avatar" title={user??"You"} aria-hidden>{(user??"You").trim().charAt(0).toUpperCase()}</span>;
   const shareButton=<button type="button" className="xd-figma-share" disabled={!editor||busy} onClick={share}>{shareLabel}</button>;
   const zoomMenu=<Popover className="xd-figma-zoom" label="Zoom and view options" title="Zoom/view options" text={<>{zoom}%<ChevronDown size={11}/></>} align="end" disabled={!editor} items={zoomItems}/>;
-  return <CanvasPreviewContext.Provider value={element.current?.parentElement??null}><section className="xd-pencil xd-figma" tabIndex={-1} aria-label="Design workspace" aria-busy={busy} onPaste={e=>{if(isDesignDialogOpen()||(e.target as HTMLElement).closest("input,textarea,select")||!editor||busy||readOnly)return;e.preventDefault();void pastePencilData(editor,{html:e.clipboardData.getData("text/html"),text:e.clipboardData.getData("text/plain"),files:Array.from(e.clipboardData.files)}).catch(report);}} onKeyDown={e=>{
-    if(isDesignDialogOpen())return;
+  return <CanvasPreviewContext.Provider value={element.current?.parentElement??null}><section className="xd-pencil xd-figma" tabIndex={-1} aria-label={infinity?"Infinity design workspace":"Design workspace"} data-xdesign-suspended={!!infinity&&!!inlineEditor} aria-busy={busy} onPaste={e=>{if((infinity&&inlineEditor)||isDesignDialogOpen()||(e.target as HTMLElement).closest("input,textarea,select")||!editor||busy||readOnly)return;e.preventDefault();void pastePencilData(editor,{html:e.clipboardData.getData("text/html"),text:e.clipboardData.getData("text/plain"),files:Array.from(e.clipboardData.files)}).catch(report);}} onKeyDown={e=>{
+    if((infinity&&inlineEditor)||isDesignDialogOpen())return;
     if(e.nativeEvent.isComposing||(e.target as HTMLElement).closest("input,textarea,select,[contenteditable=true]")||!editor||busy||usePhotoWorkspace.getState().shapeId)return;
     if((e.metaKey||e.ctrlKey)&&e.key==='\\'){e.preventDefault();e.stopPropagation();toggleUi();return;}
     if((e.metaKey||e.ctrlKey)&&!e.altKey&&['=','+','-','0'].includes(e.key)){e.preventDefault();e.stopPropagation();if(e.key==='0')zoomTo(1);else zoomBy(e.key==='-'?.5:2);return;}
@@ -151,6 +155,7 @@ export function PencilStudio() {
     if(e.metaKey||e.ctrlKey){if(["c","x"].includes(e.key.toLowerCase())){e.preventDefault();void copyPencilSelection(editor,e.key.toLowerCase()==="x").catch(report);}if(e.key.toLowerCase()==="g"){e.preventDefault();if(e.shiftKey)editor.ungroupSelected();else editor.groupSelected();}if(e.key.toLowerCase()==="d"){e.preventDefault();editor.duplicateSelected();}if(e.key.toLowerCase()==="a"){e.preventDefault();editor.selectAll();}return;}
     const tool=TOOL_SHORTCUTS[e.code];if(tool){comments.cancel();editor.setTool(tool);e.preventDefault();}if((e.key==="Delete"||e.key==="Backspace")&&!comments.mode){e.preventDefault();editor.deleteSelected();}
   }}>
+    {infinity&&<InfinityBar actions={infinity}/>}
     <div ref={panels.body} className="xd-pencil-body xd-editor-body xd-figma-body" data-overlay={panels.overlay} inert={busy}>
       <aside id={panels.leftId} className="xd-pencil-layers xd-editor-panel xd-editor-panel-left xd-figma-left" aria-label="Layers and assets" hidden={!panels.left} style={{width:panels.leftWidth+NAV_WIDTH}}>
         <nav className="xd-figma-nav" aria-label="Sidebar">
@@ -167,6 +172,7 @@ export function PencilStudio() {
             <button type="button" className="xd-figma-icon" aria-label="Hide layers panel" title="Hide sidebar" aria-expanded aria-controls={panels.leftId} onClick={()=>panels.toggle('left')}><PanelLeft size={15}/></button>
           </header>
           <div className="xd-editor-panel-scroll xd-figma-sidebar-scroll">
+            {infinity&&editor&&<InfinityInstances editor={editor}/>}
             {editor&&<PageList editor={editor} readOnly={readOnly} report={report}/>}
                <section className="xd-figma-section xd-figma-layers-section"><header><span className="xd-figma-section-title">Layers</span></header>
                  {editor&&(editor.getLayerTree().length?<LayerTree editor={editor} readOnly={readOnly}/>:<div className="xd-editor-empty"><strong>Your canvas is ready</strong><p>Add a frame, draw a shape, or drop an image to begin.</p></div>)}
@@ -175,7 +181,7 @@ export function PencilStudio() {
         </div>
         <PanelResize side="left" panels={panels}/>
       </aside>
-      <div className="xd-pencil-canvas-wrap xd-figma-canvas"><div ref={element} className="xd-pencil-canvas"/>{editor&&<><PresenceCanvas editor={editor} presence={roomState?.presence??null}/><CommentCanvas editor={editor} control={comments} visible={rightTab==='comments'&&panels.right}/></>} {loading&&<div className="xd-pencil-loading" role="status">Loading design canvas…</div>}
+      <div className="xd-pencil-canvas-wrap xd-figma-canvas"><div ref={element} className="xd-pencil-canvas" onPointerDown={()=>{if(infinity)useInfinity.setState({selectedId:null});}}/>{infinity&&editor&&<InfinitySurface editor={editor}/>}{editor&&<><PresenceCanvas editor={editor} presence={roomState?.presence??null}/><CommentCanvas editor={editor} control={comments} visible={rightTab==='comments'&&panels.right}/>{!inlineEditor&&<DesignBuildPreview projectId={projectId} pageId={editor.state.currentPageId} editor={editor} view={{x:editor.state.panX,y:editor.state.panY,zoom:editor.state.zoom}}/>}</>} {loading&&<div className="xd-pencil-loading" role="status">Loading design canvas…</div>}
         {!panels.left&&<div className="xd-figma-mini xd-figma-mini-left"><strong title={fileName}>{fileName}</strong><button type="button" className="xd-figma-icon" aria-label="Show layers panel" title="Show sidebar" aria-expanded={false} aria-controls={panels.leftId} onClick={()=>panels.toggle('left')}><PanelLeft size={15}/></button></div>}
         {!panels.right&&<div className="xd-figma-mini xd-figma-mini-right">{avatar}{shareButton}{zoomMenu}<button type="button" className="xd-figma-icon" aria-label="Show properties panel" title="Show properties" aria-expanded={false} aria-controls={panels.rightId} onClick={()=>panels.toggle('right')}><PanelRight size={15}/></button></div>}
         <FigmaToolbar groups={TOOL_GROUPS} active={editor?.state.activeTool??"SELECT"} disabled={!editor||readOnly} select={tool=>{comments.cancel();editor?.setTool(tool as Tool);}}
@@ -203,6 +209,7 @@ export function PencilStudio() {
           rightTab==='comments'?editor&&<CommentsPanel editor={editor} control={comments}/>:
           rightTab==='prototype'?<div className="xd-figma-prototype"><fieldset className="xd-pencil-edit-fields" disabled={readOnly}>{selected&&editor&&!isLibraryDefinition(editor.graph,selected)?<PrototypePanel key={selected.id} node={selected}/>:<div className="xd-editor-empty"><strong>Prototype</strong><p>Select a frame or layer to add interactions.</p></div>}</fieldset>
             <InspectorSection title="Flows" defaultOpen>{editor&&prototypeScreens(editor.graph,editor.state.currentPageId).length?<button type="button" className="xd-figma-flow" disabled={!canPresent} onClick={()=>setPresent(true)}><Play size={13}/>{prototypeScreens(editor.graph,editor.state.currentPageId)[0]!.name}</button>:<p>No screens on this page yet.</p>}</InspectorSection></div>:<>
+          {infinity&&<InfinityBoardProperties/>}
           <fieldset className="xd-pencil-edit-fields" disabled={readOnly}>{selected&&<SelectionProperties key={selected.id} node={selected}/>}
           {editor&&!selected&&<div className="xd-pencil-document-controls"><GuidesPanel/></div>}
           {editor&&<div className="xd-pencil-document-controls"><VariablesPanel node={selected&&!isLibraryDefinition(editor.graph,selected)?selected:undefined}/></div>}</fieldset>

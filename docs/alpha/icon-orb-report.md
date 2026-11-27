@@ -1,5 +1,27 @@
 # Generative icons and spatial skill orbs
 
+## Quiet Forge controls — Nov 13
+
+Owner approved the connected mesh, then requested no more neon interface styling. Removed the old Liquid-only vivid-palette exception. Brain/Action equipment now uses neutral theme text, subtle fills and sharp hairline borders without glowing side rails or coloured focus glow. Counters, name focus, colour-selection rings, fallback button styling and saved-agent cards use quiet chrome. The approved particle artwork and skill colours remain the identity reference. This direction is recorded in `design/DESIGN.md` for future controls.
+
+Validation: **26 focused theme/material tests / two files pass**; production frontend and isolated native debug builds pass. Native review confirms neutral equipment and quiet keyboard focus in Liquid dark, readable controls in Ivory Keep light and the preserved connected particle mesh. Restored Liquid and left Agent Forge open with three unsaved demo skill selections. Changes remain uncommitted and unreleased.
+
+## Connected Forge mesh — Nov 13
+
+Equipped skill orbs now grow from the portrait's particle body. Their coloured necks, rounded buds and the parent skin share the same transparent canvas; each skill's existing 3D glyph stays inside its bud. Every attached skill is distributed evenly around the portrait according to the current count, replacing the six fixed slots. Dense layouts reduce bud size to retain spacing.
+
+Equip/unequip reshapes the skin and reflows the branches over 240 ms with the controls' strong ease-out curve. Interrupted changes start from the current pose; stable IDs preserve particle state and ambient phase. Removed branches retract, and reduced motion snaps to the final geometry. The shared scheduler, visibility suspension and pointer physics remain in use. Original Rosie is unchanged.
+
+Validation: **19 focused tests / five files pass**, including layout beyond six skills, interrupted addition/removal, reduced-motion snapping, renderer/state continuity, finite fused projection and original Rosie checks. TypeScript, production frontend and isolated native debug builds pass. Native review covers zero, one, two, three, five and six equipped skills, direct unequip, rapid toggles, animated joins and purple/cyan accents. Left Agent Forge open in Liquid with six unsaved demo selections and purple accent. No native OS reduced-motion or frame-time measurement is claimed. All follow-up work remains uncommitted and unreleased.
+
+## Agent Forge styling follow-up — Nov 13
+
+The portrait's solid purple hexagon, black plate and spinning reticle are replaced by the same animated, folded particle surface used by skill orbs. A stable agent ID seeds the shell; the accent chooser recolours it. The shell has no inner glyph so the image picker label or circular uploaded portrait stays readable. Equipped skills sit around its perimeter with transparent buttons, and skill inventory/library tiles retain their sharp borders without a dark fill. The original Rosie dock renderer is unchanged.
+
+The shell reuses the existing shared animation scheduler, 30 Hz cap, hidden/offscreen suspension, reduced-motion handling, pointer response and theme-aware lighting. Its no-canvas fallback is a static dotted circle. No assets, dependencies, saved agents or database schema are changed. This follow-up is local and uncommitted; it is not part of the installed alpha 2 release described below.
+
+Validation: 13 focused tests across `ParticleOrb`, `drawSpatialOrb`, `orbFrames` and the original `rosieField` tests pass. TypeScript, production frontend and isolated native debug builds pass. Native review confirms changing particle frames, purple/cyan accents, image selection, equip/unequip controls and transparent skill backings/tiles in Liquid dark and Ivory Keep light. The QA profile was restored to Liquid. Frame timing and native OS reduced-motion behaviour remain separate launch checks.
+
 Accepted on Nov 10: “alright thats goo enough fir now lets get those in”. Integrated into `/Users/lucaorion/Orion_Terminal` on `validation/alpha-2026-09-14`, from the `alpha/icon-orb-system` worktree (both based on `45f1b14`). The existing boot/companion documents and log changes were preserved. Changes remain uncommitted; no push, release or installed-app replacement.
 
 ## Current implementation

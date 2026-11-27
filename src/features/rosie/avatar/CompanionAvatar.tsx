@@ -212,7 +212,7 @@ export function CompanionAvatar() {
           <span className="bubble-text">{proactivePrompt}</span>
         </div>
       )}
-      <CompanionScene eventSource={container} dragging={dragging} frameloop={shown && !docHidden ? "demand" : "never"} />
+      <CompanionScene eventSource={container} frameloop={shown && !docHidden ? "always" : "never"} />
       <div className="ot-companion-base" aria-hidden />
     </div>
   );

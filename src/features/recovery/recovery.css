@@ -1,5 +1,5 @@
 .recovery-panel { width: min(780px, 90vw); max-height: 82vh; overflow: auto; margin: auto; padding: 28px; border: 1px solid var(--t-faint); border-radius: var(--r-lg); background: var(--bg-1); color: var(--t-primary); box-shadow: var(--shadow-window); }
-.recovery-panel::backdrop { background: #03060acc; }
+.recovery-panel::backdrop { background: #000c; }
 .recovery-panel header { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
 .recovery-panel h2 { font-size: 22px; }
 .recovery-panel h3 { margin: 18px 0 8px; font-size: 14px; overflow-wrap: anywhere; }

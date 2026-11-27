@@ -17,8 +17,7 @@
   --material-shell: var(--light-glass-surface, var(--bg-1));
   --material-navigation: var(--light-glass-rail, var(--bg-0));
   --material-chrome: var(--light-glass-chrome, var(--bg-1));
-  --material-reading: var(--bg-1);
-  --material-transient: var(--light-glass-popover, var(--bg-2));
+  --material-reading: var(--light-glass-surface, var(--bg-1));
   --material-control: var(--light-glass-control, var(--bg-2));
   --material-backdrop: var(--light-glass-backdrop, none);
   --material-popup-backdrop: var(--light-glass-backdrop, none);
@@ -28,24 +27,22 @@
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root[data-theme="liquid"]:not(.ot-reduce-glass) {
-    /* Preserve the original clear Liquid recipe; refinement must not mattify it. */
-    --glass-bg: rgba(120, 180, 230, 0.015);
-    --glass-bg-strong: rgba(90, 155, 210, 0.025);
-    --glass-bg-deep: rgba(60, 120, 175, 0.05);
+    /* Layer the selected pigment once per surface over the shell frost. */
+    --glass-bg: color-mix(in srgb, var(--work-panel) 8%, transparent);
+    --glass-bg-strong: color-mix(in srgb, var(--work-panel) 14%, transparent);
+    --glass-bg-deep: color-mix(in srgb, var(--work-panel) 32%, transparent);
     --material-shell: var(--glass-bg-strong);
-    --material-navigation: rgba(0, 0, 0, 0.12);
+    --material-navigation: color-mix(in srgb, var(--work-panel) 20%, transparent);
     --material-chrome: color-mix(in srgb, var(--work-text) 3%, transparent);
-    --material-reading: rgba(120, 180, 230, 0.02);
-    --material-raised: rgba(40, 70, 100, 0.14);
-    --material-transient: color-mix(in srgb, var(--work-raised) 90%, transparent);
-    --material-control: rgba(140, 195, 235, 0.07);
+    --material-reading: var(--glass-bg);
+    --material-raised: var(--glass-bg-deep);
+    --material-control: color-mix(in srgb, var(--work-raised) 32%, var(--work-hover));
     --material-backdrop: blur(11px) saturate(1.5) brightness(1.04);
     --material-popup-backdrop: blur(12px) saturate(1.08);
     --material-rim: color-mix(in srgb, var(--work-text) 18%, transparent);
   }
   :root[data-custom-surface="glass"][data-color-mode="dark"]:not(.ot-reduce-glass) {
     --material-shell: var(--custom-glass-fill, var(--bg-1));
-    --material-transient: var(--bg-2);
     --material-backdrop: var(--custom-glass-backdrop, none);
   }
   @media (prefers-reduced-transparency: reduce) {
@@ -144,7 +141,7 @@
 }
 
 :root[data-theme="liquid"] body :is(
-  .ot-window-body, .or-app, .or-home, .or-preview-empty, .or-preview-md,
+  .ot-window-body, .or-home, .or-preview-empty, .or-preview-md,
   .ot-panel, .ot-panel-empty, .ar-main, .ar-today, .ar-notes, .ar-journal-editor,
   .ar-projects-editor, .note-page, .xd-root, .xd-root-home, .cp-main, .incubator-app
 ) { background: transparent; }
@@ -162,9 +159,11 @@
   box-shadow: none;
 }
 
-:root:is([data-theme="liquid"], [data-color-mode="light"], [data-custom-surface]) body :is(
-  .ot-spotlight, .ot-prompt-card, .ot-ctx-menu, .ot-ctxpick,
-  .or-home-menu, .xd-home-menu, .xd-home-start-menu, .ot-menu-popover, .incubator-guide
+:root[data-theme] body :is(
+  .ot-prompt-card, .ot-ctx-menu, .ot-ctxpick, .or-agent-menu,
+  .or-home-menu, .xd-home-menu, .xd-home-start-menu, .ot-menu-popover, .incubator-guide,
+  .ar-search-results, .ar-collection-color-pop, .ar-note-collection-menu, .ar-mood-picker,
+  .ot-notif-panel, .ot-spotify-panel, .ot-help-modal, .ot-coach-card
 ) {
   background: var(--material-transient);
   color: var(--work-text);
@@ -172,8 +171,14 @@
   -webkit-backdrop-filter: var(--material-popup-backdrop);
   border-color: var(--work-line-strong);
 }
-:root[data-theme="liquid"] body :is(.cp-overlay, .ot-spotlight-overlay, .ot-prompt-overlay) {
-  background: #02060c66;
+:root[data-theme] body .ot-spotlight {
+  background: var(--material-transient);
+  background: color-mix(in srgb, var(--material-shell) 60%, var(--work-raised));
+  backdrop-filter: var(--material-backdrop);
+  -webkit-backdrop-filter: var(--material-backdrop);
+}
+:root[data-theme="liquid"] body :is(.ot-spotlight-overlay, .ot-prompt-overlay) {
+  background: #0006;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }

@@ -7,6 +7,7 @@ import {
   Plus,
   Link as LinkIcon,
   ImagePlus,
+  BookOpen,
 } from "lucide-react";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import type { MenuItem } from "@/components/ContextMenu";
@@ -16,8 +17,24 @@ import { useAssetsStore, type Asset } from "@/store/assetsStore";
 import { useMoodBoardsStore, type MoodBoard } from "@/store/moodBoardsStore";
 import { exportNoteAsMarkdown } from "@/apps/archives/exportImport";
 import { log } from "@/lib/log";
+import { toast } from "@/store/toastStore";
 
 const ICON = 13;
+
+export function noteWikiMenuItem(id: string): MenuItem {
+  return {
+    label: "Add to Rosie’s Wiki",
+    icon: <BookOpen size={ICON} />,
+    onClick: () => void (async () => {
+      await useNotesStore.getState().flushNote(id);
+      const { addWikiNote } = await import("@/features/rosie/archivesWiki");
+      await addWikiNote(id);
+      const { setWikiSourceExcluded } = await import("@/features/rosie/wikiTopics");
+      await setWikiSourceExcluded({ id, kind: "note", title: "" }, false);
+      toast.success("Added to Rosie’s Wiki", { body: "Find the page in Archives → Brain → Wiki." });
+    })().catch(error => toast.error("Could not add to Wiki", { body: error instanceof Error ? error.message : String(error) })),
+  };
+}
 
 /** Context-menu items for a note (covers Notes / Journal / Projects). */
 export function noteMenuItems(
@@ -70,6 +87,7 @@ export function noteMenuItems(
       void exportNoteAsMarkdown(note).catch((e) => log.warn("export failed", e)),
   });
   if (opts.extra?.length) items.push(...opts.extra);
+  items.push(noteWikiMenuItem(note.id));
   items.push({ type: "separator" });
   items.push({
     label: "Delete",

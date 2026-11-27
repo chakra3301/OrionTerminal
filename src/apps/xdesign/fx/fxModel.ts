@@ -7,6 +7,7 @@
  */
 
 import noiseLicense from "../../../../THIRD_PARTY_LICENSES/webgl-noise-MIT.txt?raw";
+import type { FxAffine } from "./fxAffine";
 
 export type FxParamSpec = (
   | {
@@ -18,7 +19,9 @@ export type FxParamSpec = (
       step: number;
       default: number;
     }
-  | { key: string; label: string; type: "color"; default: string }
+  | { key: string; label: string; type: "color"; default: string; alpha?: boolean }
+  | { key: string; label: string; type: "vector"; default: number[]; min: number; max: number; step: number }
+  | { key: string; label: string; type: "gradient"; default: string }
   | {
       key: string;
       label: string;
@@ -32,25 +35,36 @@ export type FxParamSpec = (
   | { key: string; label: string; type: "image"; default: string }
   /** Video file path — streamed to a live texture, not a uniform. */
   | { key: string; label: string; type: "video"; default: string }
+  | { key: string; label: string; type: "boolean"; default: number }
 ) & {
   /** Hidden from the generic inspector (e.g. custom-shader code, which has
    * its own Monaco modal). */
   hidden?: boolean;
+  section?: string;
+  visibleWhen?: { key: string; values: (number | string)[] };
+  unit?: string;
 };
 
 /** Params that become shader uniforms (text/image drive rasterization). */
 export function isUniformParam(p: FxParamSpec): boolean {
-  return p.type === "number" || p.type === "color" || p.type === "select";
+  return p.type === "number" || p.type === "color" || p.type === "vector" || p.type === "gradient" || p.type === "select" || p.type === "boolean";
 }
 
 export type FxEffectSpec = {
   id: string;
   label: string;
-  category: "generator" | "effect" | "source";
+  category: "generator" | "effect" | "source" | "group";
   description: string;
+  defaultBlend?: FxBlendMode;
+  mipmappedInput?: boolean;
+  isolatedHistory?: boolean;
   /** Source layers rasterize CPU-side into a texture the pass samples as
    * `uSrc` (declared in the wrapper only when this is true). */
   source?: boolean;
+  legacyParams?: FxParamSpec[];
+  priorParams?: FxParamSpec[];
+  temporal?: "feedback" | "water";
+  simulation?: "particleEmission" | "particleFormation" | "cloth" | "pathDraw" | "blobTracking";
   params: FxParamSpec[];
   /** GLSL ES 3.00 body that defines `vec4 fxMain(vec2 uv)`. Has access to
    * the shared uniforms, the lib helpers, and one float/vec3 uniform per
@@ -58,7 +72,43 @@ export type FxEffectSpec = {
   frag: string;
 };
 
-export type FxParamValue = number | string;
+export type FxParamValue = number | string | number[];
+
+export const FX_EVENT_EASES = ["linear", "inOut", "out", "in", "hold", "back", "elastic", "inQuad", "outQuad", "inOutQuad", "inQuart", "outQuart", "inOutQuart", "inQuint", "outQuint", "inOutQuint", "inSine", "outSine", "inOutSine", "inExpo", "outExpo", "inOutExpo", "inCirc", "outCirc", "inOutCirc", "inBack", "outBack", "inOutBack", "inElastic", "outElastic", "inOutElastic", "inBounce", "outBounce", "inOutBounce"] as const;
+export type FxEvent = {
+  id: string;
+  name: string;
+  trigger: "time" | "appear" | "hover" | "scroll" | "mouseX" | "mouseY" | "click";
+  start: number;
+  duration: number;
+  delay?: number;
+  repeat?: number;
+  alternate?: boolean;
+  reverse?: boolean;
+  ease?: typeof FX_EVENT_EASES[number];
+  disabled?: boolean;
+  /** Response time in seconds for continuous scroll/pointer input. */
+  smoothing?: number;
+  channels: { key: string; from: FxParamValue; to: FxParamValue; mode?: "replace" | "add" }[];
+};
+export type FxLayerOverride = {
+  params?: Record<string, FxParamValue>;
+  hidden?: boolean;
+  opacity?: number;
+  placement?: FxAffine;
+  /** Geometry compensation for a breakpoint combined with a named variation. */
+  placementByVariation?: Record<string, FxAffine>;
+  events?: FxEvent[];
+};
+export type FxBreakpoint = {
+  id: string;
+  name: string;
+  maxWidth: number;
+  layers: Record<string, FxLayerOverride>;
+  variables?: Record<string, FxParamValue>;
+};
+export type FxVariable = { id: string; name: string; type: "number" | "color" | "text" | "vector" | "gradient" | "image" | "video"; value: FxParamValue };
+export type FxVariation = { id: string; name: string; layers: Record<string, FxLayerOverride>; variables?: Record<string, FxParamValue> };
 
 /** Blend modes applied between a pass result and the stack below it.
  * Order matters — the index is the uBlend uniform value. */
@@ -72,6 +122,7 @@ export const FX_BLEND_MODES = [
   "difference",
   "lighten",
   "darken",
+  "subtract", "colorDodge", "colorBurn", "linearBurn", "hardlight", "exclusion", "linearLight", "pinLight", "vividLight",
 ] as const;
 export type FxBlendMode = (typeof FX_BLEND_MODES)[number];
 
@@ -87,6 +138,7 @@ export const FX_BIND_SOURCES = [
   "hover",
   "appear",
   "audio",
+  "scroll",
 ] as const;
 export type FxBindSource = (typeof FX_BIND_SOURCES)[number];
 
@@ -114,6 +166,10 @@ export type FxLayer = {
   effectId: string;
   name: string;
   hidden?: boolean;
+  locked?: boolean;
+  parentId?: string;
+  /** Affine placement in the parent group's scene-sized coordinate frame. */
+  placement?: FxAffine;
   /** 0..1 — mixes the pass result over the untouched below-texture. */
   opacity: number;
   /** Blend mode vs the stack below. Default "normal". */
@@ -123,8 +179,14 @@ export type FxLayer = {
   bindings?: Record<string, FxBinding>;
   /** Timeline: param key → sorted keyframes. */
   keyframes?: Record<string, FxKeyframe[]>;
+  events?: FxEvent[];
+  variableLinks?: Record<string, string>;
   /** Mask this layer's contribution by a SOURCE layer's alpha. */
   maskLayerId?: string;
+  maskInvert?: boolean;
+  /** A scoped effect processes this object's isolated pixels, before the
+   * object is composited into the scene. Missing means whole-stack effect. */
+  targetLayerId?: string;
 };
 
 export type FxDpi = "auto" | 0.5 | 1 | 2;
@@ -142,6 +204,9 @@ export type FxScene = {
   duration: number;
   /** Render order: index 0 is the bottom of the stack. */
   layers: FxLayer[];
+  breakpoints?: FxBreakpoint[];
+  variables?: FxVariable[];
+  variations?: FxVariation[];
 };
 
 export type FxDoc = { scene: FxScene };
@@ -156,10 +221,10 @@ export function uniformName(key: string): string {
  * — the compositor works in display space like Unicorn). Falls back to
  * black on malformed input so a bad stored value can't break a frame. */
 export function hexToVec3(hex: string): [number, number, number] {
-  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(hex.trim());
   if (!m) return [0, 0, 0];
   let h = m[1]!;
-  if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+  if (h.length <= 4) h = h.split("").map((c) => c + c).join("");
   return [
     parseInt(h.slice(0, 2), 16) / 255,
     parseInt(h.slice(2, 4), 16) / 255,
@@ -183,7 +248,52 @@ vec3 fxBlend(vec3 b, vec3 s, float mode) {
   if (mode < 5.5) return mix(b - (1.0 - 2.0 * s) * b * (1.0 - b), b + (2.0 * s - 1.0) * (sqrt(b) - b), step(0.5, s));
   if (mode < 6.5) return abs(b - s);
   if (mode < 7.5) return max(b, s);
-  return min(b, s);
+  if (mode < 8.5) return min(b, s);
+  if (mode < 9.5) return max(b-s,0.0);
+  if (mode < 10.5) return min(b/max(vec3(.00001),1.0-s),1.0);
+  if (mode < 11.5) return 1.0-min((1.0-b)/max(vec3(.00001),s),1.0);
+  if (mode < 12.5) return max(b+s-1.0,0.0);
+  if (mode < 13.5) return mix(2.0*b*s,1.0-2.0*(1.0-b)*(1.0-s),step(.5,s));
+  if (mode < 14.5) return b+s-2.0*b*s;
+  if (mode < 15.5) return clamp(b+2.0*s-1.0,0.0,1.0);
+  if (mode < 16.5) return mix(min(b,2.0*s),max(b,2.0*s-1.0),step(.5,s));
+  return mix(1.0-min((1.0-b)/max(vec3(.00001),2.0*s),1.0),min(b/max(vec3(.00001),2.0*(1.0-s)),1.0),step(.5,s));
+}
+`;
+
+export const FX_COMPOSITE_FRAG = `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform sampler2D uSrc;
+uniform sampler2D uMask;
+uniform float uOpacity;
+uniform float uBlend;
+uniform float uHasMask;
+uniform float uMaskInvert;
+uniform mat3 uPlacement;
+uniform mat3 uMaskTransform;
+uniform float uClip;
+uniform vec4 uClipRect;
+uniform vec4 uViewRect;
+uniform vec4 uMaskRect;
+in vec2 vUv;
+out vec4 fragColor;
+${FX_BLEND_GLSL}
+void main() {
+  vec2 logical=uViewRect.xy+vUv*uViewRect.zw;
+  vec2 at = (uPlacement * vec3(logical, 1.0)).xy;
+  vec2 sampleAt=(at-uViewRect.xy)/uViewRect.zw;
+  vec4 b = texture(uTex, vUv), s = texture(uSrc, sampleAt);
+  if (any(lessThan(sampleAt, vec2(0.0))) || any(greaterThan(sampleAt, vec2(1.0)))) s = vec4(0.0);
+  vec2 down = vec2(at.x, 1.0-at.y);
+  if (uClip > 0.5 && (any(lessThan(down,uClipRect.xy)) || any(greaterThan(down,uClipRect.zw)))) s = vec4(0.0);
+  vec2 ma = ((uMaskTransform * vec3(logical,1.0)).xy-uMaskRect.xy)/uMaskRect.zw;
+  float maskAlpha = any(lessThan(ma,vec2(0.0))) || any(greaterThan(ma,vec2(1.0))) ? 0.0 : texture(uMask,ma).a;
+  float mask = mix(1.0, mix(maskAlpha, 1.0-maskAlpha, uMaskInvert), uHasMask);
+  float a = clamp(s.a * uOpacity * mask, 0.0, 1.0);
+  float outA = a + b.a * (1.0-a);
+  vec3 color = fxBlend(b.rgb, s.rgb, uBlend) * a + b.rgb * b.a * (1.0-a);
+  fragColor = vec4(outA > 0.00001 ? color / outA : vec3(0.0), outA);
 }
 `;
 
@@ -304,11 +414,19 @@ export function customCodeOf(layer: FxLayer): string {
 }
 
 export function buildFragment(spec: FxEffectSpec, bodyOverride?: string): string {
+  const body=(bodyOverride?.includes("fxMain")?bodyOverride:spec.frag)
+    .replace(/\btextureLod\s*\(\s*uTex\s*,/g,"fxSceneSampleLod(uTex,")
+    .replace(/\btexture\s*\(\s*uTex\s*,/g,"fxSceneSample(uTex,")
+    .replace(/\btexture\s*\(\s*uHistory\s*,/g,"fxHistorySample(uHistory,")
+    .replace(/\btexture\s*\(\s*uSrc\s*,/g,spec.category==="source"||spec.id==="videoSequence"||spec.simulation?"fxRasterSample(uSrc,":"texture(uSrc,");
   const decls = spec.params
     .filter(isUniformParam)
     .map((p) =>
       p.type === "color"
-        ? `uniform vec3 ${uniformName(p.key)};`
+        ? `uniform vec3 ${uniformName(p.key)}; uniform float ${uniformName(p.key)}Alpha;`
+        : p.type === "gradient" ? `uniform vec4 u_${p.key}Colors[8]; uniform float u_${p.key}Offsets[8]; uniform int u_${p.key}Count;
+vec4 fxGradient_${p.key}(float t){vec4 c=u_${p.key}Colors[0];for(int i=1;i<8;i++){if(i>=u_${p.key}Count)break;float a=u_${p.key}Offsets[i-1],b=u_${p.key}Offsets[i];if(t<=b)return mix(c,u_${p.key}Colors[i],clamp((t-a)/max(.00001,b-a),0.,1.));c=u_${p.key}Colors[i];}return c;}`
+        : p.type === "vector" ? `uniform vec${p.default.length} ${uniformName(p.key)};`
         : `uniform float ${uniformName(p.key)};`,
     )
     .join("\n");
@@ -316,26 +434,74 @@ export function buildFragment(spec: FxEffectSpec, bodyOverride?: string): string
 precision highp float;
 uniform sampler2D uTex;
 ${spec.source ? "uniform sampler2D uSrc;" : ""}
+uniform sampler2D uHistory;
+uniform float uDeltaTime;
+uniform vec2 uPreviousMouse;
+uniform vec3 uHistoryMotion;
+uniform vec2 uHistoryTrail;
 uniform sampler2D uMask;
 uniform float uHasMask;
 uniform vec2 uResolution;
+uniform vec2 uSceneResolution;
 uniform float uTime;
 uniform vec2 uMouse;
 uniform float uMouseSpeed;
 uniform float uAudio;
 uniform float uOpacity;
 uniform float uBlend;
+uniform float uIsolated;
+uniform float uMaskInvert;
+uniform mat3 uSourceTransform;
+uniform mat3 uMaskTransform;
+uniform vec4 uViewRect;
+uniform vec4 uSrcRect;
+uniform vec4 uMaskRect;
+uniform vec4 uHistoryRect;
+${spec.id === "strip3d" ? "uniform vec3 uStripBackdrop;" : ""}
 ${decls}
 in vec2 vUv;
 out vec4 fragColor;
 ${FX_GLSL_LIB}
 ${FX_BLEND_GLSL}
-${bodyOverride?.includes("fxMain") ? bodyOverride : spec.frag}
+vec4 fxSceneSample(sampler2D t,vec2 uv){return texture(t,(uv-uViewRect.xy)/uViewRect.zw);}
+vec4 fxSceneSampleLod(sampler2D t,vec2 uv,float level){return textureLod(t,(uv-uViewRect.xy)/uViewRect.zw,level);}
+vec4 fxHistorySample(sampler2D t,vec2 uv){return texture(t,(uv-uHistoryRect.xy)/uHistoryRect.zw);}
+vec4 fxRasterSample(sampler2D t,vec2 uv){vec2 q=(uv-uSrcRect.xy)/uSrcRect.zw;return any(lessThan(q,vec2(0.)))||any(greaterThan(q,vec2(1.)))?vec4(0.):texture(t,q);}
+${body}
 void main() {
   vec4 below = texture(uTex, vUv);
-  vec4 res = fxMain(vUv);
+  vec2 logical=uViewRect.xy+vUv*uViewRect.zw;
+  vec4 res = fxMain(logical);
   vec3 blended = fxBlend(below.rgb, clamp(res.rgb, 0.0, 1.0), uBlend);
-  float maskA = mix(1.0, texture(uMask, vUv).a, uHasMask);
+  vec2 maskUv = ((uMaskTransform * vec3(logical,1.0)).xy-uMaskRect.xy)/uMaskRect.zw;
+  float maskAlpha = any(lessThan(maskUv,vec2(0.0))) || any(greaterThan(maskUv,vec2(1.0))) ? 0.0 : texture(uMask,maskUv).a;
+  float maskA = mix(1.0, mix(maskAlpha, 1.0-maskAlpha, uMaskInvert), uHasMask);
+  ${spec.id === "strip3d" ? `
+  // The ribbon samples the input for its material, then replaces it with the cutout.
+  if (u_renderVersion > 2.5 && u_background < 0.5) {
+    float weight = uOpacity * maskA * u_mix;
+    float coverage = res.a;
+    if (uIsolated > 0.5) {
+      float a = mix(below.a, coverage, weight);
+      vec3 rgb = mix(below.rgb * below.a, blended * coverage, weight);
+      fragColor = vec4(a > 0.00001 ? rgb / a : vec3(0.0), a);
+    } else {
+      fragColor = vec4(mix(below.rgb, mix(uStripBackdrop, blended, coverage), weight), 1.0);
+    }
+    return;
+  }` : ""}
+  if (uIsolated > 0.5) {
+    ${spec.category === "effect" ? `
+    float mixA = uOpacity * maskA;
+    float a = mix(below.a, res.a, mixA);
+    vec3 rgb = mix(below.rgb * below.a, blended * res.a, mixA);
+    fragColor = vec4(a > 0.00001 ? rgb / a : vec3(0.0), a);` : `
+    float a = clamp(res.a, 0.0, 1.0) * uOpacity * maskA;
+    float outA = a + below.a * (1.0 - a);
+    vec3 rgb = blended * a + below.rgb * below.a * (1.0 - a);
+    fragColor = vec4(outA > 0.00001 ? rgb / outA : vec3(0.0), outA);`}
+    return;
+  }
   fragColor = vec4(mix(below.rgb, blended, clamp(res.a, 0.0, 1.0) * uOpacity * maskA), 1.0);
 }
 `;

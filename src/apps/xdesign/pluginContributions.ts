@@ -1,3 +1,4 @@
+import { applyInfinityBoardActions, isInfinityBoardAction, startInfinityFxTracking, useInfinity } from "./infinity/runtime";
 import type { Command } from "@/commands/registry";
 import { registry } from "@/commands/registry";
 import type { DisposableScope } from "@/plugins/contracts";
@@ -22,6 +23,7 @@ import { stopAudio } from "@/apps/xdesign/fx/fxAudio";
 import { dropAllVideos } from "@/apps/xdesign/fx/fxVideo";
 import { usePresentMode } from "@/apps/xdesign/presentStore";
 import { useHtmlArtifact } from "@/apps/xdesign/htmlArtifactStore";
+import { watchDesignEdits } from "./buildPreviewStore";
 import {
   clearXDesignActivities,
   setXDesignActivity,
@@ -221,9 +223,15 @@ async function addTextAction(value: unknown, assertActive: () => void = () => {}
 }
 
 async function canvasSnapshot(): Promise<Record<string, unknown>> {
-  if(useXDesign.getState().pencilDocument){const {pencilCanvasSnapshot}=await import("./pencil/legacyCommands");return pencilCanvasSnapshot();}
   const state = useXDesign.getState();
+  const {projectId,selectedId,focusId,editId}=useInfinity.getState();
+  const infinity=state.infinity && projectId===useXDProjects.getState().activeId ? {
+    projectId,selectedId,focusId,editId,
+    boards:state.infinity.boards.map(({id,name,kind,x,y,w,h,photoId,fx})=>({id,name,kind,x,y,w,h,photoId,fxLayerCount:fx?.scene.layers.length})),
+  } : null;
+  if(state.pencilDocument){const {pencilCanvasSnapshot}=await import("./pencil/legacyCommands");return {...pencilCanvasSnapshot(),infinity};}
   return {
+    infinity,
     activePageId: state.activePageId,
     pages: state.pages.map((page) => ({
       id: page.id,
@@ -250,6 +258,10 @@ async function applyAction(value: unknown, assertActive: () => void = () => {}):
   if (!Array.isArray(ops) || ops.length > 100) {
     throw new Error("xdesign_apply: ops must be an array of at most 100 entries");
   }
+  const { designPartnerCanvas } = await import("./designPartnerRecovery");
+  if (ops.some(isInfinityBoardAction)) {
+    return watchDesignEdits(designPartnerCanvas(), ops, () => applyInfinityBoardActions(payload?.projectId, ops, assertActive));
+  }
   await ensureDesignProject(assertActive);
   const projectId = useXDProjects.getState().activeId;
   const { runCanvasCommands } = await import("@/apps/xdesign/claudeCommands");
@@ -258,7 +270,12 @@ async function applyAction(value: unknown, assertActive: () => void = () => {}):
     throw new Error("Project changed before canvas tool execution; retry the tool.");
   }
   const commands=ops as Parameters<typeof runCanvasCommands>[0];
-  const outcome=useXDesign.getState().pencilDocument?await (await import("./pencil/legacyCommands")).runPencilCommandsAsync(commands):runCanvasCommands(commands);
+  const outcome = await watchDesignEdits(designPartnerCanvas(), commands, async () => {
+    if (!useXDesign.getState().pencilDocument) return runCanvasCommands(commands);
+    const { runPencilCommandsAsync } = await import("./pencil/legacyCommands");
+    assertActive();
+    return runPencilCommandsAsync(commands);
+  });
   return { applied: outcome.applied, results: outcome.results };
 }
 
@@ -369,8 +386,9 @@ export function registerXDesignContributions(
   subscriptions: DisposableScope,
 ): void {
   subscriptions.add(disposeXDesignRuntime);
+  subscriptions.add(startInfinityFxTracking());
   subscriptions.add(useXDesign.subscribe((state, previous) => {
-    if (state.pencilDocument !== previous.pencilDocument || state.photoDocuments !== previous.photoDocuments || state.photoDrafts !== previous.photoDrafts || state.photoSavePaths !== previous.photoSavePaths || state.photoResume !== previous.photoResume || state.shapes !== previous.shapes || state.pages !== previous.pages || state.activePageId !== previous.activePageId || state.variables !== previous.variables || state.modes !== previous.modes || state.activeModeId !== previous.activeModeId) scheduleDesignSave();
+    if (state.infinity !== previous.infinity || state.pencilDocument !== previous.pencilDocument || state.photoDocuments !== previous.photoDocuments || state.photoDrafts !== previous.photoDrafts || state.photoSavePaths !== previous.photoSavePaths || state.photoResume !== previous.photoResume || state.shapes !== previous.shapes || state.pages !== previous.pages || state.activePageId !== previous.activePageId || state.variables !== previous.variables || state.modes !== previous.modes || state.activeModeId !== previous.activeModeId) scheduleDesignSave();
   }));
   subscriptions.add(useHtmlArtifact.subscribe((state, previous) => {
     if (state.projectId === previous.projectId &&

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Fuse from "fuse.js";
 import { Search, Sparkles, Archive as ArchiveIcon, Folder, Clock, FileText, AppWindow, ChevronRight } from "lucide-react";
 import { useShell } from "@/shell/store/useShell";
@@ -127,7 +127,7 @@ export function Spotlight() {
   const [archiveHits, setArchiveHits] = useState<SearchHit[]>([]);
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
+  const resultsId = useId();
 
   useEffect(() => {
     if (open) {
@@ -362,15 +362,6 @@ export function Spotlight() {
     setSelected(0);
   }, [trimmedQuery, isCommandsOnly]);
 
-  useEffect(() => {
-    const el = listRef.current;
-    if (!el) return;
-    const selEl = el.querySelector<HTMLElement>(`[data-idx="${selected}"]`);
-    if (selEl) selEl.scrollIntoView({ block: "nearest" });
-  }, [selected]);
-
-  if (!open) return null;
-
   const sectionFor = (e: SpotlightEntry): string => {
     switch (e.kind) {
       case "app":
@@ -400,6 +391,19 @@ export function Spotlight() {
     else sections.push({ label: s, items: [e] });
   }
   const ordered = sections.flatMap((x) => x.items);
+  const hasResults = ordered.length > 0;
+  const activeIndex = Math.min(selected, ordered.length - 1);
+  const activeEntry = ordered[activeIndex];
+  const optionId = (entry: SpotlightEntry) => `${resultsId}-${encodeURIComponent(entry.id)}`;
+  const activeOptionId = activeEntry ? optionId(activeEntry) : undefined;
+
+  useEffect(() => {
+    if (open && activeOptionId) {
+      document.getElementById(activeOptionId)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [open, activeOptionId]);
+
+  if (!open) return null;
 
   const flatIndex = (sectionIdx: number, itemIdx: number): number => {
     let n = 0;
@@ -413,21 +417,17 @@ export function Spotlight() {
       close();
       return;
     }
-    if (e.key === "ArrowDown") {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!hasResults) return;
       e.preventDefault();
-      setSelected((s) => Math.min(s + 1, ordered.length - 1));
-      return;
-    }
-    if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setSelected((s) => Math.max(s - 1, 0));
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      const lastIndex = ordered.length - 1;
+      setSelected((s) => Math.max(0, Math.min(Math.min(s, lastIndex) + step, lastIndex)));
       return;
     }
     if (e.key === "Enter") {
       e.preventDefault();
-      const entry = ordered[selected];
-      if (entry) entry.run();
-      return;
+      activeEntry?.run();
     }
   };
 
@@ -441,12 +441,20 @@ export function Spotlight() {
         if (e.target === e.currentTarget) close();
       }}
     >
-      <div className="ot-spotlight" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="ot-spotlight" role="dialog" aria-label="Spotlight" onMouseDown={(e) => e.stopPropagation()}>
         <ThemeBorder />
         <div className="ot-spotlight-input">
-          <Sparkles size={16} color="var(--neon-green)" />
+          <Sparkles size={16} color="var(--neon-green)" aria-hidden="true" />
           <input
             ref={inputRef}
+            role="combobox"
+            aria-label={isCommandsOnly ? "Search commands" : "Search apps, files, and commands"}
+            aria-autocomplete="list"
+            aria-expanded={hasResults}
+            aria-controls={hasResults ? resultsId : undefined}
+            aria-activedescendant={activeOptionId}
+            name="spotlight-search"
+            autoComplete="off"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKey}
@@ -456,54 +464,60 @@ export function Spotlight() {
                 : "Search apps, files, commands…"
             }
           />
-          <span className="esc">ESC</span>
+          <span className="esc" aria-hidden="true">ESC</span>
         </div>
 
-        <div ref={listRef} className="ot-spotlight-list scroll">
-          {visible.length === 0 && (
-            <div className="ot-spotlight-empty">No results.</div>
-          )}
-          {sections.map((section, sIdx) => (
-            <div key={section.label}>
-              <div className="ot-spotlight-section">{section.label}</div>
-              {section.items.map((entry, iIdx) => {
-                const idx = flatIndex(sIdx, iIdx);
-                const selectedNow = idx === selected;
-                return (
-                  <div
-                    key={entry.id}
-                    data-idx={idx}
-                    className={`ot-spotlight-item${selectedNow ? " selected" : ""}`}
-                    onMouseEnter={() => setSelected(idx)}
-                    onClick={() => entry.run()}
-                  >
-                    <span style={{ width: 14, display: "inline-flex", color: "var(--t-tertiary)" }}>
-                      {entry.kind === "archive" ? (
-                        <ArchiveIcon size={11} color="var(--neon-green)" />
-                      ) : entry.kind === "project" ? (
-                        <Folder size={11} color="var(--neon-cyan)" />
-                      ) : entry.kind === "activity" ? (
-                        <Clock size={11} color="var(--neon-violet)" />
-                      ) : entry.kind === "app" ? (
-                        <AppWindow size={11} />
-                      ) : entry.kind === "file" ? (
-                        <FileText size={11} />
-                      ) : entry.kind === "command" ? (
-                        <ChevronRight size={11} />
-                      ) : (
-                        <Search size={11} />
-                      )}
-                    </span>
-                    <span className="label">
-                      <div className="primary">{entry.label}</div>
-                      {entry.hint && <div className="secondary">{entry.hint}</div>}
-                    </span>
-                    {entry.hotkey && <span className="hotkey">{entry.hotkey}</span>}
-                  </div>
-                );
-              })}
+        <div className="ot-spotlight-list scroll">
+          {hasResults ? (
+            <div id={resultsId} role="listbox" aria-label="Spotlight results">
+              {sections.map((section, sIdx) => (
+                <div key={section.label} role="group" aria-labelledby={`${resultsId}-group-${sIdx}`}>
+                  <div id={`${resultsId}-group-${sIdx}`} className="ot-spotlight-section">{section.label}</div>
+                  {section.items.map((entry, iIdx) => {
+                    const idx = flatIndex(sIdx, iIdx);
+                    const selectedNow = idx === activeIndex;
+                    return (
+                      <div
+                        key={entry.id}
+                        id={optionId(entry)}
+                        role="option"
+                        aria-selected={selectedNow}
+                        className={`ot-spotlight-item${selectedNow ? " selected" : ""}`}
+                        onMouseMove={() => setSelected(idx)}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => entry.run()}
+                      >
+                        <span aria-hidden="true" style={{ width: 14, display: "inline-flex", color: "var(--t-tertiary)" }}>
+                          {entry.kind === "archive" ? (
+                            <ArchiveIcon size={11} color="var(--neon-green)" />
+                          ) : entry.kind === "project" ? (
+                            <Folder size={11} color="var(--neon-cyan)" />
+                          ) : entry.kind === "activity" ? (
+                            <Clock size={11} color="var(--neon-violet)" />
+                          ) : entry.kind === "app" ? (
+                            <AppWindow size={11} />
+                          ) : entry.kind === "file" ? (
+                            <FileText size={11} />
+                          ) : entry.kind === "command" ? (
+                            <ChevronRight size={11} />
+                          ) : (
+                            <Search size={11} />
+                          )}
+                        </span>
+                        <span className="label">
+                          <div className="primary">{entry.label}</div>
+                          {entry.hint && <div className="secondary">{entry.hint}</div>}
+                        </span>
+                        {entry.hotkey && <span className="hotkey">{entry.hotkey}</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
-          ))}
+          ) : (
+            <div className="ot-spotlight-empty" role="status">No results.</div>
+          )}
         </div>
 
         <div className="ot-spotlight-footer">

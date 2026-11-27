@@ -14,6 +14,7 @@ import {
   Trash2,
   RefreshCw,
   Database,
+  NotebookPen,
 } from "lucide-react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
@@ -29,6 +30,8 @@ import {
   importMarkdownFiles,
 } from "@/apps/archives/exportImport";
 import { log } from "@/lib/log";
+import { toast } from "@/store/toastStore";
+import { noteWikiMenuItem } from "./itemMenus";
 
 const VIEW_LABEL: Record<ArchivesView, string> = {
   today: "Today",
@@ -241,7 +244,21 @@ export function ArchivesToolbar({
         icon: <Star size={13} />,
         onClick: toggleActiveFavorite,
       });
-      items.push({ type: "separator" });
+      items.push({
+        label: "Add to Shared Memory…",
+        icon: <NotebookPen size={13} />,
+        onClick: () => {
+          void (async () => {
+            await useNotesStore.getState().flushNote(note.id);
+            const [{ useRosie }, { useSharedMemoryPanel }] = await Promise.all([
+              import("@/features/rosie/rosieStore"), import("@/features/memory/SharedMemoryPanel"),
+            ]);
+            useSharedMemoryPanel.setState({ request: { noteId: note.id } });
+            useRosie.getState().openPanel();
+          })().catch(error => toast.error("Could not open Shared Memory", { body: String(error) }));
+        },
+      });
+      items.push(noteWikiMenuItem(note.id), { type: "separator" });
       items.push({
         label: `Delete ${noun}`,
         icon: <Trash2 size={13} />,
@@ -345,6 +362,7 @@ export function ArchivesToolbar({
         type="button"
         className="icon-btn"
         title={newLabel}
+        data-coach="archives-create"
         onClick={() => void createForView()}
       >
         <Plus size={13} />
@@ -363,6 +381,7 @@ export function ArchivesToolbar({
         className="icon-btn"
         onClick={onToggleChat}
         title={chatOpen ? "Hide assistant" : "Show assistant"}
+        data-coach="archives-assistant"
       >
         {chatOpen ? <PanelRightClose size={13} /> : <PanelRightOpen size={13} />}
       </button>
@@ -404,6 +423,7 @@ async function importMediaFiles() {
           "wav",
           "m4a",
           "pdf",
+          "glb", "gltf", "fbx", "obj", "stl", "ply",
         ],
       },
     ],

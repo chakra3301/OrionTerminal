@@ -1,0 +1,18 @@
+.xd-fx-responsive-controls{display:flex;align-items:center;gap:6px;padding:6px 12px;flex-wrap:wrap;border-bottom:1px solid var(--xd-border);color:var(--t-secondary);background:var(--material-chrome);font-size:10px}
+.xd-fx-responsive-controls :is(select,input,button){min-height:28px;border:1px solid var(--xd-border);border-radius:var(--r-md);padding:4px 8px;background:var(--material-control);color:var(--t-primary);font:11px var(--f-display)}
+.xd-fx-responsive-controls option{background:var(--work-raised);color:var(--work-text)}
+.xd-fx-responsive-controls input{width:65px}
+.xd-fx-responsive-controls button{cursor:pointer}
+.xd-fx-responsive-override{margin-left:auto;color:var(--ui-accent-ink)}
+.xd-fx-responsive-overlay{position:absolute;inset:0;z-index:110;display:flex;align-items:center;justify-content:center;padding:24px;background:#0006}
+.xd-fx-responsive-review{display:flex;flex-direction:column;width:min(1100px,100%);max-height:100%;overflow:hidden;border:1px solid var(--work-line-strong);border-radius:var(--r-lg);background:var(--work-raised);color:var(--work-text);box-shadow:var(--work-shadow-popup)}
+.xd-fx-responsive-review header{display:flex;align-items:flex-start;justify-content:space-between;padding:18px;border-bottom:1px solid var(--work-line)}
+.xd-fx-responsive-review header p,.xd-fx-responsive-review footer{font-size:11px;color:var(--work-secondary);line-height:1.6}
+.xd-fx-responsive-review header p{margin:6px 0 0}
+.xd-fx-responsive-review button{background:transparent;color:var(--work-text);border:0;padding:6px;cursor:pointer}
+.xd-fx-responsive-pictures{padding:18px;display:flex;align-items:flex-start;gap:18px;overflow:auto;min-height:100px}
+.xd-fx-responsive-pictures figure{margin:0;min-width:200px;flex:1}
+.xd-fx-responsive-pictures figcaption{display:flex;justify-content:space-between;margin-bottom:10px;font-size:12px}
+.xd-fx-responsive-pictures figcaption span{color:var(--work-muted);font:10px var(--f-code)}
+.xd-fx-responsive-pictures img{display:block;width:100%;height:auto;border:1px solid var(--work-line)}
+.xd-fx-responsive-review footer{padding:14px 18px;border-top:1px solid var(--work-line)}

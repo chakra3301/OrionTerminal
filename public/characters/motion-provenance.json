@@ -1,0 +1,1198 @@
+{
+  "kind": "full-body-mixamo-retarget",
+  "sourceSelection": "owner-selected-mixamo-2026-11-11",
+  "models": [
+    {
+      "id": "rosie",
+      "inputSha256": "e1e49b2b4bef99327c96a741a734816bc521ed5b71df69d6fd35b140916142c0",
+      "sources": [
+        {
+          "name": "Dwarf Idle",
+          "file": "Dwarf Idle.fbx",
+          "sha256": "b5ba440bb6c48e161f5b3bc7121f1fe055ed6b7f408fd014b7be80e2dcbe3d37",
+          "duration": 7
+        },
+        {
+          "name": "Bored",
+          "file": "Bored.fbx",
+          "sha256": "37df748365c9ff608e65446125464264292a93a7083b2e756cc4bde4083a6a69",
+          "duration": 10.666666984558105
+        },
+        {
+          "name": "Bashful",
+          "file": "Bashful (1).fbx",
+          "sha256": "48e60716088f948c8ed7d3aa6970295bcb769221d5097b9bed5aacf513986c79",
+          "duration": 11
+        },
+        {
+          "name": "Happy",
+          "file": "Happy (1).fbx",
+          "sha256": "8c12f3f5edf090ea2ec3d9976c264cc1b7ec68ab197807dd4ebdca6b5badf094",
+          "duration": 10
+        },
+        {
+          "name": "Talking",
+          "file": "Talking (1).fbx",
+          "sha256": "7d35e5593b7f222920bc8b4e85290ccb2e19d08385c966271138dd472bb134f6",
+          "duration": 5.933333396911621
+        }
+      ],
+      "mapping": [
+        [
+          "hips",
+          "mixamorigHips"
+        ],
+        [
+          "spine",
+          "mixamorigSpine"
+        ],
+        [
+          "spine1",
+          "mixamorigSpine1"
+        ],
+        [
+          "chest",
+          "mixamorigSpine2"
+        ],
+        [
+          "neck",
+          "mixamorigNeck"
+        ],
+        [
+          "head",
+          "mixamorigHead"
+        ],
+        [
+          "clavicleL",
+          "mixamorigLeftShoulder"
+        ],
+        [
+          "upper_armL",
+          "mixamorigLeftArm"
+        ],
+        [
+          "forearmL",
+          "mixamorigLeftForeArm"
+        ],
+        [
+          "handL",
+          "mixamorigLeftHand"
+        ],
+        [
+          "thumb_01L",
+          "mixamorigLeftHandThumb1"
+        ],
+        [
+          "thumb_02L",
+          "mixamorigLeftHandThumb2"
+        ],
+        [
+          "thumb_03L",
+          "mixamorigLeftHandThumb3"
+        ],
+        [
+          "index_01L",
+          "mixamorigLeftHandIndex1"
+        ],
+        [
+          "index_02L",
+          "mixamorigLeftHandIndex2"
+        ],
+        [
+          "index_03L",
+          "mixamorigLeftHandIndex3"
+        ],
+        [
+          "middle_01L",
+          "mixamorigLeftHandMiddle1"
+        ],
+        [
+          "middle_02L",
+          "mixamorigLeftHandMiddle2"
+        ],
+        [
+          "middle_03L",
+          "mixamorigLeftHandMiddle3"
+        ],
+        [
+          "ring_01L",
+          "mixamorigLeftHandRing1"
+        ],
+        [
+          "ring_02L",
+          "mixamorigLeftHandRing2"
+        ],
+        [
+          "ring_03L",
+          "mixamorigLeftHandRing3"
+        ],
+        [
+          "pinky_01L",
+          "mixamorigLeftHandPinky1"
+        ],
+        [
+          "pinky_02L",
+          "mixamorigLeftHandPinky2"
+        ],
+        [
+          "pinky_03L",
+          "mixamorigLeftHandPinky3"
+        ],
+        [
+          "clavicleR",
+          "mixamorigRightShoulder"
+        ],
+        [
+          "upper_armR",
+          "mixamorigRightArm"
+        ],
+        [
+          "forearmR",
+          "mixamorigRightForeArm"
+        ],
+        [
+          "handR",
+          "mixamorigRightHand"
+        ],
+        [
+          "thumb_01R",
+          "mixamorigRightHandThumb1"
+        ],
+        [
+          "thumb_02R",
+          "mixamorigRightHandThumb2"
+        ],
+        [
+          "thumb_03R",
+          "mixamorigRightHandThumb3"
+        ],
+        [
+          "index_01R",
+          "mixamorigRightHandIndex1"
+        ],
+        [
+          "index_02R",
+          "mixamorigRightHandIndex2"
+        ],
+        [
+          "index_03R",
+          "mixamorigRightHandIndex3"
+        ],
+        [
+          "middle_01R",
+          "mixamorigRightHandMiddle1"
+        ],
+        [
+          "middle_02R",
+          "mixamorigRightHandMiddle2"
+        ],
+        [
+          "middle_03R",
+          "mixamorigRightHandMiddle3"
+        ],
+        [
+          "ring_01R",
+          "mixamorigRightHandRing1"
+        ],
+        [
+          "ring_02R",
+          "mixamorigRightHandRing2"
+        ],
+        [
+          "ring_03R",
+          "mixamorigRightHandRing3"
+        ],
+        [
+          "pinky_01R",
+          "mixamorigRightHandPinky1"
+        ],
+        [
+          "pinky_02R",
+          "mixamorigRightHandPinky2"
+        ],
+        [
+          "pinky_03R",
+          "mixamorigRightHandPinky3"
+        ],
+        [
+          "thighL",
+          "mixamorigLeftUpLeg"
+        ],
+        [
+          "shinL",
+          "mixamorigLeftLeg"
+        ],
+        [
+          "footL",
+          "mixamorigLeftFoot"
+        ],
+        [
+          "toeL",
+          "mixamorigLeftToeBase"
+        ],
+        [
+          "thighR",
+          "mixamorigRightUpLeg"
+        ],
+        [
+          "shinR",
+          "mixamorigRightLeg"
+        ],
+        [
+          "footR",
+          "mixamorigRightFoot"
+        ],
+        [
+          "toeR",
+          "mixamorigRightToeBase"
+        ]
+      ],
+      "heightScale": 0.010000000056395751,
+      "outputSha256": "d40ecd035db20e722f4bd8bbf92b04cf157933c9c7880c2239c46705a8ebf520"
+    },
+    {
+      "id": "mxshy",
+      "inputSha256": "ddbc975259318b4d88c43d3b04edab7d3c19a3add8ae7387f6edff92f874182e",
+      "sources": [
+        {
+          "name": "Dwarf Idle",
+          "file": "Dwarf Idle.fbx",
+          "sha256": "b5ba440bb6c48e161f5b3bc7121f1fe055ed6b7f408fd014b7be80e2dcbe3d37",
+          "duration": 7
+        },
+        {
+          "name": "Bored",
+          "file": "Bored.fbx",
+          "sha256": "37df748365c9ff608e65446125464264292a93a7083b2e756cc4bde4083a6a69",
+          "duration": 10.666666984558105
+        },
+        {
+          "name": "Bashful",
+          "file": "Bashful (1).fbx",
+          "sha256": "48e60716088f948c8ed7d3aa6970295bcb769221d5097b9bed5aacf513986c79",
+          "duration": 11
+        },
+        {
+          "name": "Happy",
+          "file": "Happy (1).fbx",
+          "sha256": "8c12f3f5edf090ea2ec3d9976c264cc1b7ec68ab197807dd4ebdca6b5badf094",
+          "duration": 10
+        },
+        {
+          "name": "Talking",
+          "file": "Talking (1).fbx",
+          "sha256": "7d35e5593b7f222920bc8b4e85290ccb2e19d08385c966271138dd472bb134f6",
+          "duration": 5.933333396911621
+        }
+      ],
+      "mapping": [
+        [
+          "hips",
+          "mixamorigHips"
+        ],
+        [
+          "spine",
+          "mixamorigSpine"
+        ],
+        [
+          "spine1",
+          "mixamorigSpine1"
+        ],
+        [
+          "chest",
+          "mixamorigSpine2"
+        ],
+        [
+          "neck",
+          "mixamorigNeck"
+        ],
+        [
+          "head",
+          "mixamorigHead"
+        ],
+        [
+          "clavicleL",
+          "mixamorigLeftShoulder"
+        ],
+        [
+          "upper_armL",
+          "mixamorigLeftArm"
+        ],
+        [
+          "forearmL",
+          "mixamorigLeftForeArm"
+        ],
+        [
+          "handL",
+          "mixamorigLeftHand"
+        ],
+        [
+          "thumb_01L",
+          "mixamorigLeftHandThumb1"
+        ],
+        [
+          "thumb_02L",
+          "mixamorigLeftHandThumb2"
+        ],
+        [
+          "thumb_03L",
+          "mixamorigLeftHandThumb3"
+        ],
+        [
+          "index_01L",
+          "mixamorigLeftHandIndex1"
+        ],
+        [
+          "index_02L",
+          "mixamorigLeftHandIndex2"
+        ],
+        [
+          "index_03L",
+          "mixamorigLeftHandIndex3"
+        ],
+        [
+          "middle_01L",
+          "mixamorigLeftHandMiddle1"
+        ],
+        [
+          "middle_02L",
+          "mixamorigLeftHandMiddle2"
+        ],
+        [
+          "middle_03L",
+          "mixamorigLeftHandMiddle3"
+        ],
+        [
+          "ring_01L",
+          "mixamorigLeftHandRing1"
+        ],
+        [
+          "ring_02L",
+          "mixamorigLeftHandRing2"
+        ],
+        [
+          "ring_03L",
+          "mixamorigLeftHandRing3"
+        ],
+        [
+          "pinky_01L",
+          "mixamorigLeftHandPinky1"
+        ],
+        [
+          "pinky_02L",
+          "mixamorigLeftHandPinky2"
+        ],
+        [
+          "pinky_03L",
+          "mixamorigLeftHandPinky3"
+        ],
+        [
+          "clavicleR",
+          "mixamorigRightShoulder"
+        ],
+        [
+          "upper_armR",
+          "mixamorigRightArm"
+        ],
+        [
+          "forearmR",
+          "mixamorigRightForeArm"
+        ],
+        [
+          "handR",
+          "mixamorigRightHand"
+        ],
+        [
+          "thumb_01R",
+          "mixamorigRightHandThumb1"
+        ],
+        [
+          "thumb_02R",
+          "mixamorigRightHandThumb2"
+        ],
+        [
+          "thumb_03R",
+          "mixamorigRightHandThumb3"
+        ],
+        [
+          "index_01R",
+          "mixamorigRightHandIndex1"
+        ],
+        [
+          "index_02R",
+          "mixamorigRightHandIndex2"
+        ],
+        [
+          "index_03R",
+          "mixamorigRightHandIndex3"
+        ],
+        [
+          "middle_01R",
+          "mixamorigRightHandMiddle1"
+        ],
+        [
+          "middle_02R",
+          "mixamorigRightHandMiddle2"
+        ],
+        [
+          "middle_03R",
+          "mixamorigRightHandMiddle3"
+        ],
+        [
+          "ring_01R",
+          "mixamorigRightHandRing1"
+        ],
+        [
+          "ring_02R",
+          "mixamorigRightHandRing2"
+        ],
+        [
+          "ring_03R",
+          "mixamorigRightHandRing3"
+        ],
+        [
+          "pinky_01R",
+          "mixamorigRightHandPinky1"
+        ],
+        [
+          "pinky_02R",
+          "mixamorigRightHandPinky2"
+        ],
+        [
+          "pinky_03R",
+          "mixamorigRightHandPinky3"
+        ],
+        [
+          "thighL",
+          "mixamorigLeftUpLeg"
+        ],
+        [
+          "shinL",
+          "mixamorigLeftLeg"
+        ],
+        [
+          "footL",
+          "mixamorigLeftFoot"
+        ],
+        [
+          "toeL",
+          "mixamorigLeftToeBase"
+        ],
+        [
+          "thighR",
+          "mixamorigRightUpLeg"
+        ],
+        [
+          "shinR",
+          "mixamorigRightLeg"
+        ],
+        [
+          "footR",
+          "mixamorigRightFoot"
+        ],
+        [
+          "toeR",
+          "mixamorigRightToeBase"
+        ]
+      ],
+      "heightScale": 0.009480769645744217,
+      "outputSha256": "bd1103a37b2b8b2007a7d902be916bd91027ad7d17c64645e13439f6007ab588"
+    },
+    {
+      "id": "ang3l",
+      "inputSha256": "7e2401d519ae95598e59b466c320ae991fabd6eadd4df8f8769604e891db36db",
+      "sources": [
+        {
+          "name": "Dwarf Idle",
+          "file": "Dwarf Idle.fbx",
+          "sha256": "b5ba440bb6c48e161f5b3bc7121f1fe055ed6b7f408fd014b7be80e2dcbe3d37",
+          "duration": 7
+        },
+        {
+          "name": "Bored",
+          "file": "Bored.fbx",
+          "sha256": "37df748365c9ff608e65446125464264292a93a7083b2e756cc4bde4083a6a69",
+          "duration": 10.666666984558105
+        },
+        {
+          "name": "Bashful",
+          "file": "Bashful (1).fbx",
+          "sha256": "48e60716088f948c8ed7d3aa6970295bcb769221d5097b9bed5aacf513986c79",
+          "duration": 11
+        },
+        {
+          "name": "Happy",
+          "file": "Happy (1).fbx",
+          "sha256": "8c12f3f5edf090ea2ec3d9976c264cc1b7ec68ab197807dd4ebdca6b5badf094",
+          "duration": 10
+        },
+        {
+          "name": "Talking",
+          "file": "Talking (1).fbx",
+          "sha256": "7d35e5593b7f222920bc8b4e85290ccb2e19d08385c966271138dd472bb134f6",
+          "duration": 5.933333396911621
+        }
+      ],
+      "mapping": [
+        [
+          "pelvis",
+          "mixamorigHips"
+        ],
+        [
+          "spine",
+          "mixamorigSpine"
+        ],
+        [
+          "chest",
+          "mixamorigSpine2"
+        ],
+        [
+          "neck",
+          "mixamorigNeck"
+        ],
+        [
+          "head",
+          "mixamorigHead"
+        ],
+        [
+          "clavicleL",
+          "mixamorigLeftShoulder"
+        ],
+        [
+          "upper_armL",
+          "mixamorigLeftArm"
+        ],
+        [
+          "forearmL",
+          "mixamorigLeftForeArm"
+        ],
+        [
+          "handL",
+          "mixamorigLeftHand"
+        ],
+        [
+          "thumb_1L",
+          "mixamorigLeftHandThumb1"
+        ],
+        [
+          "thumb_2L",
+          "mixamorigLeftHandThumb2"
+        ],
+        [
+          "index_1L",
+          "mixamorigLeftHandIndex1"
+        ],
+        [
+          "index_2L",
+          "mixamorigLeftHandIndex2"
+        ],
+        [
+          "middle_1L",
+          "mixamorigLeftHandMiddle1"
+        ],
+        [
+          "middle_2L",
+          "mixamorigLeftHandMiddle2"
+        ],
+        [
+          "ring_1L",
+          "mixamorigLeftHandRing1"
+        ],
+        [
+          "ring_2L",
+          "mixamorigLeftHandRing2"
+        ],
+        [
+          "pinky_1L",
+          "mixamorigLeftHandPinky1"
+        ],
+        [
+          "pinky_2L",
+          "mixamorigLeftHandPinky2"
+        ],
+        [
+          "clavicleR",
+          "mixamorigRightShoulder"
+        ],
+        [
+          "upper_armR",
+          "mixamorigRightArm"
+        ],
+        [
+          "forearmR",
+          "mixamorigRightForeArm"
+        ],
+        [
+          "handR",
+          "mixamorigRightHand"
+        ],
+        [
+          "thumb_1R",
+          "mixamorigRightHandThumb1"
+        ],
+        [
+          "thumb_2R",
+          "mixamorigRightHandThumb2"
+        ],
+        [
+          "index_1R",
+          "mixamorigRightHandIndex1"
+        ],
+        [
+          "index_2R",
+          "mixamorigRightHandIndex2"
+        ],
+        [
+          "middle_1R",
+          "mixamorigRightHandMiddle1"
+        ],
+        [
+          "middle_2R",
+          "mixamorigRightHandMiddle2"
+        ],
+        [
+          "ring_1R",
+          "mixamorigRightHandRing1"
+        ],
+        [
+          "ring_2R",
+          "mixamorigRightHandRing2"
+        ],
+        [
+          "pinky_1R",
+          "mixamorigRightHandPinky1"
+        ],
+        [
+          "pinky_2R",
+          "mixamorigRightHandPinky2"
+        ],
+        [
+          "thighL",
+          "mixamorigLeftUpLeg"
+        ],
+        [
+          "shinL",
+          "mixamorigLeftLeg"
+        ],
+        [
+          "footL",
+          "mixamorigLeftFoot"
+        ],
+        [
+          "toeL",
+          "mixamorigLeftToeBase"
+        ],
+        [
+          "thighR",
+          "mixamorigRightUpLeg"
+        ],
+        [
+          "shinR",
+          "mixamorigRightLeg"
+        ],
+        [
+          "footR",
+          "mixamorigRightFoot"
+        ],
+        [
+          "toeR",
+          "mixamorigRightToeBase"
+        ]
+      ],
+      "heightScale": 0.009903846297872193,
+      "outputSha256": "c33c19e439ad2eeb7cf4fba35423643df6a9362de61524385183d4d4e96041cb"
+    },
+    {
+      "id": "suki",
+      "inputSha256": "6ccacc1a8ec193579acad4c5b3b2fb9b13c45280e6c6effabf5285774e4e62c6",
+      "sources": [
+        {
+          "name": "Dwarf Idle",
+          "file": "Dwarf Idle.fbx",
+          "sha256": "b5ba440bb6c48e161f5b3bc7121f1fe055ed6b7f408fd014b7be80e2dcbe3d37",
+          "duration": 7
+        },
+        {
+          "name": "Bored",
+          "file": "Bored.fbx",
+          "sha256": "37df748365c9ff608e65446125464264292a93a7083b2e756cc4bde4083a6a69",
+          "duration": 10.666666984558105
+        },
+        {
+          "name": "Bashful",
+          "file": "Bashful (1).fbx",
+          "sha256": "48e60716088f948c8ed7d3aa6970295bcb769221d5097b9bed5aacf513986c79",
+          "duration": 11
+        },
+        {
+          "name": "Happy",
+          "file": "Happy (1).fbx",
+          "sha256": "8c12f3f5edf090ea2ec3d9976c264cc1b7ec68ab197807dd4ebdca6b5badf094",
+          "duration": 10
+        },
+        {
+          "name": "Talking",
+          "file": "Talking (1).fbx",
+          "sha256": "7d35e5593b7f222920bc8b4e85290ccb2e19d08385c966271138dd472bb134f6",
+          "duration": 5.933333396911621
+        }
+      ],
+      "mapping": [
+        [
+          "hips",
+          "mixamorigHips"
+        ],
+        [
+          "spine",
+          "mixamorigSpine"
+        ],
+        [
+          "chest",
+          "mixamorigSpine2"
+        ],
+        [
+          "neck",
+          "mixamorigNeck"
+        ],
+        [
+          "head",
+          "mixamorigHead"
+        ],
+        [
+          "clavicleL",
+          "mixamorigLeftShoulder"
+        ],
+        [
+          "upper_armL",
+          "mixamorigLeftArm"
+        ],
+        [
+          "forearmL",
+          "mixamorigLeftForeArm"
+        ],
+        [
+          "handL",
+          "mixamorigLeftHand"
+        ],
+        [
+          "pinky_01L",
+          "mixamorigLeftHandPinky1"
+        ],
+        [
+          "pinky_02L",
+          "mixamorigLeftHandPinky2"
+        ],
+        [
+          "pinky_03L",
+          "mixamorigLeftHandPinky3"
+        ],
+        [
+          "ring_01L",
+          "mixamorigLeftHandRing1"
+        ],
+        [
+          "ring_02L",
+          "mixamorigLeftHandRing2"
+        ],
+        [
+          "ring_03L",
+          "mixamorigLeftHandRing3"
+        ],
+        [
+          "middle_01L",
+          "mixamorigLeftHandMiddle1"
+        ],
+        [
+          "middle_02L",
+          "mixamorigLeftHandMiddle2"
+        ],
+        [
+          "middle_03L",
+          "mixamorigLeftHandMiddle3"
+        ],
+        [
+          "index_01L",
+          "mixamorigLeftHandIndex1"
+        ],
+        [
+          "index_02L",
+          "mixamorigLeftHandIndex2"
+        ],
+        [
+          "index_03L",
+          "mixamorigLeftHandIndex3"
+        ],
+        [
+          "thumb_01L",
+          "mixamorigLeftHandThumb1"
+        ],
+        [
+          "thumb_02L",
+          "mixamorigLeftHandThumb2"
+        ],
+        [
+          "thumb_03L",
+          "mixamorigLeftHandThumb3"
+        ],
+        [
+          "clavicleR",
+          "mixamorigRightShoulder"
+        ],
+        [
+          "upper_armR",
+          "mixamorigRightArm"
+        ],
+        [
+          "forearmR",
+          "mixamorigRightForeArm"
+        ],
+        [
+          "handR",
+          "mixamorigRightHand"
+        ],
+        [
+          "pinky_01R",
+          "mixamorigRightHandPinky1"
+        ],
+        [
+          "pinky_02R",
+          "mixamorigRightHandPinky2"
+        ],
+        [
+          "pinky_03R",
+          "mixamorigRightHandPinky3"
+        ],
+        [
+          "ring_01R",
+          "mixamorigRightHandRing1"
+        ],
+        [
+          "ring_02R",
+          "mixamorigRightHandRing2"
+        ],
+        [
+          "ring_03R",
+          "mixamorigRightHandRing3"
+        ],
+        [
+          "middle_01R",
+          "mixamorigRightHandMiddle1"
+        ],
+        [
+          "middle_02R",
+          "mixamorigRightHandMiddle2"
+        ],
+        [
+          "middle_03R",
+          "mixamorigRightHandMiddle3"
+        ],
+        [
+          "index_01R",
+          "mixamorigRightHandIndex1"
+        ],
+        [
+          "index_02R",
+          "mixamorigRightHandIndex2"
+        ],
+        [
+          "index_03R",
+          "mixamorigRightHandIndex3"
+        ],
+        [
+          "thumb_01R",
+          "mixamorigRightHandThumb1"
+        ],
+        [
+          "thumb_02R",
+          "mixamorigRightHandThumb2"
+        ],
+        [
+          "thumb_03R",
+          "mixamorigRightHandThumb3"
+        ],
+        [
+          "thighL",
+          "mixamorigLeftUpLeg"
+        ],
+        [
+          "shinL",
+          "mixamorigLeftLeg"
+        ],
+        [
+          "footL",
+          "mixamorigLeftFoot"
+        ],
+        [
+          "toeL",
+          "mixamorigLeftToeBase"
+        ],
+        [
+          "thighR",
+          "mixamorigRightUpLeg"
+        ],
+        [
+          "shinR",
+          "mixamorigRightLeg"
+        ],
+        [
+          "footR",
+          "mixamorigRightFoot"
+        ],
+        [
+          "toeR",
+          "mixamorigRightToeBase"
+        ]
+      ],
+      "heightScale": 0.007788461317867487,
+      "outputSha256": "72edd5dd142474ff8965df9535871bdb6d3b011cdc0f39e5a5ed78998c1c7b3f"
+    },
+    {
+      "id": "jester",
+      "inputSha256": "5cc0f4fff800d673ecf8741e5364bd03214258446d63b123e86dee9038656e29",
+      "sources": [
+        {
+          "name": "Dwarf Idle",
+          "file": "Dwarf Idle.fbx",
+          "sha256": "b5ba440bb6c48e161f5b3bc7121f1fe055ed6b7f408fd014b7be80e2dcbe3d37",
+          "duration": 7
+        },
+        {
+          "name": "Bored",
+          "file": "Bored.fbx",
+          "sha256": "37df748365c9ff608e65446125464264292a93a7083b2e756cc4bde4083a6a69",
+          "duration": 10.666666984558105
+        },
+        {
+          "name": "Bashful",
+          "file": "Bashful (1).fbx",
+          "sha256": "48e60716088f948c8ed7d3aa6970295bcb769221d5097b9bed5aacf513986c79",
+          "duration": 11
+        },
+        {
+          "name": "Happy",
+          "file": "Happy (1).fbx",
+          "sha256": "8c12f3f5edf090ea2ec3d9976c264cc1b7ec68ab197807dd4ebdca6b5badf094",
+          "duration": 10
+        },
+        {
+          "name": "Talking",
+          "file": "Talking (1).fbx",
+          "sha256": "7d35e5593b7f222920bc8b4e85290ccb2e19d08385c966271138dd472bb134f6",
+          "duration": 5.933333396911621
+        }
+      ],
+      "mapping": [
+        [
+          "hips",
+          "mixamorigHips"
+        ],
+        [
+          "spine",
+          "mixamorigSpine"
+        ],
+        [
+          "spine1",
+          "mixamorigSpine1"
+        ],
+        [
+          "chest",
+          "mixamorigSpine2"
+        ],
+        [
+          "neck",
+          "mixamorigNeck"
+        ],
+        [
+          "head",
+          "mixamorigHead"
+        ],
+        [
+          "clavicleL",
+          "mixamorigLeftShoulder"
+        ],
+        [
+          "upper_armL",
+          "mixamorigLeftArm"
+        ],
+        [
+          "forearmL",
+          "mixamorigLeftForeArm"
+        ],
+        [
+          "handL",
+          "mixamorigLeftHand"
+        ],
+        [
+          "thumb_01L",
+          "mixamorigLeftHandThumb1"
+        ],
+        [
+          "thumb_02L",
+          "mixamorigLeftHandThumb2"
+        ],
+        [
+          "thumb_03L",
+          "mixamorigLeftHandThumb3"
+        ],
+        [
+          "index_01L",
+          "mixamorigLeftHandIndex1"
+        ],
+        [
+          "index_02L",
+          "mixamorigLeftHandIndex2"
+        ],
+        [
+          "index_03L",
+          "mixamorigLeftHandIndex3"
+        ],
+        [
+          "middle_01L",
+          "mixamorigLeftHandMiddle1"
+        ],
+        [
+          "middle_02L",
+          "mixamorigLeftHandMiddle2"
+        ],
+        [
+          "middle_03L",
+          "mixamorigLeftHandMiddle3"
+        ],
+        [
+          "ring_01L",
+          "mixamorigLeftHandRing1"
+        ],
+        [
+          "ring_02L",
+          "mixamorigLeftHandRing2"
+        ],
+        [
+          "ring_03L",
+          "mixamorigLeftHandRing3"
+        ],
+        [
+          "pinky_01L",
+          "mixamorigLeftHandPinky1"
+        ],
+        [
+          "pinky_02L",
+          "mixamorigLeftHandPinky2"
+        ],
+        [
+          "pinky_03L",
+          "mixamorigLeftHandPinky3"
+        ],
+        [
+          "clavicleR",
+          "mixamorigRightShoulder"
+        ],
+        [
+          "upper_armR",
+          "mixamorigRightArm"
+        ],
+        [
+          "forearmR",
+          "mixamorigRightForeArm"
+        ],
+        [
+          "handR",
+          "mixamorigRightHand"
+        ],
+        [
+          "thumb_01R",
+          "mixamorigRightHandThumb1"
+        ],
+        [
+          "thumb_02R",
+          "mixamorigRightHandThumb2"
+        ],
+        [
+          "thumb_03R",
+          "mixamorigRightHandThumb3"
+        ],
+        [
+          "index_01R",
+          "mixamorigRightHandIndex1"
+        ],
+        [
+          "index_02R",
+          "mixamorigRightHandIndex2"
+        ],
+        [
+          "index_03R",
+          "mixamorigRightHandIndex3"
+        ],
+        [
+          "middle_01R",
+          "mixamorigRightHandMiddle1"
+        ],
+        [
+          "middle_02R",
+          "mixamorigRightHandMiddle2"
+        ],
+        [
+          "middle_03R",
+          "mixamorigRightHandMiddle3"
+        ],
+        [
+          "ring_01R",
+          "mixamorigRightHandRing1"
+        ],
+        [
+          "ring_02R",
+          "mixamorigRightHandRing2"
+        ],
+        [
+          "ring_03R",
+          "mixamorigRightHandRing3"
+        ],
+        [
+          "pinky_01R",
+          "mixamorigRightHandPinky1"
+        ],
+        [
+          "pinky_02R",
+          "mixamorigRightHandPinky2"
+        ],
+        [
+          "pinky_03R",
+          "mixamorigRightHandPinky3"
+        ],
+        [
+          "thighL",
+          "mixamorigLeftUpLeg"
+        ],
+        [
+          "shinL",
+          "mixamorigLeftLeg"
+        ],
+        [
+          "footL",
+          "mixamorigLeftFoot"
+        ],
+        [
+          "toeL",
+          "mixamorigLeftToeBase"
+        ],
+        [
+          "thighR",
+          "mixamorigRightUpLeg"
+        ],
+        [
+          "shinR",
+          "mixamorigRightLeg"
+        ],
+        [
+          "footR",
+          "mixamorigRightFoot"
+        ],
+        [
+          "toeR",
+          "mixamorigRightToeBase"
+        ]
+      ],
+      "heightScale": 0.010288462478209642,
+      "outputSha256": "478f68fbb086c59730babb61e0be6785472405ffd7ca21baf1d16f8072e84cb6"
+    }
+  ]
+}

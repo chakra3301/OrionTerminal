@@ -1,0 +1,31 @@
+{
+  "source": "owner-selected-mixamo-2026-11-11",
+  "selection": "replace",
+  "clips": [
+    {
+      "slug": "Dwarf Idle",
+      "file": "Dwarf Idle.fbx",
+      "sha256": "b5ba440bb6c48e161f5b3bc7121f1fe055ed6b7f408fd014b7be80e2dcbe3d37"
+    },
+    {
+      "slug": "Bored",
+      "file": "Bored.fbx",
+      "sha256": "37df748365c9ff608e65446125464264292a93a7083b2e756cc4bde4083a6a69"
+    },
+    {
+      "slug": "Bashful",
+      "file": "Bashful (1).fbx",
+      "sha256": "48e60716088f948c8ed7d3aa6970295bcb769221d5097b9bed5aacf513986c79"
+    },
+    {
+      "slug": "Happy",
+      "file": "Happy (1).fbx",
+      "sha256": "8c12f3f5edf090ea2ec3d9976c264cc1b7ec68ab197807dd4ebdca6b5badf094"
+    },
+    {
+      "slug": "Talking",
+      "file": "Talking (1).fbx",
+      "sha256": "7d35e5593b7f222920bc8b4e85290ccb2e19d08385c966271138dd472bb134f6"
+    }
+  ]
+}

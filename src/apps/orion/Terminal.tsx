@@ -87,14 +87,6 @@ function TerminalCanvas({
   }
 
   return (
-    <div
-      ref={containerRef}
-      style={{
-        height: "100%",
-        width: "100%",
-        padding: 8,
-        background: "rgba(3,6,10,0.4)",
-      }}
-    />
+    <div ref={containerRef} className="or-terminal-canvas" />
   );
 }

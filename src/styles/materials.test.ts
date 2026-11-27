@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import postcss, { type Rule } from "postcss";
 import { describe, expect, it } from "vitest";
 import { contrast } from "@/features/settings/themeDesign";
+import { themeColorDefaults } from "@/features/settings/themeColors";
 
 const materialText = readFileSync("src/styles/materials.css", "utf8");
 const materials = postcss.parse(materialText);
@@ -26,17 +27,21 @@ describe("shared material contract", () => {
     expect(entry.indexOf('"./styles/customThemes.css"')).toBeGreaterThan(entry.indexOf('"./styles/lightThemes.css"'));
   });
 
-  it("keeps the Liquid palette opaque and its renderer twins identical", () => {
+  it("keeps the default Liquid palette neutral, opaque and readable", () => {
+    expect(palette["--bg-0"]).toBe(themeColorDefaults("liquid").background);
     for (let i = 0; i < 4; i++) {
-      expect(palette[`--bg-${i}`]).toMatch(/^#[\da-f]{6}$/i);
-      expect(palette[`--bg-${i}-solid`]).toBe(palette[`--bg-${i}`]);
-      expect(contrast(palette["--t-primary"]!, palette[`--bg-${i}`]!)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(palette["--t-secondary"]!, palette[`--bg-${i}`]!)).toBeGreaterThanOrEqual(4.5);
+      const background = palette[`--bg-${i}`]!;
+      expect(background).toMatch(/^#[\da-f]{6}$/i);
+      const channels = [1, 3, 5].map(offset => parseInt(background.slice(offset, offset + 2), 16));
+      expect(Math.max(...channels) - Math.min(...channels)).toBeLessThanOrEqual(4);
+      expect(palette[`--bg-${i}-solid`]).toBe(`var(--bg-${i})`);
+      expect(contrast(palette["--t-primary"]!, background)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(palette["--t-secondary"]!, background)).toBeGreaterThanOrEqual(4.5);
     }
   });
 
-  it("retains theme-specific radii rather than forcing all controls into pills", () => {
-    expect(["sm", "md", "lg", "xl"].map(key => palette[`--r-${key}`])).toEqual(["6.8px", "11.9px", "17px", "22.1px"]);
+  it("uses the EMP / Archives sharp geometry across retained themes", () => {
+    expect(["sm", "md", "lg", "xl"].map(key => palette[`--r-${key}`])).toEqual(["2px", "3px", "5px", "5px"]);
     expect(materialText).not.toContain("--r-");
     for (const theme of ["minimal", "bmw-m"]) expect(ruleFor(`[data-theme="${theme}"]`, themes)).toBeDefined();
   });
@@ -129,21 +134,24 @@ describe("shared material contract", () => {
     expect(entryPoint).not.toContain("LiquidLens");
   });
 
-  it("preserves the owner-preferred original clear Liquid recipe without matte darkening", () => {
-    expect(glass["--glass-bg"]).toBe("rgba(120, 180, 230, 0.015)");
-    expect(glass["--glass-bg-strong"]).toBe("rgba(90, 155, 210, 0.025)");
+  it("derives Liquid glass and Spotlight from the active palette while keeping dropdowns opaque", () => {
+    for (const role of ["--glass-bg", "--glass-bg-strong", "--glass-bg-deep", "--material-navigation"]) {
+      expect(glass[role]).toMatch(/^color-mix\(in srgb, var\(--work-panel\) \d+%, transparent\)$/);
+    }
     expect(glass["--material-shell"]).toBe("var(--glass-bg-strong)");
-    expect(glass["--material-reading"]).toBe("rgba(120, 180, 230, 0.02)");
-    expect(glass["--material-control"]).toBe("rgba(140, 195, 235, 0.07)");
-    expect(glass["--material-navigation"]).toBe("rgba(0, 0, 0, 0.12)");
+    expect(glass["--material-reading"]).toBe("var(--glass-bg)");
+    expect(glass["--material-control"]).toContain("var(--work-raised)");
+    expect(glass["--material-transient"]).toBeUndefined();
     expect(glass["--material-backdrop"]).toBe("blur(11px) saturate(1.5) brightness(1.04)");
-    expect(glass["--material-backdrop"]).not.toContain("contrast(");
+    const spotlight = declarations(ruleFor(":root[data-theme] body .ot-spotlight"));
+    expect(spotlight.background).toContain("var(--material-shell)");
+    expect(spotlight["backdrop-filter"]).toBe("var(--material-backdrop)");
   });
 
   it("keeps structural app interiors clear without recoloring code or artwork", () => {
     let clear = false;
     materials.walkRules(rule => {
-      if (!rule.selector.includes(".or-app")) return;
+      if (!rule.selector.includes(".ot-window-body")) return;
       clear = true;
       expect(rule.selector).toContain(".ot-panel");
       expect(rule.selector).toContain(".xd-root");

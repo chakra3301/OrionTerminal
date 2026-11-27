@@ -1,9 +1,10 @@
 import { useEffect } from "react";
 import { observeProviderUsage } from "@/store/providerUsageStore";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { listen, type EventCallback, type UnlistenFn } from "@tauri-apps/api/event";
 import type { ContentBlock } from "@/store/chatStore";
 import {
   useAppChat,
+  lastAppChatPrompt,
   appForStream,
   forgetStream,
 } from "@/store/appChatStore";
@@ -14,6 +15,8 @@ import {
   isOrionHermesWriteTool,
 } from "@/lib/orionToolMatch";
 import { beginOrionActivity } from "@/apps/orion/runtimeActivity";
+import { codeTaskForRun } from "@/features/rosie/codeTaskRuns";
+import { fxTaskForRun } from "@/apps/xdesign/fx/fxTaskRuns";
 import { runXDesignUiAction } from "@/apps/xdesign/runtimeActivity";
 import { uiActionGuard, type UiActionLifetime } from "@/features/agents/uiActionRuns";
 import { useHermes, type HermesStatus, type HermesColumn } from "@/store/hermesStore";
@@ -64,18 +67,61 @@ type UiActionEnvelope = UiAction & { requestId: string } & UiActionLifetime;
 
 /** Returns data for read-back (query) kinds; void for fire-and-forget
  * actions. Throwing here surfaces an error back to the calling MCP tool. */
-async function handleUiAction(action: UiAction & UiActionLifetime): Promise<unknown> {
+async function handleUiAction(action: UiAction & UiActionLifetime, xdesignOnly = false): Promise<unknown> {
+  if (xdesignOnly && !["xdesign_", "fx_"].some((prefix) => action.kind.startsWith(prefix))) {
+    throw new Error("This action is unavailable in XDesign.");
+  }
   const assertLifetime = uiActionGuard(action);
+  const designRun = action.runId && action.kind.startsWith("xdesign_")
+    ? (await import("@/apps/xdesign/designPartnerRecovery")).designPartnerRun(action.runId) : undefined;
   const assertActive = () => {
     assertLifetime();
-    if (["xdesign_", "fx_"].some((prefix) => action.kind.startsWith(prefix)) &&
+    if (!xdesignOnly && ["xdesign_", "fx_"].some((prefix) => action.kind.startsWith(prefix)) &&
       !usePluginManager.getState().isEnabled(BUILTIN_APP_PLUGIN_IDS.xdesign)) {
       throw new Error("XDesign plugin is disabled");
     }
+    designRun?.assertTarget();
   };
   assertActive();
-  const contributed = await internalActionRegistry.dispatch(action.kind, action.payload, assertActive);
-  if (contributed.handled) return contributed.value;
+  const fxTask = fxTaskForRun(action.runId);
+  if (fxTask) {
+    if (!action.kind.startsWith("fx_")) throw new Error("This FX task can only use FX tools.");
+    return fxTask(action.kind, (action.payload ?? {}) as Record<string, unknown>, assertActive);
+  }
+  const codeTask = codeTaskForRun(action.runId);
+  if (codeTask) {
+    const assertEditor = () => {
+      assertActive();
+      if (!usePluginManager.getState().isEnabled(BUILTIN_APP_PLUGIN_IDS.orion)) {
+        throw new Error("Orion editor plugin is disabled.");
+      }
+    };
+    assertEditor();
+    return codeTask(action.kind, (action.payload ?? {}) as Record<string, unknown>, assertEditor);
+  }
+  if (action.kind.startsWith("code_")) throw new Error("No delegated Orion coding task is active for this run.");
+  const canvasEdit = designRun && (action.kind.startsWith("xdesign_add_") || action.kind === "xdesign_apply");
+  if (canvasEdit) designRun.onEdit?.("start");
+  try {
+    const contributed = await internalActionRegistry.dispatch(action.kind, action.payload, assertActive);
+    if (contributed.handled) {
+      if (canvasEdit) {
+        assertActive();
+        await (await import("@/apps/xdesign/projectsStore")).flushActive().catch(() => {
+          throw new Error("The canvas edit could not be confirmed on disk.");
+        });
+        const receipt = contributed.value as { applied?: number; results?: { ok: boolean }[] } | undefined;
+        designRun.onEdit?.({
+          applied: action.kind === "xdesign_apply" ? receipt?.applied ?? 0 : 1,
+          failed: receipt?.results?.filter(result => !result.ok).length ?? 0,
+        });
+      }
+      return contributed.value;
+    }
+  } catch (error) {
+    if (canvasEdit) designRun.onEdit?.("unconfirmed");
+    throw error;
+  }
   assertActive();
   if (action.kind === "open_note") throw new Error("Archives plugin is disabled");
   if (["switch_project", "open_file", "run_in_terminal", "staged_edit"].includes(action.kind)) {
@@ -97,15 +143,18 @@ async function handleUiAction(action: UiAction & UiActionLifetime): Promise<unkn
     assertActive();
     const proj = useXDProjects.getState();
     useShell.getState().openApp("xdesign");
-    if (!proj.activeId || projectKind(proj.registry.find((p) => p.id === proj.activeId)) !== "fx") {
+    const { useXDesign } = await import("@/apps/xdesign/store");
+    if (proj.activeId && projectKind(proj.registry.find(p=>p.id===proj.activeId)) === "design" && useXDesign.getState().infinity) {
+      await (await import("@/apps/xdesign/infinity/runtime")).ensureInfinityFxTarget();
+    } else if (!proj.activeId || projectKind(proj.registry.find((p) => p.id === proj.activeId)) !== "fx") {
       await proj.newProject(undefined, "fx");
     }
     return runXDesignUiAction(assertActive, async () => {
-      const { executeFxTool, useFxAssist } = await import("@/apps/xdesign/fx/fxAssist");
+      const { executeFxToolAsync, useFxAssist } = await import("@/apps/xdesign/fx/fxAssist");
       assertActive();
       const args = (action.payload ?? {}) as Record<string, unknown>;
-      const result = JSON.parse(executeFxTool(action.kind, args));
-      useFxAssist.getState().recordTool(action.kind, args, result.ok !== false);
+      const result = JSON.parse(await executeFxToolAsync(action.kind, args, assertActive));
+      useFxAssist.getState().recordTool(action.kind, args, result);
       return result;
     });
   }
@@ -155,6 +204,7 @@ type ClaudeEvent =
       total_cost_usd?: number;
       session_id?: string;
       is_error?: boolean;
+      checkpoint_turn_id?: string;
     }
   | { type: "stderr"; text?: string }
   | { type: string; [k: string]: unknown };
@@ -182,6 +232,20 @@ function handleAppChatClaudeEvent(env: ClaudeEnvelope): boolean {
   const t = ev.type;
   const store = useAppChat.getState();
 
+  if (t === "runtime_ready") {
+    if (app === "archives" || app === "xdesign") store.setSteeringReady(app, env.chatId);
+    return true;
+  }
+  if (t === "steering") {
+    const text = (ev as { text?: unknown }).text;
+    if ((app === "archives" || app === "xdesign") && typeof text === "string" && store.applySteering(app, env.chatId, text)) {
+      void import("@/features/agents/appChatSessions").then(({ persistCurrentAppChat }) => {
+        const current = useAppChat.getState().threads[app];
+        if (current.threadId === env.chatId) return persistCurrentAppChat(app, env.chatId, false);
+      }).catch(error => log.warn("Could not save steering instruction", error));
+    }
+    return true;
+  }
   if (t === "system") {
     const subtype = (ev as { subtype?: string }).subtype;
     if (subtype === "init") {
@@ -202,11 +266,21 @@ function handleAppChatClaudeEvent(env: ClaudeEnvelope): boolean {
     const cost = (ev as { total_cost_usd?: number }).total_cost_usd;
     const isError = (ev as { is_error?: boolean }).is_error;
     const errors = (ev as { errors?: string[] }).errors;
-    if (isError && errors?.length) {
-      store.setError(app, errors.join("\n"));
+    if (isError) {
+      const result = (ev as { result?: unknown }).result;
+      store.setError(app, errors?.join("\n") || (typeof result === "string" ? result.trim() : "") || "The selected model failed.");
+      forgetStream(env.chatId);
+    } else {
+      const receipt = ev.checkpoint_turn_id;
+      const savedAnswer = (ev as { saved_answer?: unknown }).saved_answer;
+      const { messages, pendingAssistantId } = store.threads[app];
+      const generation = app === "xdesign" && lastAppChatPrompt(messages)?.recoveryGeneration;
+      if (typeof savedAnswer === "string" && savedAnswer && messages.at(-1)?.id === pendingAssistantId
+        && (generation || !messages.at(-1)?.content)) {
+        store.setAssistantContent(app, savedAnswer);
+      }
+      store.finishAssistant(app, typeof cost === "number" ? cost : null, true, typeof receipt === "string" ? receipt : undefined);
     }
-    store.finishAssistant(app, typeof cost === "number" ? cost : null);
-    forgetStream(env.chatId);
     return true;
   }
   if (t === "stderr") {
@@ -275,52 +349,59 @@ function handleClaude(env: ClaudeEnvelope) {
   internalEventRegistry.dispatch("orion.claude.event", env);
 }
 
-export function EventBridge() {
+export function EventBridge({ xdesignOnly = false }: { xdesignOnly?: boolean } = {}) {
   useEffect(() => {
     const unlisteners: UnlistenFn[] = [];
+    let disposed = false;
+    function subscribe<T>(name: string, handler: EventCallback<T>) {
+      void listen<T>(name, (event) => {
+        if (!disposed) handler(event);
+      }).then((unlisten) => {
+        if (disposed) unlisten();
+        else unlisteners.push(unlisten);
+      }).catch((error) => log.warn(`Failed to listen for ${name}`, error));
+    }
 
-    listen<unknown>("inline:delta", (e) => {
+    subscribe<unknown>("inline:delta", (e) => {
       internalEventRegistry.dispatch("orion.inline.delta", e.payload);
-    }).then((u) => unlisteners.push(u));
+    });
 
-    listen<unknown>("inline:final", (e) => {
+    subscribe<unknown>("inline:final", (e) => {
       internalEventRegistry.dispatch("orion.inline.final", e.payload);
-    }).then((u) => unlisteners.push(u));
+    });
 
-    listen<unknown>("inline:done", (e) => {
+    subscribe<unknown>("inline:done", (e) => {
       internalEventRegistry.dispatch("orion.inline.done", e.payload);
-    }).then((u) => unlisteners.push(u));
+    });
 
-    listen<unknown>("inline:error", (e) => {
+    subscribe<unknown>("inline:error", (e) => {
       internalEventRegistry.dispatch("orion.inline.error", e.payload);
-    }).then((u) => unlisteners.push(u));
+    });
 
-    listen<ClaudeEnvelope>("claude:event", (e) => handleClaude(e.payload)).then(
-      (u) => unlisteners.push(u),
-    );
+    subscribe<ClaudeEnvelope>("claude:event", (e) => handleClaude(e.payload));
 
     // Native events stay kernel-owned; active plugins contribute disposable,
     // schema-validating handlers through the internal event registry.
-    listen<unknown>("cc:event", (e) => {
+    subscribe<unknown>("cc:event", (e) => {
       internalEventRegistry.dispatch("cc:event", e.payload);
-    }).then((u) => unlisteners.push(u));
+    });
 
-    listen<unknown>("cc:exit", (e) => {
+    subscribe<unknown>("cc:exit", (e) => {
       internalEventRegistry.dispatch("cc:exit", e.payload);
-    }).then((u) => unlisteners.push(u));
+    });
 
     // OS-level Spotify media hotkeys (registered in Rust). Single code path:
     // the global shortcut fires here even when Orion is unfocused.
-    listen<string>("spotify:hotkey", (e) => {
+    subscribe<string>("spotify:hotkey", (e) => {
       const action = e.payload;
       if (action === "playpause" || action === "next" || action === "previous") {
         void useSpotify.getState().control(action);
       }
-    }).then((u) => unlisteners.push(u));
+    });
 
     // Hermes swarm — the engine streams each agent's assistant text + status
     // and rolls the task up; mirror it into the store for the live board.
-    listen<{ taskId: string; agentId: string; text: string }>(
+    subscribe<{ taskId: string; agentId: string; text: string }>(
       "hermes:agent",
       (e) => {
         if (!usePluginManager.getState().isEnabled(BUILTIN_APP_PLUGIN_IDS.hermes)) return;
@@ -328,9 +409,9 @@ export function EventBridge() {
           .getState()
           .applyAgentText(e.payload.taskId, e.payload.agentId, e.payload.text);
       },
-    ).then((u) => unlisteners.push(u));
+    );
 
-    listen<{
+    subscribe<{
       taskId: string;
       agentId: string;
       status: HermesStatus;
@@ -340,28 +421,28 @@ export function EventBridge() {
     }>("hermes:agentStatus", (e) => {
       if (!usePluginManager.getState().isEnabled(BUILTIN_APP_PLUGIN_IDS.hermes)) return;
       useHermes.getState().applyAgentStatus(e.payload);
-    }).then((u) => unlisteners.push(u));
+    });
 
-    listen<{ taskId: string; status: HermesStatus; columnId: HermesColumn }>(
+    subscribe<{ taskId: string; status: HermesStatus; columnId: HermesColumn }>(
       "hermes:task",
       (e) => {
         if (!usePluginManager.getState().isEnabled(BUILTIN_APP_PLUGIN_IDS.hermes)) return;
         useHermes.getState().applyTask(e.payload);
       },
-    ).then((u) => unlisteners.push(u));
+    );
 
-    listen<unknown>("repolens:website", (e) => {
+    subscribe<unknown>("repolens:website", (e) => {
       internalEventRegistry.dispatch("repolens:website", e.payload);
-    }).then((u) => unlisteners.push(u));
+    });
 
     // UI-action bridge: out-of-process MCP server → main app via TCP →
     // Tauri event → here. Lets agents drive UI-state changes (open_app,
     // switch_project) that can't be done by a direct DB write.
-    listen<UiActionEnvelope>("ui:action", (e) => {
+    subscribe<UiActionEnvelope>("ui:action", (e) => {
       const { requestId } = e.payload;
       // Always reply so the bridge connection never waits out its timeout —
       // {ok:true, data} for queries, {ok:true} for actions, {ok:false} on throw.
-      handleUiAction(e.payload)
+      handleUiAction(e.payload, xdesignOnly)
         .then((data) => {
           void ipc.uiBridgeRespond(requestId, true, data ?? null, null);
         })
@@ -374,17 +455,17 @@ export function EventBridge() {
             err instanceof Error ? err.message : String(err),
           );
         });
-    }).then((u) => unlisteners.push(u));
+    });
 
-    listen<unknown>("terminal:data", () => {
+    subscribe<unknown>("terminal:data", () => {
       internalEventRegistry.dispatch("orion.file.refresh", null);
-    }).then((u) => unlisteners.push(u));
+    });
 
-    listen<unknown>("fs:changed", () => {
+    subscribe<unknown>("fs:changed", () => {
       internalEventRegistry.dispatch("orion.file.refresh", null);
-    }).then((u) => unlisteners.push(u));
+    });
 
-    listen<{ chatId: string; code: number | null; error: string | null }>(
+    subscribe<{ chatId: string; code: number | null; error: string | null }>(
       "claude:exit",
       (e) => {
         forgetDispatch(e.payload.chatId);
@@ -393,8 +474,12 @@ export function EventBridge() {
         const app = appForStream(e.payload.chatId);
         if (app) {
           const store = useAppChat.getState();
-          if (e.payload.error) {
-            store.setError(app, e.payload.error);
+          if (e.payload.error || e.payload.code !== 0) {
+            const turnId = lastAppChatPrompt(store.threads[app].messages)?.id;
+            store.setError(app, e.payload.error || (e.payload.code === 130 ? "Response stopped." : "The selected model exited early."));
+            if (app === "archives" || app === "xdesign") {
+              void import("@/features/agents/appChatSessions").then(({ refreshAppRun }) => refreshAppRun(app, e.payload.chatId, turnId));
+            }
           } else {
             // Normal exit without a `result` event → still flip running off.
             const t = store.threads[app];
@@ -405,16 +490,16 @@ export function EventBridge() {
         }
         internalEventRegistry.dispatch("orion.claude.exit", e.payload);
       },
-    ).then((u) => unlisteners.push(u));
+    );
 
     // Messages-API chat stream (Archives + XDesign rails).
-    listen<{ chatId: string; text: string }>("chat:delta", (e) => {
+    subscribe<{ chatId: string; text: string }>("chat:delta", (e) => {
       const app = appForStream(e.payload.chatId);
       if (!app) return;
       useAppChat.getState().appendDelta(app, e.payload.text);
-    }).then((u) => unlisteners.push(u));
+    });
 
-    listen<{ chatId: string; totalCostUsd: number | null }>(
+    subscribe<{ chatId: string; totalCostUsd: number | null }>(
       "chat:done",
       (e) => {
         const app = appForStream(e.payload.chatId);
@@ -422,9 +507,9 @@ export function EventBridge() {
         useAppChat.getState().finishAssistant(app, e.payload.totalCostUsd);
         forgetStream(e.payload.chatId);
       },
-    ).then((u) => unlisteners.push(u));
+    );
 
-    listen<{ chatId: string; message: string }>("chat:error", (e) => {
+    subscribe<{ chatId: string; message: string }>("chat:error", (e) => {
       const app = appForStream(e.payload.chatId);
       if (!app) {
         log.warn("[chat error]", e.payload.message);
@@ -432,12 +517,13 @@ export function EventBridge() {
       }
       useAppChat.getState().setError(app, e.payload.message);
       forgetStream(e.payload.chatId);
-    }).then((u) => unlisteners.push(u));
+    });
 
     return () => {
+      disposed = true;
       for (const u of unlisteners) u();
     };
-  }, []);
+  }, [xdesignOnly]);
 
   return null;
 }

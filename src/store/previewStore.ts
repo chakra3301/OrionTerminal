@@ -6,6 +6,7 @@ export type PreviewMode = "markdown" | "web";
 export type PreviewState = {
   mode: PreviewMode;
   url: string;
+  rosieSiteId: string | null;
   followActive: boolean;
   pinnedPath: string | null;
 };
@@ -19,6 +20,8 @@ type PreviewStore = PreviewState & {
   hydrate: (s: Partial<PreviewState>) => void;
   setMode: (mode: PreviewMode) => void;
   setUrl: (url: string) => void;
+  openProjectPreview: (url: string) => void;
+  setRosieSite: (id: string, url: string) => void;
   setFollowActive: (follow: boolean) => void;
   pinPath: (path: string | null) => void;
   reload: () => void;
@@ -27,12 +30,14 @@ type PreviewStore = PreviewState & {
 const DEFAULTS: PreviewState = {
   mode: "markdown",
   url: "http://localhost:3000",
+  rosieSiteId: null,
   followActive: true,
   pinnedPath: null,
 };
 
 function persist(state: PreviewState) {
-  void setAppState("preview", state);
+  const { mode, url, rosieSiteId, followActive, pinnedPath } = state;
+  void setAppState("preview", { mode, url: rosieSiteId ? "" : url, rosieSiteId, followActive, pinnedPath });
 }
 
 export const usePreviewStore = create<PreviewStore>((set, get) => ({
@@ -56,8 +61,19 @@ export const usePreviewStore = create<PreviewStore>((set, get) => ({
   },
 
   setUrl: (url) => {
-    set({ url });
-    persist({ ...get(), url });
+    if (url === get().url) return;
+    set({ url, rosieSiteId: null });
+    persist(get());
+  },
+
+  openProjectPreview: (url) => {
+    set((state) => ({ mode: "web", url, rosieSiteId: null, reloadNonce: state.reloadNonce + 1 }));
+    persist(get());
+  },
+
+  setRosieSite: (rosieSiteId, url) => {
+    set({ mode: "web", url, rosieSiteId });
+    persist(get());
   },
 
   setFollowActive: (followActive) => {

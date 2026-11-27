@@ -209,21 +209,33 @@ pub async fn claude_send(
     system_append: Option<String>,
     allowed_tools: Option<Vec<String>>,
     ui_run_id: Option<String>,
+    checkpoint_turn_id: Option<String>,
+    cli_recovery: Option<crate::runtime::journal::CliRecoveryRequest>,
+    expected_account: Option<String>,
 ) -> Result<(), String> {
+    use crate::runtime::journal::{CliProgress, ConnectorCheckpoint, RecoveryConnector, CONTINUE};
+
+    let connector = RecoveryConnector::Claude;
     crate::ui_bridge::validate_run_id(ui_run_id.as_deref())?;
     let _account = crate::cli_auth::use_account("claude")?;
     let run = ClaudeRun::start(&chat_id)?;
     let cancel = run.cancel.clone();
     let allowed_tools = crate::mcp_grants::normalized(allowed_tools.as_deref())?;
-    tokio::select! {
+    let recovery_enabled = cfg!(unix)
+        && cli_recovery.is_some()
+        && allowed_tools.is_none()
+        && image_path.is_none();
+    let account = tokio::select! {
         biased;
         _ = cancel.notified() => return Err("Cancelled before Claude start".into()),
-        auth = crate::connector_status::require_claude_subscription() => auth?,
-    }
+        auth = crate::connector_status::require_claude_subscription(recovery_enabled || expected_account.is_some()) => auth?,
+    };
+    crate::connector_status::check_account(expected_account.as_deref(), account.as_deref())?;
     // Resolve cwd: explicit project_root wins, otherwise fall back to the
     // user's home dir so chat surfaces without a project context (Archives,
     // XDesign) still work. The CLI just needs a valid directory.
     let cwd = project_root
+        .clone()
         .filter(|p| !p.trim().is_empty())
         .or_else(|| std::env::var("HOME").ok())
         .unwrap_or_else(|| ".".to_string());
@@ -245,6 +257,27 @@ pub async fn claude_send(
         .map(str::trim)
         .filter(|m| !m.is_empty())
         .unwrap_or(OPUS_MODEL);
+
+    let binding = cli_recovery.as_ref().and_then(|request| {
+        request.binding(
+            account.as_deref()?,
+            project_root.as_deref()?,
+            model_id,
+            system_append.as_deref().unwrap_or_default(),
+        )
+    });
+    let resume_project = cli_recovery.as_ref().and_then(|request| request.project_id.as_deref());
+    let (mut checkpoint, resumed_session) = if let Some(project_id) = resume_project {
+        let binding = binding.as_deref().ok_or("This Claude account or tool policy cannot resume a saved turn.")?;
+        let turn = checkpoint_turn_id.clone().ok_or("The saved Claude turn is missing.")?;
+        let root = project_root.as_deref().ok_or("Open the saved Claude workspace before resuming.")?;
+        let (checkpoint, session) = ConnectorCheckpoint::resume_cli(
+            &app, &chat_id, turn, Some((project_id, root)), binding, connector,
+        )?;
+        (Some(checkpoint), Some(session))
+    } else {
+        (None, None)
+    };
 
     let mut cmd = Command::new("claude");
     crate::connector_status::subscription_environment(&mut cmd);
@@ -281,7 +314,7 @@ pub async fn claude_send(
         cmd.arg("--mcp-config").arg(config.path());
         Some(config)
     } else { None };
-    if let Some(sid) = session_id.as_deref() {
+    if let Some(sid) = resumed_session.as_deref().or(session_id.as_deref()) {
         if !sid.is_empty() {
             cmd.args(["--resume", sid]);
         }
@@ -291,7 +324,7 @@ pub async fn claude_send(
         // sentinel, clap eats the prompt as an extra MCP config path and
         // claude errors out with "MCP config file not found: <prompt text>".
         cmd.arg("--");
-        cmd.arg(&prompt);
+        cmd.arg(if resumed_session.is_some() { CONTINUE } else { &prompt });
     }
     cmd.current_dir(&cwd);
     // Tauri-packaged apps on macOS get a stripped PATH from launchd that
@@ -315,12 +348,21 @@ pub async fn claude_send(
         _ = cancel.notified() => return Err("Cancelled before Claude start".into()),
         _ = std::future::ready(()) => {}
     }
+    if checkpoint.is_none() {
+        checkpoint = ConnectorCheckpoint::begin(
+            &app, &chat_id, checkpoint_turn_id, "the previous Claude run", project_root.as_deref(),
+        )?;
+    }
     let (mut child, mut process_group) = crate::process_group::spawn(&mut cmd).map_err(|e| {
         format!(
             "failed to spawn `claude` — is the CLI installed and on PATH? ({})",
             e
         )
     })?;
+
+    let mut progress = binding.and_then(|binding| {
+        CliProgress::new(checkpoint.as_ref()?, connector, binding, child.id()?, resumed_session, None)
+    });
 
     // Stream the prompt + image to stdin as one user message, then close it
     // so claude (in --input-format stream-json) gets EOF and starts working.
@@ -389,6 +431,12 @@ pub async fn claude_send(
                     match line {
                         Ok(Some(text)) => {
                             if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+                                if let Some((progress, checkpoint)) = progress.as_mut().zip(checkpoint.as_ref()) {
+                                    progress.observe(checkpoint, &v)?;
+                                }
+                                if checkpoint.as_mut().is_some_and(|checkpoint| checkpoint.observe(&v)) {
+                                    continue;
+                                }
                                 let _ = app_for_loop.emit("claude:event", EventPayload {
                                     chat_id: chat_id_for_loop.clone(),
                                     event: v,
@@ -398,6 +446,11 @@ pub async fn claude_send(
                         Ok(None) => {
                             let status = child.wait().await.map_err(|e| e.to_string())?;
                             process_group.disarm();
+                            if status.success() {
+                                if let Some(progress) = &progress {
+                                    progress.confirmed_session()?;
+                                }
+                            }
                             return Ok(status.code());
                         }
                         Err(e) => {
@@ -411,8 +464,20 @@ pub async fn claude_send(
         }
     }
     .await;
+    if result.is_err() {
+        process_group.terminate();
+        let _ = child.kill().await;
+    }
 
-
+    let result = match checkpoint.map(|checkpoint| checkpoint.finish(&result)).transpose() {
+        Ok(event) => {
+            if let Some(event) = event.flatten() {
+                let _ = app.emit("claude:event", EventPayload { chat_id: chat_id.clone(), event });
+            }
+            result
+        }
+        Err(error) => Err(error),
+    };
     match result {
         Ok(code) => {
             let _ = app.emit(

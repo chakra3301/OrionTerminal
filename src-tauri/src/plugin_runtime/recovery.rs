@@ -201,6 +201,7 @@ fn promote_with(
     fs::rename(&intent_staging, journal(root, id)).map_err(|e| e.to_string())?;
     sync_dir(root)?;
     checkpoint("prepared")?;
+    local_service::close_plugin(id);
     if intent.previous.is_some() {
         move_dir(root, &prior, &older)?;
     }

@@ -1,3 +1,4 @@
+import type { InfinityDocument } from "./infinity/model";
 import type { PencilDocument } from "./pencil/document";
 import { create } from "zustand";
 import { ulid } from "ulid";
@@ -280,6 +281,7 @@ type XDesignState = {
   /** The image left open in the image editor, reopened with the project. Beside photoDocuments so undo can't bring back an old one. */
   photoResume: PhotoResume | null;
   pencilDocument: PencilDocument | null;
+  infinity: InfinityDocument | null;
   applyPhotoDocument: (document: PhotoDocument, shapeId?: string) => string;
   /** Layer order: index 0 = bottom layer. Render order matches array order;
    * the layers panel displays them top-first (reversed) for the usual UX.
@@ -409,6 +411,7 @@ type XDesignState = {
           photoSavePaths?: Record<string, string>;
           photoResume?: PhotoResume | null;
     pencilDocument?: PencilDocument | null;
+          infinity?: InfinityDocument | null;
         }
       | null,
   ) => void;
@@ -503,6 +506,7 @@ export const useXDesign = create<XDesignState>((set, get) => ({
   photoSavePaths: {},
   photoResume: null,
   pencilDocument: null,
+  infinity: null,
   applyPhotoDocument: (document, shapeId) => {
     const current = get();
     const target = shapeId ? current.shapes.find(s => s.id === shapeId && s.kind === "image") : null;
@@ -1168,6 +1172,7 @@ export const useXDesign = create<XDesignState>((set, get) => ({
         photoSavePaths: snapshot.photoSavePaths ?? {},
         photoResume: snapshot.photoResume ?? null,
         pencilDocument: snapshot.pencilDocument ?? null,
+        infinity: snapshot.infinity ?? null,
         clipboard: [],
         variables: snapshot.variables ?? [],
         modes,
@@ -1189,6 +1194,7 @@ export const useXDesign = create<XDesignState>((set, get) => ({
       photoSavePaths: {},
       photoResume: null,
       pencilDocument: null,
+      infinity: null,
       clipboard: [],
       variables: [],
       modes: [{ id: DEFAULT_MODE_ID, name: "Default" }],

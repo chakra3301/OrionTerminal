@@ -31,6 +31,11 @@ import { ASSET_DRAG_MIME } from "@/lib/dragMimes";
 import { log } from "@/lib/log";
 import { relativeTime } from "@/lib/time";
 
+import { ModelThumbnail } from "./models/ModelThumbnail";
+import { isModelAsset } from "./models/modelFormats";
+
+const EMPTY_MEMBERS: string[] = [];
+
 export function ArchivesMood() {
   const openBoardId = useArchives((s) => s.openBoardId);
   const boards = useMoodBoardsStore((s) => s.boards);
@@ -205,7 +210,9 @@ function MoodBoardCard({
             <Star size={11} fill="currentColor" />
           </div>
         )}
-        {cover && cover.filePath && cover.kind === "image" ? (
+        {cover && isModelAsset(cover) ? (
+          <ModelThumbnail asset={cover} />
+        ) : cover && cover.filePath && cover.kind === "image" ? (
           <img src={convertFileSrc(cover.filePath)} alt={board.title} />
         ) : cover && cover.filePath && cover.kind === "video" ? (
           <video
@@ -247,7 +254,7 @@ function MoodBoardCard({
 const BOARD_TILE_DRAG_MIME = "application/x-orion-board-tile";
 
 function MoodBoardDetail({ board }: { board: MoodBoard }) {
-  const members = useMoodBoardsStore((s) => s.members.get(board.id) ?? []);
+  const members = useMoodBoardsStore((s) => s.members.get(board.id) ?? EMPTY_MEMBERS);
   const removeAssetFromBoard = useMoodBoardsStore((s) => s.removeAsset);
   const renameBoard = useMoodBoardsStore((s) => s.rename);
   const deleteBoard = useMoodBoardsStore((s) => s.remove);
@@ -569,7 +576,9 @@ function BoardTile({
           <Check size={11} />
         </div>
       )}
-      {asset.kind === "image" && src ? (
+      {isModelAsset(asset) ? (
+        <ModelThumbnail asset={asset} />
+      ) : asset.kind === "image" && src ? (
         <img src={src} alt={asset.title} loading="lazy" />
       ) : asset.kind === "video" && src ? (
         <video
@@ -710,7 +719,9 @@ function AddAssetPicker({
                   onClick={() => void onPick(a)}
                   title={a.title}
                 >
-                  {a.kind === "image" && a.filePath ? (
+                  {isModelAsset(a) ? (
+                    <ModelThumbnail asset={a} />
+                  ) : a.kind === "image" && a.filePath ? (
                     <img
                       src={convertFileSrc(a.filePath)}
                       alt={a.title}

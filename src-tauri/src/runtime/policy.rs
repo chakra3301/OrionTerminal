@@ -12,11 +12,15 @@ pub(super) struct RuntimeConfig {
 }
 
 pub(super) fn load(app: &AppHandle, provider_id: &str, model: &str) -> Result<RuntimeConfig, String> {
+    resolve(&open_db(app)?, provider_id, model)
+}
+
+fn open_db(app: &AppHandle) -> Result<Connection, String> {
     let path = app.path().app_config_dir().map_err(|e| e.to_string())?.join("orion.db");
     let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|_| "Cannot read the saved provider configuration")?;
     conn.busy_timeout(std::time::Duration::from_secs(1)).map_err(|e| e.to_string())?;
-    resolve(&conn, provider_id, model)
+    Ok(conn)
 }
 
 #[derive(Deserialize)]
@@ -40,6 +44,14 @@ fn resolve(conn: &Connection, provider_id: &str, model: &str) -> Result<RuntimeC
 }
 
 fn endpoint(kind: &str, base: &str, model: &str) -> Result<String, String> {
+    let url = provider_base(kind, base)?;
+    if kind == "google" && (model.contains(['/', '\\', '?', '#', '%']) || model == "." || model == "..") {
+        return Err("Google model ID must be a model name, not a URL or path".into());
+    }
+    Ok(super::provider::for_model(kind, &url, model).endpoint(url.as_str(), model))
+}
+
+fn provider_base(kind: &str, base: &str) -> Result<reqwest::Url, String> {
     let default = match kind {
         "openai" => "https://api.openai.com/v1",
         "google" => "https://generativelanguage.googleapis.com/v1beta",
@@ -59,10 +71,19 @@ fn endpoint(kind: &str, base: &str, model: &str) -> Result<String, String> {
     if kind == "nous_oauth" && url.as_str().trim_end_matches('/') != default {
         return Err("Nous subscription credentials can only be sent to the fixed Nous inference endpoint".into());
     }
-    if kind == "google" && (model.contains(['/', '\\', '?', '#', '%']) || model == "." || model == "..") {
-        return Err("Google model ID must be a model name, not a URL or path".into());
-    }
-    Ok(super::provider::make_provider(kind).endpoint(url.as_str(), model))
+    Ok(url)
+}
+
+pub(super) fn catalog_connection(app: &AppHandle, id: &str) -> Result<(String, reqwest::Url, String), String> {
+    let conn = open_db(app)?;
+    let (kind, base, key_ref): (String, String, String) = conn.query_row(
+        "SELECT kind, base_url, key_ref FROM providers WHERE id = ?1 AND enabled = 1",
+        [id],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    ).optional().map_err(|_| "Cannot read the saved provider configuration")?
+        .ok_or("The selected provider is unavailable or disabled")?;
+    let url = provider_base(&kind, &base)?;
+    Ok((kind, url, key_ref))
 }
 
 pub(super) fn verify_reviewed_identity(config: &RuntimeConfig, provider_id: &str, model: &str, identity: &str, allowed_tools: &[String]) -> Result<(), String> {
@@ -99,6 +120,16 @@ mod tests {
           INSERT INTO providers VALUES('other','custom','http://127.0.0.1:9999/v1','other-key','[{\"id\":\"model\"}]',1);").unwrap();
         db
     }
+    #[test]
+    fn routes_official_gpt_6_to_responses() {
+        assert_eq!(endpoint("openai", "", "gpt-6.2-astra").unwrap(), "https://api.openai.com/v1/responses");
+        assert_eq!(endpoint("openai", "", "gpt-6.1-sol").unwrap(), "https://api.openai.com/v1/responses");
+        assert_eq!(endpoint("openai", "", "gpt-6-luna").unwrap(), "https://api.openai.com/v1/responses");
+        assert_eq!(endpoint("openai", "", "gpt-4o").unwrap(), "https://api.openai.com/v1/chat/completions");
+        assert_eq!(endpoint("openai_compat", "https://openrouter.ai/api/v1", "openai/gpt-6.2-sol").unwrap(),
+            "https://openrouter.ai/api/v1/chat/completions");
+    }
+
     #[test]
     fn provider_identity_selects_the_stored_endpoint_and_key() {
         let db = fixture();
@@ -140,7 +171,7 @@ mod tests {
         }
         assert!(endpoint("custom", "http://[::1]:1234/v1", "model").is_ok());
         assert!(endpoint("custom", "http://localhost:1234/v1", "model").is_ok());
-        for kind in ["anthropic", "cursor_sdk", "codex_cli", "gemini_cli", "unknown"] {
+        for kind in ["anthropic", "codex_cli", "gemini_cli", "unknown"] {
             assert!(endpoint(kind, "", "model").is_err());
         }
         assert!(endpoint("google", "", "../escape?x").is_err());
@@ -151,10 +182,10 @@ mod tests {
     fn denied_and_malformed_calls_never_reach_the_dispatcher() {
         let tool = ToolDef { name: "orion_read_file".into(), description: String::new(), parameters: serde_json::json!({}) };
         for (name, arguments) in [("orion_write_file", "{}"), ("mcp__orion", "{}"), ("orion_read_file", "[]"), ("orion_read_file", "not-json")] {
-            let call = ToolCall { id: "test".into(), name: name.into(), arguments: arguments.into() };
+            let call = ToolCall { id: "test".into(), name: name.into(), arguments: arguments.into(), gemini: None };
             assert!(dispatch_authorized(&call, &[tool.clone()], |_, _| panic!("unauthorized dispatch")).is_err());
         }
-        let call = ToolCall { id: "test".into(), name: "orion_read_file".into(), arguments: "{}".into() };
+        let call = ToolCall { id: "test".into(), name: "orion_read_file".into(), arguments: "{}".into(), gemini: None };
         assert!(dispatch_authorized(&call, &[], |_, _| panic!("tool-less dispatch")).is_err());
         assert_eq!(dispatch_authorized(&call, &[tool], |name, _| Ok(name.into())).unwrap(), "orion_read_file");
     }

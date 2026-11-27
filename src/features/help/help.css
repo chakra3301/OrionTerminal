@@ -1,3 +1,5 @@
+.ot-help-guide { margin-bottom: 18px; }
+
 .ot-help-overlay {
   position: fixed;
   inset: 0;
@@ -5,7 +7,7 @@
   display: grid;
   place-items: center;
   padding: 40px;
-  background: rgba(2, 4, 8, 0.55);
+  background: #0009;
   backdrop-filter: blur(4px);
 }
 
@@ -15,7 +17,7 @@
   height: min(620px, 86vh);
   border-radius: var(--r-lg, 16px);
   overflow: hidden;
-  background: var(--glass-bg-strong, rgba(8, 13, 18, 0.92));
+  background: var(--material-transient);
   border: 1px solid var(--glass-border, rgba(160, 220, 200, 0.1));
   box-shadow: var(--shadow-window, 0 30px 80px -20px rgba(0, 0, 0, 0.7));
   backdrop-filter: blur(18px);
@@ -29,7 +31,7 @@
   gap: 2px;
   padding: 16px 10px;
   border-right: 1px solid var(--glass-border, rgba(160, 220, 200, 0.08));
-  background: rgba(3, 6, 10, 0.4);
+  background: var(--material-navigation);
 }
 .ot-help-nav-title {
   display: flex;
@@ -57,11 +59,11 @@
     color 0.12s ease;
 }
 .ot-help-nav-item:hover {
-  background: var(--bg-3, #10171d);
+  background: var(--work-hover);
   color: var(--t-primary, #e6f4ec);
 }
 .ot-help-nav-item.active {
-  background: rgba(0, 224, 255, 0.1);
+  background: var(--work-selected);
   color: var(--t-primary, #e6f4ec);
 }
 
@@ -95,7 +97,7 @@
   cursor: pointer;
 }
 .ot-help-close:hover {
-  background: var(--bg-3, #10171d);
+  background: var(--work-hover);
   color: var(--t-primary, #e6f4ec);
 }
 .ot-help-body {
@@ -150,14 +152,14 @@
 .ot-help-md code {
   font-family: var(--f-mono, monospace);
   font-size: 12px;
-  background: var(--bg-2, #0a1015);
+  background: var(--work-raised);
   border: 1px solid var(--glass-border, rgba(160, 220, 200, 0.08));
   border-radius: 4px;
   padding: 1px 5px;
   color: var(--neon-green, #39ff88);
 }
 .ot-help-md pre {
-  background: var(--bg-0, #03060a);
+  background: var(--work-panel);
   border: 1px solid var(--glass-border, rgba(160, 220, 200, 0.1));
   border-radius: var(--r-sm, 6px);
   padding: 12px 14px;

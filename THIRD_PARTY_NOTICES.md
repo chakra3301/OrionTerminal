@@ -1,5 +1,29 @@
 # Third-party notices
 
+## EMP plugin
+
+The bundled EMP workspace is built from the separate, owner-maintained EMP
+repository. Its pinned revision and entrypoint hash are recorded in
+`resources/emp.orion-plugin/provenance.json`. The package includes its dependency
+grants in `THIRD_PARTY_LICENSES.md` and its bundled font notices in
+`FONTS-LICENSE.txt`. Orion's adapter source is in `integrations/emp/`; the package
+contains no daemon executable or connection credentials.
+
+## Welcome selection assets
+
+The Suki entrance uses **Skull Salazar (Downloadable)** by
+**jvitorsouzadesign**, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Source: https://sketchfab.com/3d-models/skull-salazar-downloadable-eeed09437afb4e1ea8a6ff3b0e9964ad
+Author: https://sketchfab.com/jvitorsouzadesign
+Original textures/materials were removed; runtime applies red smoke/aura materials
+and centering/scaling. Geometry is retained. Attribution, hashes and changes ship
+in `public/welcome/NOTICE.md` and `suki-salazar-skull.source.json`.
+The welcome fonts' OFL grants ship in `public/welcome/licenses/`.
+
+The Strata FX template uses [Marcellus](https://fonts.google.com/specimen/Marcellus)
+by Brian J. Bonislawsky under SIL OFL 1.1. Its license ships in
+`public/fx-templates/Marcellus-OFL.txt`.
+
 ## LobeHub provider marks
 
 The notch uses bundled LobeHub provider SVGs (MIT © 2023 LobeHub), sourced from
@@ -18,22 +42,6 @@ https://github.com/vinzdg/codenotch, revision
 The complete grant is retained in `THIRD_PARTY_LICENSES/Codenotch-MIT.txt`;
 port scope is documented in `src/shell/notch/NOTICE.md`. No upstream credentials
 or account data are included. Provider marks have separate provenance above.
-
-## Libraries.dev border effects
-
-`border-beam` 1.3.0 and `metal-fx` 2.0.10 by Jakub Antalik are used as
-unmodified npm packages for optional theme borders. Both package grants are
-MIT, copyright (c) 2026 Jakub Antalik; copies are retained in
-`THIRD_PARTY_LICENSES/border-beam-MIT.txt` and `metal-fx-MIT.txt`.
-
-Metal v2 also bundles Paper Shaders code, copyright (c) Paper Design, Inc.,
-under Apache-2.0. The package's exact upstream notice is retained in
-`THIRD_PARTY_LICENSES/metal-fx-NOTICE.txt`, with the full Apache-2.0 grant in
-`Paper-Shaders-Apache-2.0.txt`. Emitted frontend notices include the package
-LICENSE/NOTICE and this additional Apache grant. The metadata's MIT declaration
-does not remove the bundled shaders' Apache obligations.
-
-https://github.com/Jakubantalik/border-beam · https://github.com/Jakubantalik/metal-fx
 
 ## Libraries.dev thinking orbs
 
@@ -79,6 +87,13 @@ text is retained at `THIRD_PARTY_LICENSES/webgl-noise-MIT.txt`, inspected at
 `ashima/webgl-noise` commit `6abed1e77ed1e18b181627c35f688eb30c9fe75e`.
 The shared FX shader string also carries that notice so standalone shader/HTML
 exports retain it.
+
+## WebGL Fluid Simulation
+
+The XDesign FX Builder Fluid Simulation layer adapts the fluid solver and
+lighting from WebGL Fluid Simulation by Pavel Dobryakov, copyright 2017.
+The MIT license ships in `THIRD_PARTY_LICENSES/WebGL-Fluid-Simulation-MIT.txt`
+and in standalone FX HTML. [Inspected source](https://github.com/PavelDoGreat/WebGL-Fluid-Simulation/tree/a2d292931f19d9b3b9f564e23e6c32729d2121c3).
 
 ## Website cloner scaffold
 
@@ -260,9 +275,7 @@ graphs; the notices above cover identified adapted source and built-in assets.
 They document package declarations, retained grants and source availability, not
 a comprehensive source-level legal opinion. Historical port commits are not all
 reconstructed; inspected upstream baselines must not be confused with exact
-original inputs. Cursor SDK is governed by Cursor's own terms and is installed separately by the user into
-the managed runtime directory; the SDK package is not bundled in the app.
-A successful installation does not establish blanket redistribution rights.
+original inputs.
 The project owner confirmed creation and redistribution rights for the GLBs in
 `public/characters/` and `public/companion/` on 2026-09-11. Those creator-owned
 assets and original Orion code are covered by the root Apache-2.0 `LICENSE` and

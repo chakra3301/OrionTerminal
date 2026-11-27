@@ -29,7 +29,7 @@ describe("fx assist tools", () => {
     const layer = useFxStore.getState().scene.layers[0]!;
     expect(layer.id).toBe(res.layerId);
     expect(layer.name).toBe("Sky");
-    expect(layer.params.scale).toBe(8);
+    expect(layer.params.scale).toBe(1);
     expect(layer.params.stars).toBe(0.7);
     expect(layer.blend).toBe("screen");
     expect(layer.opacity).toBe(0.8);
@@ -39,6 +39,19 @@ describe("fx assist tools", () => {
     const res = run("fx_add_layer", { effectId: "flux-capacitor" });
     expect(res.ok).toBe(false);
     expect(res.error).toContain("unknown effectId");
+  });
+
+  it("targets one source, accepts boolean controls, and undoes a parameter batch together", () => {
+    const { layerId: source } = run("fx_add_layer", { effectId: "srcShape" });
+    const { layerId: glyph } = run("fx_add_layer", { effectId: "ascii", targetLayerId: source });
+    expect(run("fx_patch_layer", { layerId: source, targetLayerId: glyph }).ok).toBe(false);
+    const before = { ...useFxStore.getState().scene.layers[1]!.params };
+    expect(run("fx_set_params", { layerId: glyph, params: { gamma: 24, phase: 71, invert: true, showBackground: false } }).ok).toBe(true);
+    expect(useFxStore.getState().scene.layers[1]).toMatchObject({ targetLayerId: source, params: { gamma: 24, phase: 71, invert: 1, showBackground: 0 } });
+    useFxStore.getState().undo();
+    expect(useFxStore.getState().scene.layers[1]!.params).toEqual(before);
+    expect(run("fx_patch_layer", { layerId: glyph, targetLayerId: null, maskInvert: true }).ok).toBe(true);
+    expect(useFxStore.getState().scene.layers[1]).toMatchObject({ targetLayerId: undefined, maskInvert: true });
   });
 
   it("fx_set_binding validates param + source, and removes with null", () => {
@@ -138,14 +151,14 @@ describe("store editing controls", () => {
       const l = useFxStore.getState().scene.layers[0]!;
       expect(l.params.amplitude).toBeGreaterThanOrEqual(0);
       expect(l.params.amplitude).toBeLessThanOrEqual(1);
-      expect(l.params.frequency).toBeGreaterThanOrEqual(1);
-      expect(l.params.frequency).toBeLessThanOrEqual(60);
+      expect(l.params.frequency).toBeGreaterThanOrEqual(0);
+      expect(l.params.frequency).toBeLessThanOrEqual(1);
     }
   });
 
   it("resetParam restores the registry default", () => {
     const { layerId } = run("fx_add_layer", { effectId: "ripple", params: { amplitude: 1 } });
     useFxStore.getState().resetParam(layerId!, "amplitude");
-    expect(useFxStore.getState().scene.layers[0]!.params.amplitude).toBe(0.3);
+    expect(useFxStore.getState().scene.layers[0]!.params.amplitude).toBe(0.5);
   });
 });

@@ -1,6 +1,8 @@
 export type ProviderKind =
   | "anthropic" | "openai" | "google" | "openai_compat" | "custom"
-  | "codex_cli" | "gemini_cli" | "cursor_sdk" | "nous_oauth";
+  | "codex_cli" | "gemini_cli" | "nous_oauth";
+
+export type SavedCliConnector = "claude" | "codex_cli" | "gemini_cli";
 
 export type ProviderModel = { id: string; label: string };
 

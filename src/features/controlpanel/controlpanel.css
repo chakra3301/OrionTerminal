@@ -1,6 +1,6 @@
 /* ============================================================================
-   Control Panel — cohesive with the Orion shell (glass surfaces, neon tokens,
-   Space Grotesk + JetBrains Mono, mono eyebrows). Skills render as spatial
+   Control Panel — cohesive with the Orion shell (theme surfaces,
+   system UI + JetBrains Mono, mono eyebrows). Skills render as spatial
    particle orbs (SkillEmblem). No emoji.
    Accent is carried per-element via --acc-rgb (a "r, g, b" triplet).
    ========================================================================== */
@@ -10,15 +10,13 @@
 /* ── Overlay + surface ───────────────────────────────────────────────────── */
 .cp-overlay {
   position: fixed; inset: 0; z-index: 6000; display: grid; place-items: center;
-  background: rgba(2, 4, 8, 0.6); backdrop-filter: blur(3px);
+  background: #0009; backdrop-filter: blur(3px);
 }
 .cp-surface {
   position: relative;
   width: min(1180px, 94vw); height: min(800px, 90vh);
   display: grid; grid-template-columns: 228px 1fr;
-  background:
-    radial-gradient(120% 120% at 100% 0%, rgba(var(--neon-violet-rgb), 0.08), transparent 55%),
-    linear-gradient(180deg, var(--bg-2), var(--bg-1));
+  background: var(--material-shell);
   border: 1px solid var(--glass-border-bright);
   border-radius: var(--r-lg); overflow: hidden;
   box-shadow: inset 0 1px 0 var(--glass-highlight), var(--shadow-window);
@@ -27,7 +25,7 @@
 
 /* ── Rail ────────────────────────────────────────────────────────────────── */
 .cp-rail {
-  background: linear-gradient(180deg, rgba(4,7,12,0.55), rgba(3,5,9,0.85));
+  background: var(--material-navigation);
   border-right: 1px solid var(--glass-border);
   padding: 16px 12px; display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto;
 }
@@ -91,13 +89,13 @@
 .cp-skill {
   --acc-rgb: var(--neon-violet-rgb);
   display: flex; flex-direction: column; align-items: center; gap: 9px;
-  padding: 16px 8px 12px; background: var(--bg-2); border: 1px solid var(--glass-border);
+  padding: 16px 8px 12px; background: transparent; border: 1px solid var(--glass-border);
   border-radius: var(--r-md); cursor: pointer;
   transition: transform .15s ease, border-color .15s, background .15s;
   animation: cp-rise .35s ease both;
 }
 .cp-skill:hover { transform: translateY(-2px); border-color: var(--glass-border-bright); }
-.cp-skill.on { border-color: rgba(var(--acc-rgb), 0.55); background: rgba(var(--acc-rgb), 0.07); }
+.cp-skill.on { border-color: rgba(var(--acc-rgb), 0.55); }
 .cp-skill-name { font: 600 11px/1.25 var(--f-display); color: var(--t-secondary); text-align: center; }
 .cp-skill:hover .cp-skill-name, .cp-skill.on .cp-skill-name { color: var(--t-primary); }
 .cp-skill-tag { font: 8px/1 var(--f-mono); letter-spacing: 0.16em; text-transform: uppercase; color: rgba(var(--acc-rgb), 0.9); }
@@ -109,57 +107,55 @@
 .forge-equip { display: flex; flex-direction: column; gap: 12px; }
 
 .forge-slot {
-  --acc-rgb: var(--neon-violet-rgb);
-  position: relative; padding: 13px 14px;
-  background: linear-gradient(180deg, rgba(var(--acc-rgb), 0.07), var(--bg-2));
-  border: 1px solid rgba(var(--acc-rgb), 0.35); border-radius: var(--r-md);
+  min-width: 0; padding: 13px 14px;
+  background: var(--work-hover);
+  border: 1px solid var(--work-line-strong); border-radius: var(--r-md);
 }
-.forge-slot::before {
-  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; border-radius: 2px 0 0 2px;
-  background: rgb(var(--acc-rgb)); box-shadow: 0 0 8px rgba(var(--acc-rgb), 0.6);
-}
-.forge-slot.brain  { --acc-rgb: var(--neon-violet-rgb); }
-.forge-slot.action { --acc-rgb: var(--neon-green-rgb); }
 .forge-slot-label {
   display: flex; align-items: center; gap: 7px; margin-bottom: 9px;
   font: 600 10px/1.3 var(--f-mono); letter-spacing: 0.14em; text-transform: uppercase;
-  color: rgba(var(--acc-rgb), 0.95);
+  color: var(--t-secondary);
 }
-.forge-slot-label svg { color: rgb(var(--acc-rgb)); }
+.forge-slot-label svg { flex-shrink: 0; color: inherit; }
 .forge-hint { color: var(--t-faint); letter-spacing: 0.02em; text-transform: none; font-weight: 400; margin-left: auto; }
 .forge-slot select {
   width: 100%; padding: 8px 9px; font: 500 12px var(--f-display);
   background: var(--bg-0); color: var(--t-primary);
-  border: 1px solid var(--glass-border); border-radius: var(--r-sm);
+  border: 1px solid var(--work-line-strong); border-radius: var(--r-md);
 }
-.forge-slot select:focus { outline: none; border-color: rgb(var(--acc-rgb)); box-shadow: 0 0 0 3px rgba(var(--acc-rgb), 0.15); }
+.forge-slot select:focus { outline: none; border-color: color-mix(in srgb, var(--t-primary) 55%, transparent); box-shadow: none; }
 
 /* center: the agent */
 .forge-center { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.forge-portrait-wrap { --acc-rgb: var(--neon-violet-rgb); position: relative; width: 132px; height: 146px; }
-.forge-corners { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
-.forge-corner {
-  position: absolute; transform: translate(-50%, -50%); padding: 3px; border: none; cursor: pointer;
+.forge-portrait-wrap { --acc-rgb: var(--neon-violet-rgb); position: relative; width: 224px; height: 224px; margin: 10px 0; }
+.forge-orbit { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.forge-orbit-skill {
+  position: absolute; top: 0; left: 0; padding: 3px; border: none; cursor: pointer;
   pointer-events: auto; line-height: 0; border-radius: 50%;
-  background: radial-gradient(circle, rgba(3,6,10,0.95) 52%, rgba(3,6,10,0) 74%);
-  transition: transform .14s ease;
+  background: transparent;
+  transition: transform .24s cubic-bezier(.23,1,.32,1);
 }
-.forge-corner:hover { transform: translate(-50%, -50%) scale(1.18); }
 .forge-portrait {
-  position: relative; padding: 0; border: none; background: none; cursor: pointer; line-height: 0;
-  filter: drop-shadow(0 0 14px rgba(var(--acc-rgb), 0.4)); transition: filter .2s, transform .2s;
+  position: relative; display: block; padding: 0; border: none; border-radius: 50%; background: transparent; cursor: pointer; line-height: 0;
 }
-.forge-portrait:hover { transform: scale(1.02); filter: drop-shadow(0 0 22px rgba(var(--acc-rgb), 0.7)); }
-.fp-reticle { transform-box: fill-box; transform-origin: center; }
-@media (prefers-reduced-motion: no-preference) { .fp-reticle { animation: lb-spin 30s linear infinite; } }
-.fp-plate { fill: var(--bg-1); stroke: rgb(var(--acc-rgb)); stroke-width: 1.6px; }
-.fp-empty { fill: var(--t-tertiary); font: 600 9px var(--f-mono); letter-spacing: 0.16em; }
+.forge-portrait-image { position: absolute; inset: 29%; width: 42%; height: 42%; object-fit: cover; border-radius: 50%; }
+.forge-orbit-skill .skill-orb { display: block; transition: transform .14s ease; }
+.fp-empty {
+  position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+  color: var(--t-secondary); font: 600 9px var(--f-mono); letter-spacing: 0.16em;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .forge-orbit-skill:hover .skill-orb { transform: scale(1.1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .forge-orbit-skill, .forge-orbit-skill .skill-orb { transition: none; }
+}
 
 .forge-name {
   text-align: center; width: 210px; max-width: 100%; font: 600 18px var(--f-display); letter-spacing: 0.04em;
   background: transparent; border: none; border-bottom: 1px solid transparent; color: var(--t-primary); padding: 2px 4px;
 }
-.forge-name:focus { outline: none; border-bottom-color: var(--neon-violet); }
+.forge-name:focus { outline: none; border-bottom-color: color-mix(in srgb, var(--t-primary) 55%, transparent); }
 .forge-role {
   text-align: center; width: 210px; max-width: 100%; font: 11px/1 var(--f-mono); letter-spacing: 0.16em;
   text-transform: uppercase; color: var(--t-secondary);
@@ -170,16 +166,16 @@
 .forge-accents { display: flex; gap: 8px; margin: 4px 0; }
 .forge-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: transform .12s; }
 .forge-dot:hover { transform: scale(1.18); }
-.forge-dot.on { border-color: var(--t-primary); box-shadow: 0 0 8px currentColor; }
+.forge-dot.on { border-color: var(--t-primary); }
+.forge .cp-count { color: var(--t-secondary); }
 .forge-equipped { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; min-height: 24px; }
 .forge-chip {
-  --acc-rgb: var(--neon-violet-rgb);
   display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
   font: 500 11px var(--f-mono); color: var(--t-primary); cursor: pointer;
-  background: rgba(var(--acc-rgb), 0.12); border: 1px solid rgba(var(--acc-rgb), 0.45);
+  background: var(--work-hover); border: 1px solid var(--work-line-strong);
   border-radius: var(--r-pill); transition: background .14s;
 }
-.forge-chip:hover { background: rgba(var(--acc-rgb), 0.22); }
+.forge-chip:hover { background: var(--work-selected); }
 .forge-chip .x { color: var(--t-tertiary); }
 
 .forge-inv { max-height: 460px; overflow-y: auto; padding-right: 4px; }
@@ -190,31 +186,30 @@
 }
 .forge-summary { font: 11px/1 var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--t-tertiary); }
 .forge-summary b { color: var(--t-secondary); font-weight: 600; }
-.forge-twopass { color: var(--neon-violet); font-weight: 600; }
+.forge-twopass { color: var(--t-secondary); font-weight: 600; }
 .forge-btn {
-  display: inline-flex; align-items: center; gap: 8px; padding: 11px 22px; border: none; cursor: pointer;
-  font: 700 12px var(--f-mono); letter-spacing: 0.16em; text-transform: uppercase; color: var(--t-on-accent);
-  border-radius: var(--r-sm);
-  background: linear-gradient(100deg, var(--neon-violet), var(--neon-cyan));
-  box-shadow: 0 0 22px -8px rgba(var(--neon-violet-rgb), 0.8); transition: filter .14s, transform .1s;
+  display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 8px 12px;
+  border: 1px solid var(--work-line-strong); border-radius: var(--r-md); cursor: pointer;
+  font: 500 12px/1.3 var(--f-display); color: var(--t-primary);
+  background: transparent; transition: background-color .14s ease, border-color .14s ease;
 }
-.forge-btn:hover { filter: brightness(1.1); }
-.forge-btn:active { transform: translateY(1px); }
+.forge-btn:hover { background: var(--work-hover); }
+.forge-btn:active { background: var(--work-selected); }
 .forge-saved { margin-top: 24px; display: flex; flex-direction: column; gap: 8px; }
+.forge-saved .cp-card::before { content: none; }
 
 /* ── Cards (providers / saved agents) + badges ───────────────────────────── */
 .cp-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
 .cp-card {
-  --acc-rgb: var(--neon-violet-rgb);
   position: relative; display: flex; align-items: center; gap: 14px;
-  padding: 14px 16px 14px 18px; background: var(--bg-1);
+  padding: 14px 16px 14px 18px; background: var(--material-raised);
   border: 1px solid var(--glass-border); border-radius: var(--r-lg); transition: border-color .15s, background .15s;
 }
-.cp-card::before {
-  content: ""; position: absolute; left: 0; top: 14%; bottom: 14%; width: 3px; border-radius: 3px;
-  background: rgb(var(--acc-rgb)); box-shadow: 0 0 8px rgba(var(--acc-rgb), 0.55);
+.cp-card:not(label)::before {
+  content: ""; position: absolute; inset: 8px auto 8px 0; width: 2px;
+  background: rgba(var(--acc-rgb), .5);
 }
-.cp-card:hover { border-color: var(--glass-border-bright); background: var(--bg-2); }
+.cp-card:hover { border-color: var(--work-line-strong); }
 .cp-card-main { flex: 1; min-width: 0; }
 .cp-card-title { font: 600 14px var(--f-display); color: var(--t-primary); }
 .cp-card-sub { font: 11px/1.3 var(--f-mono); color: var(--t-tertiary); letter-spacing: 0.04em; margin-top: 3px; }
@@ -433,6 +428,9 @@ textarea.cp-input { resize: vertical; line-height: 1.55; font-family: var(--f-mo
 .plugin-frame-shell { width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--bg-0); }
 .plugin-frame-trust { height: 23px; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--t-faint); background: var(--bg-1); border-bottom: 1px solid var(--glass-border); font: 8px/1 var(--f-mono); letter-spacing: .11em; text-transform: uppercase; }
 .plugin-ui-frame { display: block; width: 100%; height: 100%; min-height: 0; flex: 1; border: 0; background: var(--bg-0); }
+.plugin-frame-shell[data-orion-appearance="v1"],
+.plugin-frame-shell[data-orion-appearance="v1"] .plugin-ui-frame { background: transparent; }
+.plugin-frame-shell[data-orion-appearance="v1"] :is(.plugin-frame-trust, .plugin-appearance-controls) { background: var(--material-chrome); }
 .plugin-appearance-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 8px 14px; flex: 0 0 auto; color: var(--t-secondary); background: var(--work-panel, var(--bg-1)); border-bottom: 1px solid var(--glass-border); font: 12px/1.5 var(--f-display); }
 .plugin-appearance-controls [role="group"] { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--glass-border); border-radius: var(--r-md); }
 .plugin-appearance-controls button { border: 0; padding: 4px 10px; border-radius: var(--r-sm); font: inherit; color: var(--t-secondary); background: transparent; cursor: pointer; }
@@ -461,7 +459,7 @@ textarea.cp-input { resize: vertical; line-height: 1.55; font-family: var(--f-mo
 }
 .cp-prov-list {
   list-style: none; margin: 0; padding: 0;
-  border: 1px solid var(--glass-border); border-radius: var(--r-lg); background: var(--bg-1); overflow: hidden;
+  border: 1px solid var(--glass-border); border-radius: var(--r-lg); background: var(--material-raised); overflow: hidden;
 }
 .cp-prov-row + .cp-prov-row { border-top: 1px solid var(--glass-border); }
 .cp-prov-head { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px 0 8px; flex-wrap: wrap; }
@@ -483,18 +481,3 @@ textarea.cp-input { resize: vertical; line-height: 1.55; font-family: var(--f-mo
 }
 .cp-prov-add { align-self: flex-start; }
 @media (prefers-reduced-motion: reduce) { .cp-prov-chev { transition: none; } }
-
-/* Agent Forge keeps its neon (owner, 2026-10-12): Liquid's softened accents
-   are swapped back to the original vivid Liquid values inside the forge only. */
-:root[data-theme="liquid"] .forge {
-  --neon-green: #4dffa0;
-  --neon-cyan: #5fe8ff;
-  --neon-yellow: #eaff5c;
-  --neon-magenta: #ff5cb8;
-  --neon-violet: #c07bff;
-  --neon-green-rgb: 77, 255, 160;
-  --neon-cyan-rgb: 95, 232, 255;
-  --neon-yellow-rgb: 234, 255, 92;
-  --neon-magenta-rgb: 255, 92, 184;
-  --neon-violet-rgb: 192, 123, 255;
-}

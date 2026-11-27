@@ -69,9 +69,18 @@ pub fn with_sync_run<T>(id: Option<String>, work: impl FnOnce() -> T) -> T {
     work()
 }
 
-fn expires_at() -> u64 {
+pub(crate) fn action_timeout(kind: &str) -> Duration {
+    Duration::from_secs(match kind {
+        "code_check" => 55,
+        "code_preview" => 24,
+        "fx_preview" => 45,
+        _ => 5,
+    })
+}
+
+fn expires_at(kind: &str) -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default().as_millis() as u64 + 5000
+        .unwrap_or_default().as_millis() as u64 + action_timeout(kind).as_millis() as u64
 }
 
 async fn read_request<R: AsyncBufRead + Unpin>(reader: R) -> Result<String, String> {
@@ -212,11 +221,12 @@ async fn handle_request(app: &AppHandle, expected_token: &str, line: &str) -> Re
     PENDING.lock().insert(request_id.clone(), tx);
     let _guard = PendingGuard(request_id.clone());
 
+    let wait = action_timeout(&req.kind);
     let emitted = app.emit(
         "ui:action",
         UiActionEvent {
             run_id: req.run_id,
-            expires_at: expires_at(),
+            expires_at: expires_at(&req.kind),
             kind: req.kind,
             payload: req.payload,
             request_id: request_id.clone(),
@@ -231,7 +241,7 @@ async fn handle_request(app: &AppHandle, expected_token: &str, line: &str) -> Re
     // app / thrown handler can't hang the calling tool. The frontend is
     // expected to ALWAYS respond (even for fire-and-forget kinds), so a
     // timeout means something genuinely went wrong.
-    match timeout(Duration::from_secs(5), rx).await {
+    match timeout(wait, rx).await {
         Ok(Ok(result)) => Response {
             ok: result.ok,
             data: result.data,
@@ -250,7 +260,7 @@ async fn handle_request(app: &AppHandle, expected_token: &str, line: &str) -> Re
 
 /// Emit a `ui:action` event and block (synchronously) for the frontend's
 /// `ui_bridge_respond`. Used by the in-process runtime tool dispatch, which
-/// runs on `spawn_blocking`. Same 5s bound + request shape as the TCP path.
+/// runs on `spawn_blocking`. Uses the same per-action bound as the TCP path.
 pub fn dispatch_sync(app: &AppHandle, kind: &str, payload: Value) -> Result<Value, String> {
     use serde_json::json;
     let request_id = format!("req-{}", REQ_COUNTER.fetch_add(1, Ordering::Relaxed));
@@ -261,7 +271,7 @@ pub fn dispatch_sync(app: &AppHandle, kind: &str, payload: Value) -> Result<Valu
         "ui:action",
         UiActionEvent {
             run_id: SYNC_RUN.with(|slot| slot.borrow().clone()),
-            expires_at: expires_at(),
+            expires_at: expires_at(kind),
             kind: kind.to_string(),
             payload,
             request_id: request_id.clone(),
@@ -272,7 +282,7 @@ pub fn dispatch_sync(app: &AppHandle, kind: &str, payload: Value) -> Result<Valu
         return Err("failed to emit ui:action".into());
     }
 
-    match rx.recv_timeout(std::time::Duration::from_secs(5)) {
+    match rx.recv_timeout(action_timeout(kind)) {
         Ok(result) => {
             if result.ok {
                 Ok(result.data.unwrap_or_else(|| json!({})))
@@ -314,6 +324,14 @@ mod tests {
     use super::*;
     use std::sync::mpsc;
 
+    #[test]
+    fn fx_preview_has_a_bounded_render_window_without_extending_mutations() {
+        assert_eq!(action_timeout("fx_preview").as_secs(), 45);
+        assert_eq!(action_timeout("fx_commit_preview").as_secs(), 5);
+        assert_eq!(action_timeout("open_app").as_secs(), 5);
+        assert!(expires_at("fx_preview") > expires_at("fx_get_scene") + 39_000);
+    }
+
     #[tokio::test]
     async fn request_reader_bounds_size_and_requires_complete_utf8_line() {
         assert_eq!(read_request(&b"{}\nignored"[..]).await.unwrap(), "{}\n");
@@ -340,7 +358,7 @@ mod tests {
             assert!(validate_run_id(Some(id)).is_err());
         }
         let event = UiActionEvent {
-            run_id: Some("trusted-run".into()), expires_at: expires_at(), kind: "fx_get_scene".into(),
+            run_id: Some("trusted-run".into()), expires_at: expires_at("fx_get_scene"), kind: "fx_get_scene".into(),
             request_id: "fixture".into(), payload: serde_json::json!({"runId":"spoofed", "expiresAt": u64::MAX}),
         };
         let json = serde_json::to_value(event).unwrap();

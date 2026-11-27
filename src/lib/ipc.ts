@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { currentUiRun } from "@/features/agents/uiActionRuns";
 
 export type TreeNode = {
@@ -167,9 +167,6 @@ export const ipc = {
   apiKeyClear: (): Promise<void> => invoke("api_key_clear"),
   apiKeyStatus: (): Promise<boolean> => invoke<boolean>("api_key_status"),
 
-  cursorApiKeySet: (key: string): Promise<void> => invoke("cursor_api_key_set", { key }),
-  cursorApiKeyClear: (): Promise<void> => invoke("cursor_api_key_clear"),
-  cursorApiKeyStatus: (): Promise<boolean> => invoke<boolean>("cursor_api_key_status"),
 
   providerKeySet: (keyRef: string, key: string): Promise<void> =>
     invoke("provider_key_set", { keyRef, key }),
@@ -177,6 +174,8 @@ export const ipc = {
     invoke("provider_key_clear", { keyRef }),
   providerKeyStatus: (keyRef: string): Promise<boolean> =>
     invoke("provider_key_status", { keyRef }),
+  providerListModels: (providerId: string): Promise<{ id: string; label: string }[]> =>
+    invoke("provider_list_models", { providerId }),
 
   nousDeviceStart: (): Promise<{
     deviceCode: string;
@@ -233,6 +232,9 @@ export const ipc = {
     model: string | null = null,
     systemAppend: string | null = null,
     allowedTools: string[] | null = null,
+    checkpointTurnId?: string,
+    cliRecovery?: { scope: string; projectId?: string },
+    expectedAccount?: string,
   ): Promise<void> =>
     invoke("claude_send", {
       chatId,
@@ -244,6 +246,9 @@ export const ipc = {
       model,
       systemAppend,
       allowedTools,
+      ...(checkpointTurnId === undefined ? {} : { checkpointTurnId }),
+      ...(cliRecovery === undefined ? {} : { cliRecovery }),
+      ...(expectedAccount === undefined ? {} : { expectedAccount }),
     }),
   claudeCancel: (chatId: string): Promise<void> =>
     invoke("claude_cancel", { chatId }),
@@ -255,6 +260,8 @@ export const ipc = {
     history: Array<{ role: "user" | "assistant"; content: string }>,
     allowedTools: string[],
     reviewedProviderIdentity?: string,
+    checkpointTurnId?: string,
+    recoveryPreamble?: string,
   ): Promise<void> =>
     invoke(reviewedProviderIdentity === undefined ? "runtime_send" : "runtime_send_reviewed", {
       chatId,
@@ -264,10 +271,25 @@ export const ipc = {
       system,
       history,
       allowedTools,
+      ...(checkpointTurnId === undefined ? {} : { checkpointTurnId, recoveryPreamble }),
       ...(reviewedProviderIdentity === undefined ? {} : { reviewedProviderIdentity }),
     }),
+  runtimeResume: (args: {
+    chatId: string;
+    turnId: string;
+    projectId?: string;
+    projectRoot?: string;
+    providerId: string;
+    model: string;
+    system: string;
+    allowedTools: string[];
+    recoveryPreamble: string;
+  }): Promise<void> =>
+    invoke("runtime_resume", { ...args, uiRunId: currentUiRun(args.chatId) }),
   runtimeCancel: (chatId: string): Promise<void> =>
     invoke("runtime_cancel", { chatId }),
+  runtimeSteer: (chatId: string, text: string): Promise<void> =>
+    invoke("runtime_steer", { chatId, text }),
   cliSend: (
     engine: "codex_cli" | "gemini_cli",
     chatId: string,
@@ -278,6 +300,9 @@ export const ipc = {
     systemAppend: string,
     imagePath: string | null = null,
     allowedTools: string[] | null = null,
+    checkpointTurnId?: string,
+    cliRecovery?: { scope: string; projectId?: string; resumeChat?: boolean },
+    expectedAccount?: string,
   ): Promise<void> =>
     invoke("cli_send", {
       uiRunId: currentUiRun(chatId),
@@ -290,6 +315,9 @@ export const ipc = {
       systemAppend,
       imagePath,
       allowedTools,
+      ...(checkpointTurnId === undefined ? {} : { checkpointTurnId }),
+      ...(cliRecovery === undefined ? {} : { cliRecovery }),
+      ...(expectedAccount === undefined ? {} : { expectedAccount }),
     }),
   cliCancel: (chatId: string): Promise<void> => invoke("cli_cancel", { chatId }),
   cliStatus: (
@@ -311,32 +339,6 @@ export const ipc = {
   cliLogout: (engine: "claude" | "codex_cli"): Promise<void> => invoke("cli_logout", { engine }),
   cliAuthScope: (engine: "claude" | "codex_cli" | "gemini_cli"): Promise<{ directory: string; shared: boolean }> =>
     invoke("cli_auth_scope", { engine }),
-
-  cursorSend: (
-    chatId: string,
-    prompt: string,
-    projectRoot: string | null,
-    sessionId: string | null,
-    model: string,
-    systemAppend: string,
-    keyRef: string,
-    allowedTools: string[] | null = null,
-  ): Promise<void> =>
-    invoke("cursor_send", {
-      chatId,
-      uiRunId: currentUiRun(chatId),
-      prompt,
-      projectRoot,
-      sessionId,
-      model,
-      systemAppend,
-      keyRef,
-      allowedTools,
-    }),
-  cursorCancel: (chatId: string): Promise<void> => invoke("cursor_cancel", { chatId }),
-  cursorInstallSdk: (): Promise<void> => invoke("cursor_install_sdk"),
-  cursorStatus: (): Promise<{ installed: boolean; keySaved: boolean; sdkReady: boolean; ready: boolean; version: string | null; detail: string }> =>
-    invoke("cursor_status"),
 
   // Command Center — drive a profile as a headless `pi` run.
   piSend: (
@@ -491,7 +493,7 @@ export const ipc = {
     sourcePath: string,
   ): Promise<{
     id: string;
-    kind: "image" | "video" | "audio" | "doc" | "other";
+    kind: "image" | "video" | "audio" | "doc" | "model" | "other";
     mimeType: string;
     sizeBytes: number;
     originalName: string;
@@ -503,7 +505,7 @@ export const ipc = {
     mimeTypeHint: string,
   ): Promise<{
     id: string;
-    kind: "image" | "video" | "audio" | "doc" | "other";
+    kind: "image" | "video" | "audio" | "doc" | "model" | "other";
     mimeType: string;
     sizeBytes: number;
     originalName: string;
@@ -523,6 +525,12 @@ export const ipc = {
     size: string,
   ): Promise<{ b64: string; mime: string }> =>
     invoke("xdesign_image_gen", { providerKind, baseUrl, keyRef, model, prompt, size }),
+  xdesignGenerateCanvasImage: (request: {
+    chatId: string; turnId: string; providerKind: string; baseUrl: string;
+    keyRef: string; model: string; prompt: string; size: string;
+  }): Promise<string> => invoke("xdesign_generate_canvas_image", { request }),
+  xdesignRecoverCanvasImage: (chatId: string, turnId: string): Promise<boolean> =>
+    invoke("xdesign_recover_canvas_image", { chatId, turnId }),
   xdesignFetchUrl: (url: string): Promise<string> =>
     invoke("xdesign_fetch_url", { url }),
   xdesignSaveBytes: (path: string, bytes: number[]): Promise<void> =>
@@ -601,6 +609,16 @@ export const ipc = {
     invoke("plugin_workspace_revoke", { pluginId, handle }),
   pluginBrokerCall: (pluginId: string, method: string, params: unknown): Promise<unknown> =>
     invoke("plugin_broker_call", { pluginId, method, params }),
+  pluginEmpPackage: (): Promise<string> => invoke("plugin_emp_package"),
+  pluginLocalServiceOpen: (pluginId: string, service: string, receive: (event: import("@/plugins/localServiceSession").LocalServiceEvent) => void): Promise<string> => {
+    const onEvent = new Channel<import("@/plugins/localServiceSession").LocalServiceEvent>();
+    onEvent.onmessage = receive;
+    return invoke("plugin_local_service_open", { pluginId, service, onEvent });
+  },
+  pluginLocalServiceSend: (pluginId: string, channel: string, message: unknown): Promise<void> =>
+    invoke("plugin_local_service_send", { pluginId, channel, message }),
+  pluginLocalServiceClose: (pluginId: string, channel: string): Promise<void> =>
+    invoke("plugin_local_service_close", { pluginId, channel }),
   pluginBootStatus: (): Promise<import("@/plugins/communityTypes").CommunityPluginSafeMode> =>
     invoke("plugin_boot_status"),
   pluginRuntimeBegin: (pluginIds: string[]): Promise<void> =>

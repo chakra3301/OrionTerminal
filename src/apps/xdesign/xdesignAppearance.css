@@ -1,0 +1,79 @@
+/* The FX workbench appearance contract applies to every XDesign editor. */
+:root {
+  --xd-canvas-base: var(--bg-0-solid, var(--bg-0));
+  /* A quiet backing keeps floating editors legible over an active canvas. */
+  --xd-window-backing: var(--work-panel);
+  --xd-window-surface: color-mix(in srgb, var(--material-shell) 24%, var(--xd-window-backing));
+  --xd-window-backdrop: var(--material-backdrop);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-theme="liquid"]:not(.ot-reduce-glass) {
+    --xd-window-backdrop: blur(26px) saturate(1.12);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    :root[data-theme="liquid"]:not(.ot-reduce-glass) {
+      --xd-window-backdrop: none;
+    }
+  }
+}
+:root body .xd-root {
+  --xd-accent:var(--ui-accent-ink);
+  --xd-bg:var(--material-reading);
+  --xd-panel:var(--material-navigation);
+  --xd-raised:var(--material-control);
+  --xd-border:var(--work-line);
+  --xd-text:var(--work-text);
+  --xd-text-2:var(--work-secondary);
+  --xd-text-3:var(--work-muted);
+  --xd-hover:var(--work-hover);
+  --xd-font:var(--f-display);
+  --neon-magenta:var(--ui-accent-ink);
+  --neon-cyan:var(--ui-accent-ink);
+  --shadow-glow-magenta:none;
+  --shadow-glow-cyan:none;
+  color:var(--work-text);
+  background:var(--material-reading);
+}
+:root body .xd-root :is(.xd-pencil,.xd-photo,.xd-artifact-overlay,.xd-infinity-editor) {
+  --bg-1:var(--material-navigation);
+  --bg-2:var(--material-control);
+  --bg-3:var(--work-hover);
+  --t-primary:var(--work-text);
+  --t-secondary:var(--work-secondary);
+  --t-tertiary:var(--work-muted);
+  --t-on-accent:var(--ui-on-accent);
+  --border-subtle:var(--work-line);
+  font-family:var(--f-display);
+}
+:root body .xd-root :is(button,input,select,textarea){border-radius:var(--r-sm);accent-color:var(--ui-accent)}
+:root body .xd-root :is(button,input,select,textarea):focus-visible{outline:1px solid var(--ui-accent-ink);outline-offset:2px;box-shadow:none}
+:root body .xd-root :is(select,input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea){background-color:var(--material-control);color:var(--work-text);border-color:var(--work-line)}
+:root body .xd-root select :is(option,optgroup){background:var(--work-raised);color:var(--work-text)}
+:root body .xd-root :is(.xd-figma-menu,.xd-menu,.xd-ps-menu,.xd-ps-popover,.xd-ps-flyout,.xd-presence-peers,.xd-pencil-dialog>form,.xd-photo-dialog,.xd-ps-dialog,.xd-project-dialog,.xd-ge-pick-presets,.xd-edit-toolbar,.xd-home-menu,.xd-home-start-menu){background:var(--work-raised);color:var(--work-text);border-color:var(--work-line-strong);border-radius:var(--r-md);box-shadow:var(--work-shadow-popup)}
+:root body .xd-root .xd-menu-scroll{background:var(--work-raised)}
+:root body .xd-root :is(.xd-figma-toolbar,.xd-figma-mini,.xd-ps-taskbar,.xd-behaviour-inline){background:var(--material-transient);border:1px solid var(--work-line-strong);border-radius:var(--r-md);box-shadow:var(--work-shadow-popup)}
+:root body .xd-root .xd-figma-menu button:is(:hover,:focus-visible):not(:disabled){background:var(--work-hover);color:var(--ui-accent-ink)}
+:root body .xd-root :is(.xd-figma-layer.selected,.xd-pencil-layer-row.selected,.xd-photo-layer.selected,.xd-photo-channel-row.selected){background:color-mix(in srgb,var(--ui-accent) 12%,transparent);box-shadow:none}
+:root body .xd-root .xd-figma-layer.tinted{background:color-mix(in srgb,var(--ui-accent) 5%,transparent)}
+:root body .xd-root .xd-pencil.xd-figma .xd-figma-tool[aria-pressed=true]{background:var(--ui-accent);color:var(--ui-on-accent)}
+:root body .xd-root :is(.xd-figma-toolbar-mode button[aria-pressed=true],.xd-editor-tool.active>.xd-editor-tool-button){background:color-mix(in srgb,var(--ui-accent) 12%,transparent);color:var(--ui-accent-ink);box-shadow:none}
+:root body .xd-root :is(.xd-figma-share,.xd-photo-dialog-actions button[type=submit],.xd-ps-dialog-buttons button[type=submit],.xd-artifact-send,.xd-import-recovery button.primary){background:var(--ui-accent);border-color:var(--ui-accent);color:var(--ui-on-accent);box-shadow:none}
+:root body .xd-root :is(.xd-figma-share,.xd-photo-dialog-actions button[type=submit],.xd-ps-dialog-buttons button[type=submit],.xd-artifact-send,.xd-import-recovery button.primary):hover:not(:disabled){background:var(--ui-accent-hover);color:var(--ui-on-accent)}
+:root body .xd-root .xd-home{background:var(--material-reading);color:var(--work-text)}
+:root body .xd-root :is(.xd-home-card,.xd-home-start-card,.xd-project-card){border-radius:var(--r-md);border-color:var(--work-line);box-shadow:none}
+:root body .xd-root .xd-home-new{background:var(--ui-accent);border-color:var(--ui-accent);color:var(--ui-on-accent);box-shadow:none}
+:root body .xd-root .xd-home-new:hover{background:var(--ui-accent-hover)}
+:root body .xd-root .xd-artifact-overlay{background:var(--material-reading)}
+:root body .xd-root .xd-artifact-iframe{min-height:0}
+:root body .xd-root .xd-artifact-stage{min-width:0}
+:root body .xd-root .xd-photo-stage{background:var(--material-reading)}
+:root body .xd-root .xd-artifact-bar{background:var(--material-navigation);border-color:var(--work-line);color:var(--work-secondary)}
+:root body .xd-root .xd-artifact-btn{background:var(--material-control);border-color:var(--work-line);color:var(--work-text);box-shadow:none}
+:root body .xd-root .xd-artifact-btn.active{background:color-mix(in srgb,var(--ui-accent) 12%,transparent);color:var(--ui-accent-ink)}
+:root body .xd-root :is(.xd-artifact-btn,.xd-edit-toolbar button,.xd-edit-color):hover:not(:disabled){background:var(--work-hover);border-color:var(--work-line-strong)}
+:root body .xd-root .xd-edit-toolbar button.active{background:var(--work-selected);color:var(--ui-accent-ink)}
+:root body .xd-root .xd-artifact-viewports{background:var(--material-control);border-radius:var(--r-sm)}
+:root body .xd-root .xd-artifact-vp.active{background:var(--work-selected);color:var(--ui-accent-ink)}
+:root body .xd-root .xd-artifact-overlay :is(.xd-artifact-title,.xd-artifact-save-status){font-family:var(--f-display)}
+:root body .xd-root .xd-project-dialog button:not(.primary){background:var(--material-control);border-color:var(--work-line)}
+:root body .xd-root .xd-project-dialog button:not(.primary):hover:not(:disabled){background:var(--work-hover)}

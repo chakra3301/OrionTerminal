@@ -9,7 +9,7 @@ vi.mock("@/lib/agentsDb", () => ({
 
 import { useProvidersStore } from "./providersStore";
 import { upsertProvider } from "@/lib/agentsDb";
-import { BUILTIN_PROVIDER, CODEX_CLI_PROVIDER, CURSOR_SDK_PROVIDER, GEMINI_CLI_PROVIDER } from "@/features/agents/seedData";
+import { BUILTIN_PROVIDER, CODEX_CLI_PROVIDER, GEMINI_CLI_PROVIDER } from "@/features/agents/seedData";
 
 beforeEach(() => { rows.length = 0; useProvidersStore.setState({ providers: [], loaded: false }); });
 
@@ -34,13 +34,37 @@ describe("providersStore seeding", () => {
     await useProvidersStore.getState().setEnabled(CODEX_CLI_PROVIDER.id, false);
     await expect(useProvidersStore.getState().setEnabled("missing", false)).rejects.toThrow("no longer exists");
   });
-  it("seeds anthropic + CLI engines + cursor when DB is empty", async () => {
+  it("seeds the built-in CLI connections when the database is empty", async () => {
     await useProvidersStore.getState().load();
     const ids = useProvidersStore.getState().providers.map((p) => p.id);
     expect(ids).toContain(BUILTIN_PROVIDER.id);
     expect(ids).toContain(CODEX_CLI_PROVIDER.id);
     expect(ids).toContain(GEMINI_CLI_PROVIDER.id);
-    expect(ids).toContain(CURSOR_SDK_PROVIDER.id);
+    expect(ids).not.toContain("builtin:cursor-sdk");
+  });
+  it("refreshes official catalogs without changing existing aliases, keys or enabled state", async () => {
+    const saved = { id: "openai", name: "OpenAI", kind: "openai", baseUrl: "", keyRef: "test-key", enabled: false,
+      models: [{ id: "gpt-4o", label: "My default" }] };
+    rows.push(saved, { ...saved, id: "proxy", baseUrl: "https://proxy.example/v1" });
+    const store = useProvidersStore.getState();
+    await store.load();
+    const updated = useProvidersStore.getState().providers.find(provider => provider.id === "openai")!;
+    expect(updated).toMatchObject({ keyRef: saved.keyRef, enabled: false });
+    expect(updated.models).toEqual(expect.arrayContaining([saved.models[0], { id: "gpt-6.2-astra", label: "GPT-6.2 Astra" }]));
+    expect(useProvidersStore.getState().providers.find(provider => provider.id === "proxy")?.models).toEqual(saved.models);
+  });
+  it("keeps discovered models when saving credentials and rejects outdated catalog selections", async () => {
+    rows.push({ id: "local", name: "Local server", kind: "openai_compat", baseUrl: "http://localhost:11434/v1",
+      keyRef: "", models: [], enabled: true });
+    const store = useProvidersStore.getState();
+    await store.load();
+    const connection = useProvidersStore.getState().providers.find(provider => provider.id === "local")!;
+    expect(connection.models).toEqual([]);
+    const model = { id: "installed", label: "Installed model" };
+    await store.addModel(connection, model);
+    await store.save({ ...connection, keyRef: "new-key" });
+    expect(useProvidersStore.getState().providers.find(provider => provider.id === "local")?.models).toEqual([model]);
+    await expect(store.addModel(connection, { id: "stale", label: "Stale" })).rejects.toThrow("Provider changed");
   });
   it("retires obsolete Codex API-only choices without re-enabling a disconnected provider", async () => {
     rows.push({ ...CODEX_CLI_PROVIDER, enabled: false, models: [{ id: "gpt-5.4-mini", label: "Mini" }] });

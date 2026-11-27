@@ -1,0 +1,16 @@
+{
+  "id": "com.orion.emp",
+  "name": "EMP",
+  "version": "0.1.2",
+  "apiVersion": "1",
+  "engines": { "orion": "*" },
+  "publisher": "Orion Studio",
+  "entrypoints": { "ui": "ui.html" },
+  "activationEvents": ["onApp:emp"],
+  "dependencies": {},
+  "contributes": {
+    "apps": [{ "id": "emp", "name": "EMP", "description": "Your coding agents, threads and terminals in one workspace", "accent": "magenta", "window": { "title": "EMP", "subtitle": "agent workspace", "width": 1180, "height": 780 } }],
+    "commands": [{ "id": "emp.open", "title": "Open EMP", "app": "emp", "keywords": ["agents", "threads", "terminal", "harness"] }]
+  },
+  "permissions": ["storage.plugin", "notifications", "localService:emp"]
+}

@@ -19,6 +19,8 @@ export function appearanceClientScript(initial?: PluginAppearance): string {
       else if (scheme) root.style.colorScheme = scheme;
       else root.style.removeProperty("color-scheme");
       for (const [key,value] of Object.entries(next.colors)) root.style.setProperty("--orion-" + key,value);
+      const surfaces = next.surfaces || { navigation: next.colors.panel, reading: next.colors.background, raised: next.colors.raised, transient: next.colors.raised, control: next.colors.hover };
+      for (const [key,value] of Object.entries(surfaces)) root.style.setProperty("--orion-surface-" + key,value);
       for (const [key,value] of Object.entries(next.radii)) root.style.setProperty("--orion-radius-" + key,value + "px");
       for (const listener of listeners) { try { listener(JSON.parse(JSON.stringify(current))); } catch {} }
     };

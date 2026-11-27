@@ -16,7 +16,8 @@ import { useInlineEditStore } from "@/store/inlineEditStore";
 import { usePendingEdits } from "@/store/pendingEditsStore";
 import { useTabsStore, isFileTabDirty } from "@/store/tabsStore";
 import { useFileTreeRefresh } from "@/store/fileTreeRefreshStore";
-import { getAppState, getWorkspaceLayout, setWorkspaceLayout, upsertChat } from "@/lib/db";
+import { getAppState, getWorkspaceLayout, setWorkspaceLayout } from "@/lib/db";
+import { lastOrionPrompt, persistOrionChat, refreshOrionInterruption } from "./chatSessions";
 import { ipc } from "@/lib/ipc";
 import { log } from "@/lib/log";
 import { scheduleReindex } from "@/lib/embeddingIndexer";
@@ -24,7 +25,7 @@ import { ensureOrionTheme } from "@/apps/orion/monacoTheme";
 import { hasLiveTerminals } from "@/apps/orion/terminalActivity";
 import { startGitWatch, resetGitRuntime } from "@/store/gitStore";
 import { startCodebaseIndexing, stopCodebaseIndexing } from "@/features/context/codebaseIndexer";
-import { onPassExit } from "@/features/agents/twoPassCoordinator";
+import { onPassExit, twoPassPhase } from "@/features/agents/twoPassCoordinator";
 import { stopAllLsp } from "@/features/lsp/lspManager";
 import {
   clearOrionActivities,
@@ -128,18 +129,7 @@ function scheduleChatSave(): void {
       "chat-save",
       "Wait for the Orion conversation to finish saving before disabling the plugin.",
       async () => {
-        await upsertChat({
-          id: chat.id,
-          title: chat.title,
-          messages_json: JSON.stringify(chat.messages),
-          searchable_text: chatSearchableText(),
-          session_id: chat.sessionId,
-          project_id: chat.projectId,
-          total_cost_usd: chat.totalCostUsd,
-          origin: "orion",
-          created_at: chat.createdAt,
-          updated_at: chat.updatedAt,
-        });
+        await persistOrionChat(chat);
         scheduleReindex("chat", chat.id, () => {
           const current = useChatStore.getState().active;
           return current?.id === chat.id
@@ -162,9 +152,16 @@ function flushLayout(projectId: string): void {
   ).catch((error) => log.warn("Orion workspace layout save failed", error));
 }
 
+let pendingProjectLayout: { projectId: string; ready: Promise<void> } | undefined;
+
+export async function whenOrionLayoutReady(projectId: string): Promise<void> {
+  if (pendingProjectLayout?.projectId === projectId) await pendingProjectLayout.ready;
+}
+
 function startProjectScopedLayout(): () => void {
   let currentProjectId = useProjectStore.getState().active?.id ?? null;
   let disposed = false;
+  let generation = 0;
 
   const unsubscribeWorkspace = useWorkspace.subscribe(() => {
     if (!currentProjectId) return;
@@ -191,28 +188,27 @@ function startProjectScopedLayout(): () => void {
     }
     if (currentProjectId) flushLayout(currentProjectId);
     currentProjectId = nextId;
-    if (!nextId) return;
-    void trackOrionActivity(
+    const load = ++generation;
+    if (!nextId) { pendingProjectLayout = undefined; return; }
+    const ready = trackOrionActivity(
       "layout-load",
       "Wait for the Orion workspace layout to finish loading before disabling the plugin.",
       async () => {
         const loaded = await getWorkspaceLayout<LayoutNode>(nextId);
-        if (disposed || useProjectStore.getState().active?.id !== nextId) return;
-        if (loaded) {
-          useWorkspace.getState().hydrate(
-            await sanitizeLayout(loaded.layout),
-            loaded.focusedPanelId,
-          );
-        } else {
-          const { defaultOrionLayout } = await import("@/components/workspace/workspaceStore");
-          useWorkspace.getState().resetLayout(defaultOrionLayout);
-        }
+        const layout = loaded ? await sanitizeLayout(loaded.layout) : null;
+        const defaults = layout ? null : (await import("@/components/workspace/workspaceStore")).defaultOrionLayout;
+        if (disposed || load !== generation) return;
+        if (loaded && layout) useWorkspace.getState().hydrate(layout, loaded.focusedPanelId);
+        else if (defaults) useWorkspace.getState().resetLayout(defaults);
       },
-    ).catch((error) => log.warn("Orion workspace layout swap failed", error));
+    );
+    pendingProjectLayout = { projectId: nextId, ready };
+    void ready.catch((error) => log.warn("Orion workspace layout swap failed", error));
   });
 
   return () => {
     disposed = true;
+    pendingProjectLayout = undefined;
     if (layoutSaveTimer) clearTimeout(layoutSaveTimer);
     layoutSaveTimer = null;
     setOrionActivity("layout-save-pending", false, "");
@@ -332,10 +328,11 @@ type UserToolResult = {
   is_error?: boolean;
 };
 
-function findToolName(toolUseId: string): string | null {
+function findToolName(toolUseId: string, roundId?: string): string | null {
   const active = useChatStore.getState().active;
   if (!active) return null;
   for (const message of active.messages) {
+    if (roundId && message.id !== roundId) continue;
     for (const block of message.blocks) {
       if (block.type === "tool_use" && block.id === toolUseId) return block.name;
     }
@@ -351,6 +348,10 @@ function handleClaudeEvent(value: unknown): void {
   const store = useChatStore.getState();
   if (!store.active || store.active.id !== chatId) return;
 
+  if (type === "runtime_ready" && store.running) {
+    useChatStore.setState({ steeringReady: true });
+    return;
+  }
   if (type === "system") {
     if (event?.subtype === "init" && typeof event.session_id === "string") {
       store.setSessionId(event.session_id);
@@ -365,11 +366,17 @@ function handleClaudeEvent(value: unknown): void {
         const candidate = record(block);
         return candidate?.type === "text" || candidate?.type === "tool_use";
       });
-      store.onAssistantBlocks(blocks);
+      const roundId = typeof message?.id === "string" && /^rt-[\w-]{1,520}$/.test(message.id) ? message.id : undefined;
+      store.onAssistantBlocks(blocks, roundId);
     }
     return;
   }
+  if (type === "steering" && typeof event?.text === "string") {
+    store.appendSteering(event.text);
+    return;
+  }
   if (type === "user") {
+    const roundId = typeof event?.roundId === "string" && /^rt-[\w-]{1,520}$/.test(event.roundId) ? event.roundId : undefined;
     const message = record(event?.message);
     const content = message?.content;
     if (!Array.isArray(content)) return;
@@ -378,13 +385,13 @@ function handleClaudeEvent(value: unknown): void {
       const block = record(candidate);
       if (block?.type !== "tool_result" || typeof block.tool_use_id !== "string") continue;
       const result = block as UserToolResult;
-      if (!result.is_error && ["Write", "Edit", "MultiEdit", "NotebookEdit"].includes(findToolName(result.tool_use_id) ?? "")) {
+      if (!result.is_error && ["Write", "Edit", "MultiEdit", "NotebookEdit"].includes(findToolName(result.tool_use_id, roundId) ?? "")) {
         refresh = true;
       }
       store.onToolResult(result.tool_use_id, {
         content: result.content,
         isError: result.is_error,
-      });
+      }, roundId);
     }
     if (refresh) useFileTreeRefresh.getState().bump();
     return;
@@ -392,15 +399,20 @@ function handleClaudeEvent(value: unknown): void {
   if (type === "result") {
     if (typeof event?.total_cost_usd === "number") store.addCost(event.total_cost_usd);
     const errors = event?.errors;
-    if (event?.is_error === true && Array.isArray(errors) && store.active) {
+    if (event?.is_error === true && store.active) {
+      const details = Array.isArray(errors) ? errors.filter((item): item is string => typeof item === "string").join("\n") : "";
+      const message = details || (typeof event.result === "string" ? event.result.trim() : "") || "The selected model failed.";
+      useChatStore.setState({ turnError: message });
       const previous =
         store.active.messages.find((message) => message.id === store.pendingAssistantId)?.blocks ?? [];
       store.onAssistantBlocks([
         ...previous,
-        { type: "text", text: errors.filter((item): item is string => typeof item === "string").join("\n") },
+        { type: "text", text: message },
       ]);
     }
-    store.finishTurn();
+    if (twoPassPhase(chatId) !== "plan") {
+      store.finishTurn(typeof event?.checkpoint_turn_id === "string" ? event.checkpoint_turn_id : undefined, true);
+    }
     return;
   }
   if (type === "stderr" && typeof event?.text === "string") {
@@ -416,10 +428,16 @@ function handleClaudeExit(value: unknown): void {
     : boundedString(payload.error, "error", 20_000, true);
   const store = useChatStore.getState();
   if (!store.active || store.active.id !== chatId) return;
-  if (onPassExit(chatId, error)) return;
+  const turnError = error || store.turnError
+    || (payload?.code === 130 ? "Response stopped." : payload?.code !== 0 ? "The selected model exited early." : null);
+  if (onPassExit(chatId, turnError)) return;
+  useChatStore.setState({ turnError });
   store.finishTurn();
   store.setRunning(false);
   if (error) log.warn("[claude exit]", error);
+  const prompt = turnError && lastOrionPrompt(store.active);
+  if (prompt) void refreshOrionInterruption(chatId, prompt.id)
+    .catch((error) => log.warn("Could not refresh Orion’s saved run", error));
 }
 
 function disposeOrionRuntime(): void {
@@ -432,7 +450,7 @@ function disposeOrionRuntime(): void {
   stopAllLsp();
   useInlineEditStore.getState().reset();
   useTerminalStore.setState({ ptyId: null, open: false });
-  useChatStore.setState({ active: null, running: false, pendingAssistantId: null });
+  useChatStore.setState({ active: null, running: false, pendingAssistantId: null, turnError: null });
   useProjectStore.setState({ active: null, recents: [] });
   clearOrionActivities();
 }

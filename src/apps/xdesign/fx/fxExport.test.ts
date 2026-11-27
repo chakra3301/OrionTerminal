@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { sceneToJson, sceneFromJson, buildEmbedHtml } from "./fxExport";
 import { emptyScene } from "./fxModel";
+import { fxEffect } from "./fxRegistry";
 import { emptyFxDoc } from "./fxStore";
 import noiseLicense from "../../../../THIRD_PARTY_LICENSES/webgl-noise-MIT.txt?raw";
 
@@ -74,5 +75,15 @@ describe("buildEmbedHtml", () => {
     const scene = emptyFxDoc().scene;
     const html = buildEmbedHtml(scene, { L9: "data:image/png;base64,AAAA" });
     expect(html).toContain("data:image/png;base64,AAAA");
+  });
+
+  it("exports Glitch layers saved before rendering versions with the original default", () => {
+    const scene = emptyScene();
+    scene.layers.push({ id: "old-glitch", effectId: "glitch", name: "Glitch", opacity: 1, params: {} });
+    const html = buildEmbedHtml(scene, {});
+    const data = JSON.parse(html.match(/window\.__FX_DATA__ = (.+);<\/script>/)![1]!);
+    const renderingVersion = data.layerSpecs["old-glitch"].params.find((param: { key: string }) => param.key === "renderVersion");
+    expect(renderingVersion.default).toBe(1);
+    expect(fxEffect("glitch")?.params.find(param => param.key === "renderVersion")?.default).toBe(2);
   });
 });

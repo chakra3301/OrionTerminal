@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
-const m = vi.hoisted(() => ({ select:vi.fn(), consent:vi.fn(), analysis:vi.fn(), upsert:vi.fn(), attach:vi.fn(), index:vi.fn(),execute:vi.fn(),favorite:vi.fn() }));
-vi.mock("@/lib/db", () => ({ getDb:async () => ({ select:m.select,execute:m.execute }), listAssets:vi.fn(), insertAsset:vi.fn(), deleteAsset:vi.fn(), setAssetFavorite:m.favorite, upsertTagsByName:m.upsert, attachAssetTags:m.attach, listAllAssetTags:vi.fn() }));
+const m = vi.hoisted(() => ({ select:vi.fn(), asset:vi.fn(), consent:vi.fn(), analysis:vi.fn(), upsert:vi.fn(), attach:vi.fn(), index:vi.fn(),execute:vi.fn(),favorite:vi.fn() }));
+vi.mock("@/lib/db", () => ({ getDb:async () => ({ select:m.select,execute:m.execute }), getAssetById:m.asset, listAssets:vi.fn(), insertAsset:vi.fn(), deleteAsset:vi.fn(), setAssetFavorite:m.favorite, upsertTagsByName:m.upsert, attachAssetTags:m.attach, listAllAssetTags:vi.fn() }));
 vi.mock("@/lib/ipc", () => ({ ipc:{} }));
 vi.mock("@/lib/log", () => ({ log:{warn:vi.fn(),error:vi.fn()} }));
 vi.mock("@/store/toastStore", () => ({ toast:{warning:vi.fn()} }));
@@ -11,7 +11,8 @@ import { useAssetsStore } from "./assetsStore";
 const row = { id:"download",kind:"audio",title:"Piano practice",file_path:"/private/assets/audio.m4a",url:"https://example.com/video?token=private",metadata_json:JSON.stringify({creator:"Owner",description:"Music theory lesson"}),mime_type:"audio/mp4",size_bytes:1024,original_name:"Piano practice.m4a",created_at:1,favorite:0 };
 beforeEach(() => {
   vi.clearAllMocks(); useAssetsStore.setState({ assets:new Map(),taggingIds:new Set(),loaded:true });
-  m.select.mockImplementation(async (sql:string) => sql.includes("SELECT *") ? [row] : [{name:"downloaded"},{name:"audio"}]);
+  m.asset.mockResolvedValue(row);
+  m.select.mockResolvedValue([{name:"downloaded"},{name:"audio"}]);
   m.consent.mockImplementation(async (_kind,task) => task(new AbortController().signal));
   m.analysis.mockResolvedValue("piano, music"); m.upsert.mockResolvedValue([{id:"piano",name:"piano"},{id:"music",name:"music"}]); m.attach.mockResolvedValue(undefined);
 });
@@ -33,7 +34,7 @@ it("a history refresh can add a saved asset without any analysis", async () => {
 });
 it("reads only a poster bound to this asset identity and directory",async()=>{
   for(const [posterPath,expected] of [["/private/assets/download.poster.jpg",true],["/private/assets/other.poster.jpg",false],["/private/cookies/download.poster.jpg",false],["https://example.com/poster.jpg",false]] as const) {
-    m.select.mockImplementation(async(sql:string)=>sql.includes("SELECT *") ? [{...row,metadata_json:JSON.stringify({posterPath})}] : []);
+    m.asset.mockResolvedValue({ ...row, metadata_json: JSON.stringify({ posterPath }) });
     await useAssetsStore.getState().acceptDownload("download",false);
     expect(useAssetsStore.getState().assets.get("download")?.posterPath).toBe(expected ? posterPath : undefined);
   }
@@ -54,6 +55,6 @@ it("failed title or favorite persistence does not leave optimistic false library
   expect(useAssetsStore.getState().assets.get("download")).toMatchObject({title:row.title,favorite:false});
 });
 it("retains deleted-asset refusal instead of inventing a saved item", async () => {
-  m.select.mockResolvedValue([]); await expect(useAssetsStore.getState().acceptDownload("download",true)).rejects.toThrow("no longer");
+  m.asset.mockResolvedValue(null); await expect(useAssetsStore.getState().acceptDownload("download",true)).rejects.toThrow("no longer");
   expect(m.analysis).not.toHaveBeenCalled(); expect(useAssetsStore.getState().assets.size).toBe(0);
 });

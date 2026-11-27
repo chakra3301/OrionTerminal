@@ -12,15 +12,17 @@ export const BUILTIN_PROVIDER: Provider = {
   builtin: true,
 };
 
-// Subscription CLI engines (Phase 2c). Models are provisional pending a
-// logged-in run; ids match the engines' -m/--model flag values.
+// Subscription catalogs use each CLI's --model IDs.
 export const CODEX_CLI_PROVIDER: Provider = {
   id: "builtin:codex-cli",
   name: "OpenAI (ChatGPT subscription)",
   kind: "codex_cli",
   baseUrl: "",
-  // The listed models of codex-cli 0.163 (`codex debug models`, 2026-10-21).
+  // Listed by codex-cli 0.169 (`codex debug models`, 2026-11-25).
   models: [
+    { id: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
+    { id: "gpt-6.2-astra", label: "GPT-6.2 Astra" },
+    { id: "gpt-6.1-terra", label: "GPT-6.1 Terra" },
     { id: "gpt-6.1-sol", label: "GPT-6.1 Sol" },
     { id: "gpt-6-astra", label: "GPT-6 Astra" },
     { id: "gpt-6-sol", label: "GPT-6 Sol" },
@@ -40,24 +42,14 @@ export const GEMINI_CLI_PROVIDER: Provider = {
   kind: "gemini_cli",
   baseUrl: "",
   models: [
+    { id: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro Preview" },
+    { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash" },
+    { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash" },
+    { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite" },
     { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
     { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash" },
   ],
   keyRef: "",
-  enabled: true,
-  builtin: true,
-};
-
-export const CURSOR_SDK_PROVIDER: Provider = {
-  id: "builtin:cursor-sdk",
-  name: "Cursor (SDK)",
-  kind: "cursor_sdk",
-  baseUrl: "",
-  models: [
-    { id: "composer-2.5", label: "Composer 2.5" },
-    { id: "auto", label: "Auto" },
-  ],
-  keyRef: "builtin:cursor-sdk",
   enabled: true,
   builtin: true,
 };

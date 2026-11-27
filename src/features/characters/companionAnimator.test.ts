@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { CompanionAnimator } from "./companionAnimator";
 import { characterBones, HorizontalRootAnchor, fitCharacter } from "./modelInstance";
 import { useCompanionDebug } from "@/features/rosie/avatar/companionDebugStore";
+import { authoredCompanionRoles } from "./companionRig";
 
 function fixture() {
   const scene = new THREE.Group();
@@ -52,6 +53,59 @@ describe("companion playback", () => {
     expect(bone.position.y).toBeCloseTo(2);
     advance(animator, 3);
     expect(bone.position.y).toBeCloseTo(1);
+    animator.dispose();
+  });
+
+  it("previews the full clip once, holds its endpoint and replays on request", () => {
+    const scene = new THREE.Group();
+    const bone = new THREE.Bone(); bone.name = "Hips"; scene.add(bone);
+    const clip = new THREE.AnimationClip("Long Gesture", 10, [new THREE.NumberKeyframeTrack("Hips.position[y]", [0, 10], [0, 10])]);
+    const animator = new CompanionAnimator(scene, [clip]);
+    animator.update(3.5, true, clip.name);
+    expect(animator.previewFinished).toBe(false);
+    expect(bone.position.y).toBeCloseTo(3.5);
+    animator.update(6.5, true, clip.name);
+    expect(animator.previewFinished).toBe(true);
+    animator.update(2, true, clip.name);
+    expect(bone.position.y).toBeCloseTo(10);
+    animator.update(0.5, true, clip.name, 1);
+    expect(animator.previewFinished).toBe(false);
+    expect(bone.position.y).toBeCloseTo(0.5);
+    animator.dispose();
+  });
+
+  it("loops Happy by default, switches to Talking for speech, and returns after reactions", () => {
+    const scene = new THREE.Group();
+    const bone = new THREE.Bone(); bone.name = "Hips"; scene.add(bone);
+    const names = ["Dwarf Idle", "Bored", "Bashful", "Happy", "Talking"];
+    const clips = names.map((name, index) => new THREE.AnimationClip(name, 2, [
+      new THREE.NumberKeyframeTrack("Hips.position[y]", [0, 2], [index + 1, index + 1]),
+    ]));
+    const animator = new CompanionAnimator(scene, clips, () => 0, authoredCompanionRoles(names));
+    const speak = (seconds: number) => {
+      for (let t = 0; t < seconds; t += 0.05) animator.update(0.05, false, null, 0, true);
+    };
+    expect(bone.position.y).toBeCloseTo(4);
+    animator.update(5, false);
+    const happy = animator.mixer.clipAction(clips[3]!);
+    expect(happy.isRunning()).toBe(true);
+    expect(happy.time).toBeCloseTo(1);
+    speak(5);
+    expect(bone.position.y).toBeCloseTo(5);
+    animator.queue("Rejected");
+    speak(1);
+    expect(bone.position.y).toBeCloseTo(3);
+    speak(2);
+    expect(bone.position.y).toBeCloseTo(5);
+    advance(animator, 0.5);
+    expect(bone.position.y).toBeCloseTo(4);
+    animator.queue("Talking");
+    advance(animator, 0.5);
+    speak(3);
+    expect(bone.position.y).toBeCloseTo(5);
+    animator.setReducedMotion(true);
+    speak(5);
+    expect(bone.position.y).toBeCloseTo(4);
     animator.dispose();
   });
 

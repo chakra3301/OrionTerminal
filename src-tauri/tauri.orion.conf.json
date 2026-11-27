@@ -1,0 +1,64 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Orion",
+  "mainBinaryName": "orion",
+  "identifier": "com.lucaorion.orion-editor",
+  "build": {
+    "beforeDevCommand": "npm run orion:web",
+    "devUrl": "http://localhost:1448/orion.html",
+    "beforeBuildCommand": "npm run orion:build-web",
+    "frontendDist": "../dist-orion"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Orion",
+        "url": "orion.html",
+        "center": true,
+        "width": 1320,
+        "height": 860,
+        "minWidth": 900,
+        "minHeight": 600,
+        "titleBarStyle": "Overlay",
+        "trafficLightPosition": { "x": 14, "y": 15 },
+        "hiddenTitle": true,
+        "transparent": true,
+        "windowEffects": { "effects": ["sidebar"], "state": "active" }
+      }
+    ],
+    "security": {
+      "capabilities": [
+        "default",
+        {
+          "identifier": "orion-window",
+          "windows": ["main"],
+          "permissions": [
+            "core:window:allow-close",
+            "core:window:allow-start-dragging",
+            "core:window:allow-toggle-maximize",
+            "core:window:allow-set-theme"
+          ]
+        }
+      ],
+      "assetProtocol": { "scope": ["$APPDATA/assets/**"] }
+    }
+  },
+  "bundle": {
+    "targets": ["app"],
+    "icon": ["icons-orion/128x128.png", "icons-orion/icon.icns"],
+    "category": "DeveloperTool",
+    "shortDescription": "Orion — an Orion Studio app",
+    "copyright": "© 2026 Luca Orion",
+    "resources": [
+      "../resources/website-cloner-scaffold",
+      "../LICENSE",
+      "../NOTICE",
+      "../THIRD_PARTY_NOTICES.md",
+      "../THIRD_PARTY_LICENSES",
+      "../THIRD_PARTY_SOURCES",
+      "../resources/distribution-license-manifest.json",
+      "../dist-orion/licenses"
+    ]
+  }
+}

@@ -4,6 +4,7 @@ import { listChatsForProject, type ChatRow } from "@/lib/db";
 import { useChatStore, type Chat } from "@/store/chatStore";
 import { relativeTime } from "@/lib/time";
 import { log } from "@/lib/log";
+import { openOrionChat } from "./chatSessions";
 
 export function chatFromRow(row: ChatRow): Chat {
   let messages: unknown = [];
@@ -52,7 +53,7 @@ export function PastChats({ projectId, limit = 5 }: { projectId: string | null; 
           type="button"
           className="ot-agent-past-row"
           disabled={running}
-          onClick={() => useChatStore.getState().setActive(chatFromRow(row))}
+          onClick={() => void openOrionChat(chatFromRow(row))}
         >
           <MessageSquare size={13} />
           <span className="t">{row.title || "Untitled chat"}</span>

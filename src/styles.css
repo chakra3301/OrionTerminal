@@ -1,10 +1,10 @@
-@import "./styles/sharpChrome.css";
 @import "./styles/workstation.css";
 @import "./styles/workstationApps.css";
 @import "./styles/lightThemes.css";
 @import "./styles/customThemes.css";
 @import "./styles/materials.css";
 @import "./styles/orionWorkbench.css";
+@import "./styles/sharpChrome.css";
 
 @tailwind base;
 @tailwind components;
@@ -34,7 +34,7 @@
   }
 
   ::selection {
-    background-color: rgba(0, 224, 255, 0.25);
+    background-color: color-mix(in srgb, var(--neon-cyan) 25%, transparent);
   }
 
   ::-webkit-scrollbar {

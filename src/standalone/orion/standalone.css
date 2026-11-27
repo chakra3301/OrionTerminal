@@ -1,0 +1,127 @@
+html[data-orion-standalone],
+html[data-orion-standalone] body {
+  overflow: hidden;
+  background: transparent;
+}
+
+html[data-orion-frosted="off"] body {
+  background: var(--bg-0);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html[data-orion-frosted] body {
+    background: var(--bg-0);
+  }
+}
+
+.orion-desktop {
+  display: grid;
+  grid-template-rows: 34px minmax(0, 1fr);
+  height: 100%;
+}
+
+.orion-desktop-titlebar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  border-bottom: 1px solid var(--work-line);
+  padding-inline: 82px 8px;
+  background: var(--material-navigation);
+  color: var(--t-secondary);
+  user-select: none;
+}
+
+.orion-desktop-brand {
+  color: var(--ui-accent-ink);
+  font: 600 11px var(--f-display);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+.orion-desktop-project {
+  overflow: hidden;
+  border-left: 1px solid var(--work-line);
+  padding-left: 11px;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.orion-desktop-actions {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.orion-desktop-actions button {
+  display: grid;
+  width: 27px;
+  height: 26px;
+  place-items: center;
+  border-radius: var(--r-md);
+  color: var(--t-secondary);
+}
+
+.orion-desktop-actions button:hover,
+.orion-desktop-actions button:focus-visible {
+  background: var(--work-hover);
+  color: var(--t-primary);
+}
+
+.orion-desktop-actions button:disabled {
+  opacity: .45;
+}
+
+:root[data-orion-standalone] body .orion-desktop-workspace {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+:root[data-orion-standalone] body .orion-desktop-workspace :is(.or-app, .or-home) {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: transparent;
+}
+
+:root[data-orion-standalone] body .or-app .ot-panel:is([data-role="explorer"], [data-role="claude"]) {
+  background: var(--material-navigation);
+}
+
+:root[data-orion-standalone] body .or-app .ot-panel:not([data-role="explorer"], [data-role="claude"]) {
+  background: var(--material-reading);
+}
+
+:root[data-orion-standalone] body .or-app .ot-panel-tabs {
+  height: 34px;
+}
+
+:root[data-orion-standalone] body .or-app .ot-panel:is(
+  [data-role="editor"]:not([data-active-kind]),
+  [data-active-kind="file"],
+  [data-active-kind="diff-review"],
+  [data-active-kind="terminal"]
+) {
+  background: var(--bg-0-solid);
+
+  & > .ot-panel-tabs:not(.drag-over) {
+    background: var(--bg-1-solid);
+  }
+}
+
+:root[data-orion-standalone] body .or-app :is(.or-terminal-panel, .or-terminal-canvas, .or-agent-term) {
+  background: var(--bg-0-solid);
+}
+
+.orion-desktop-startup {
+  display: grid;
+  width: 100%;
+  place-items: center;
+  color: var(--t-secondary);
+  font-size: 13px;
+}

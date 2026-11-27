@@ -1,56 +1,164 @@
 .ot-spotlight, .ot-rosie-panel, .ot-dock, .ot-prompt-card { position: relative; }
 .ot-ai-progress { padding: 6px 2px; }
+.ot-chat-edit-result {
+  color: var(--t-secondary);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ot-chat-edit-result:not(:first-child) {
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+}
 .ot-themed-border {
   position: absolute;
   inset: 0;
   z-index: 8;
   border-radius: inherit;
   pointer-events: none;
-  contain: layout paint;
-  overflow: clip;
+  opacity: var(--ot-border-strength, 1);
 }
-/* Beam needs an empty centre because its host is transparent. Metal already
-   punches its own rounded hole: a second mask creates a second edge. */
-.ot-themed-border[data-border="beam"] {
-  padding: 10px;
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-}
-/* Upstream explicitly enables pointer events on its wrapped child. */
-.ot-themed-border, .ot-themed-border * { pointer-events: none !important; }
-.ot-themed-border .ot-border-effect {
+.ot-themed-border::before,
+.ot-themed-border::after {
+  content: "";
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  pointer-events: none;
-}
-.ot-border-effect-host, .ot-border-effect > .metal-fx-content { width: 100%; height: 100%; border-radius: inherit; }
-/* Use the genuine shader as a single material edge, not the package's complete
-   button housing, white inner rim and wandering catch-light stacked together. */
-.ot-themed-border .ot-metal-border { background: transparent; filter: none; transition: none !important; }
-.ot-metal-border > .metal-fx-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border-radius: inherit; }
-.ot-themed-border .ot-metal-border::before,
-.ot-themed-border .ot-metal-border::after { content: none; box-shadow: none; }
-.ot-themed-border .ot-metal-border .metal-fx-inner { display: none; }
-.ot-themed-border[data-border="metal"] { --ot-metal-rim: #becbd8; }
-.ot-themed-border[data-border="metal"][data-finish="gold"] { --ot-metal-rim: #d1ae68; }
-.ot-themed-border[data-border="metal"][data-finish="chromatic"] { --ot-metal-rim: #c6bfe0; }
-.ot-themed-border .metal-fx-fallback,
-.ot-themed-border[data-border="metal"] .ot-border-still {
-  border: 1.75px solid var(--ot-metal-rim);
   border-radius: inherit;
+}
+
+.ot-themed-border[data-border="metal"] {
+  --ot-metal-light: #f9f9f9;
+  --ot-metal-mid: #a9a9a9;
+  --ot-metal-dark: #303030;
+  --ot-metal-cut: #111111;
+  --ot-metal-sheen: #ffffff;
+  box-shadow: inset 0 0 0 1px var(--ot-metal-mid);
+}
+.ot-themed-border[data-finish="silver"] {
+  --ot-metal-light: #dcdedf;
+  --ot-metal-mid: #8b9194;
+  --ot-metal-dark: #5b6062;
+  --ot-metal-cut: #2d3032;
+  --ot-metal-sheen: #e8edef;
+}
+.ot-themed-border[data-finish="gold"] {
+  --ot-metal-light: #fff1bf;
+  --ot-metal-mid: #c29a5f;
+  --ot-metal-dark: #695032;
+  --ot-metal-cut: #3a2a17;
+  --ot-metal-sheen: #fff4d0;
+}
+/* The polished face and recessed seam are both inside the frame's edge. */
+.ot-themed-border[data-border="metal"]::before {
+  padding: 3px;
+  background:
+    radial-gradient(ellipse 48% 70% at var(--ot-metal-light-x, 28%) var(--ot-metal-light-y, 5%),
+      var(--ot-metal-sheen), transparent 76%),
+    linear-gradient(145deg, var(--ot-metal-light) 2%, var(--ot-metal-mid) 18%,
+      var(--ot-metal-dark) 37%, var(--ot-metal-light) 47%, var(--ot-metal-mid) 59%,
+      var(--ot-metal-dark) 78%, var(--ot-metal-light) 100%);
+  -webkit-mask: linear-gradient(white 0 0) content-box, linear-gradient(white 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(white 0 0) content-box, linear-gradient(white 0 0);
+  mask-composite: exclude;
+}
+.ot-themed-border[data-border="metal"]::after {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--ot-metal-light) 52%, transparent),
+    inset 0 1px 0 1px var(--ot-metal-cut),
+    inset 1px 0 0 1px var(--ot-metal-cut),
+    inset 0 -1px 0 1px color-mix(in srgb, var(--ot-metal-cut) 54%, transparent),
+    inset -1px 0 0 1px color-mix(in srgb, var(--ot-metal-light) 40%, transparent);
+}
+
+@property --ot-beam-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: -86deg;
+}
+@keyframes ot-beam-travel { to { --ot-beam-angle: 274deg; } }
+@keyframes ot-beam-slide { from, to { mask-position: 8% 0; } 50% { mask-position: 92% 0; } }
+@keyframes ot-beam-breathe { from, to { opacity: .32; } 50% { opacity: 1; } }
+
+.ot-themed-border[data-border="beam"] {
+  --ot-beam-color: #bd91ff;
+  --ot-beam-light: #c2f5ff;
+  --ot-beam-spread: 12px;
+}
+.ot-themed-border[data-palette="mono"] {
+  --ot-beam-color: #bbbbbb;
+  --ot-beam-light: #ffffff;
+}
+.ot-themed-border[data-palette="ocean"] {
+  --ot-beam-color: #47a8ff;
+  --ot-beam-light: #77fff0;
+}
+.ot-themed-border[data-palette="sunset"] {
+  --ot-beam-color: #ef627b;
+  --ot-beam-light: #ffd08b;
+}
+:root[data-color-mode="light"] .ot-themed-border[data-palette] {
+  --ot-beam-edge: color-mix(in srgb, var(--ot-beam-color) 72%, #23242a);
+  --ot-beam-aura: color-mix(in srgb, var(--ot-beam-color) 78%, #3d3d43);
+}
+.ot-themed-border[data-shape="sm"] { --ot-beam-spread: 6px; }
+
+/* The angular mask only locates the highlight. The shadows fade from the rounded edge. */
+.ot-themed-border[data-border="beam"]::before {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--ot-beam-edge, var(--ot-beam-color)) 30%, transparent),
+    inset 0 0 var(--ot-beam-spread) color-mix(in srgb, var(--ot-beam-aura, var(--ot-beam-color)) 20%, transparent);
+}
+.ot-themed-border[data-border="beam"]::after {
+  --ot-beam-angle: -86deg;
+  mask-image: conic-gradient(from var(--ot-beam-angle),
+    transparent, #fff3 15deg, #fff 47deg, #fff6 81deg, transparent 122deg);
+  mask-clip: no-clip;
+  box-shadow:
+    inset 0 0 2px 1px color-mix(in srgb, var(--ot-beam-light) 88%, transparent),
+    inset 0 0 var(--ot-beam-spread) color-mix(in srgb, var(--ot-beam-aura, var(--ot-beam-color)) 76%, transparent),
+    0 0 var(--ot-beam-spread) color-mix(in srgb, var(--ot-beam-color) 44%, transparent);
+}
+.ot-themed-border[data-shape="line"]::before {
+  border-bottom: 1px solid color-mix(in srgb, var(--ot-beam-color) 48%, transparent);
   box-shadow: none;
 }
-.ot-themed-border .metal-fx-fallback { opacity: var(--ot-border-strength, 1); }
-.ot-border-still { border: 1px solid #6fdfffa6; border-radius: inherit; box-shadow: inset 0 0 7px #00e0ff26; }
-.ot-border-still[data-palette="mono"] { border-color: #dbe8eeaa; box-shadow: inset 0 0 7px #ffffff15; }
-.ot-border-still[data-palette="sunset"] { border-color: #ffa56caa; box-shadow: inset 0 0 7px #ff704d30; }
-.ot-border-still[data-palette="colorful"] { border-color: #bba4ffaa; box-shadow: inset 0 1px 5px #00e0ff30, inset 0 -1px 5px #ff3ea530; }
-.ot-border-still[data-shape="line"] { border-top: 0; border-left: 0; border-right: 0; box-shadow: none; }
+.ot-themed-border[data-shape="line"]::after {
+  mask-image: linear-gradient(to right, transparent, #fff7 26%, white 50%, #fff7 74%, transparent);
+  mask-size: 52% 100%;
+  mask-position: 25% 0;
+  mask-repeat: no-repeat;
+  background: linear-gradient(to top,
+    color-mix(in srgb, var(--ot-beam-light) 88%, transparent),
+    color-mix(in srgb, var(--ot-beam-color) 45%, transparent) 2px,
+    transparent 10px);
+  box-shadow: none;
+}
+.ot-themed-border[data-shape="pulse-inner"]::after,
+.ot-themed-border[data-shape="pulse-outside"]::after {
+  mask-image: none;
+  opacity: .76;
+}
+.ot-themed-border[data-shape="pulse-inner"]::after {
+  box-shadow:
+    inset 0 0 2px color-mix(in srgb, var(--ot-beam-light) 75%, transparent),
+    inset 0 0 16px color-mix(in srgb, var(--ot-beam-color) 66%, transparent);
+}
+.ot-themed-border[data-shape="pulse-outside"]::after {
+  box-shadow:
+    0 0 4px color-mix(in srgb, var(--ot-beam-light) 58%, transparent),
+    0 0 18px color-mix(in srgb, var(--ot-beam-color) 78%, transparent),
+    inset 0 0 6px color-mix(in srgb, var(--ot-beam-color) 36%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ot-themed-border[data-moving="true"]:is([data-shape="md"], [data-shape="sm"])::after {
+    animation: ot-beam-travel 6s linear infinite;
+  }
+  .ot-themed-border[data-moving="true"][data-shape="line"]::after { animation: ot-beam-slide 6s ease-in-out infinite; }
+  .ot-themed-border[data-moving="true"]:is([data-shape="pulse-inner"], [data-shape="pulse-outside"])::after {
+    animation: ot-beam-breathe 3.6s ease-in-out infinite;
+  }
+}
 
 .orion-orb {
   display: inline-flex;

@@ -95,7 +95,7 @@ html.xd-photo-drag-ew,html.xd-photo-drag-ew * { cursor:ew-resize !important; }
 /* Unselectable because WebKit selects the word under a right-click before the layer menu opens; Photoshop only opens the menu. */
 .xd-photo-layer { display:flex;align-items:center;gap:2px;min-height:36px;padding-left:8px;-webkit-user-select:none;user-select:none; }
 .xd-photo-layer input { -webkit-user-select:text;user-select:text; }
-.xd-photo-layer.selected { background:rgba(var(--xd-accent-rgb),.13); }
+.xd-photo-layer.selected { background:var(--work-selected); }
 /* Colour labels tint the visibility column, as in Photoshop. There is no red or label palette token: red borrows Hermes' error value (gap logged in PROGRESS.md). */
 .xd-photo-layer[data-color=red],.xd-photo-label-swatch[data-color=red],.xd-photo .xd-menu-item[data-color=red] { --label:#ff5e6a; }
 .xd-photo-layer[data-color=orange],.xd-photo-label-swatch[data-color=orange],.xd-photo .xd-menu-item[data-color=orange] { --label:var(--neon-amber); }
@@ -248,7 +248,7 @@ html.xd-photo-drag-ew,html.xd-photo-drag-ew * { cursor:ew-resize !important; }
 .xd-photo-view-loading button { pointer-events:auto;background:var(--xd-panel);z-index:2; }
 .xd-photo-channels { padding:0 0 10px; }
 .xd-photo-channel-row { display:flex;align-items:center;gap:3px;padding:2px 8px;min-height:32px; }
-.xd-photo-channel-row.selected { background:rgba(var(--xd-accent-rgb),.13); }
+.xd-photo-channel-row.selected { background:var(--work-selected); }
 .xd-photo .xd-photo-channel-name { flex:1;min-width:0;justify-content:flex-start;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .xd-photo-channel-key { flex-shrink:0;margin-left:auto;font-size:11px;color:var(--xd-text-2); }
 .xd-photo-channel-rename { flex:1;min-width:0;box-sizing:border-box;padding:3px 5px;background:var(--bg-2);border:1px solid var(--xd-border);border-radius:var(--r-sm);color:var(--xd-text);font:inherit;font-size:11px; }
@@ -425,7 +425,7 @@ html.xd-photo-drag-ew,html.xd-photo-drag-ew * { cursor:ew-resize !important; }
 .xd-photo-rows { display:flex;flex-direction:column;min-width:240px; }
 .xd-photo-rows ul { list-style:none;margin:0;padding:5px 0;max-height:320px;overflow:auto;overscroll-behavior:contain; }
 .xd-photo-row { display:flex;flex-wrap:wrap;align-items:center;gap:2px;min-height:26px;padding:0 8px; }
-.xd-photo-row.selected { background:rgba(var(--xd-accent-rgb),.13); }
+.xd-photo-row.selected { background:var(--work-selected); }
 .xd-photo .xd-photo-row button { padding:4px; }
 .xd-photo .xd-photo-row .xd-photo-row-name { flex:1;min-width:0;justify-content:flex-start;padding:4px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:11px; }
 span.xd-photo-row-name { padding:4px 6px;color:var(--xd-text-2);font-size:11px; }
@@ -442,11 +442,11 @@ span.xd-photo-row-name { padding:4px 6px;color:var(--xd-text-2);font-size:11px; 
 .xd-photo-log-table table { border-collapse:collapse;font-size:11px;white-space:nowrap; }
 .xd-photo-log-table th { position:sticky;top:0;padding:4px 8px;background:var(--xd-panel);border-bottom:1px solid var(--xd-border);color:var(--xd-text-2);font-weight:500;text-align:left; }
 .xd-photo-log-table td { padding:3px 8px;color:var(--xd-text); }
-.xd-photo-log-table tr.selected { background:rgba(var(--xd-accent-rgb),.13); }
+.xd-photo-log-table tr.selected { background:var(--work-selected); }
 .xd-photo-style-pages { display:flex;gap:12px;margin-top:10px; }
 .xd-photo-style-pages nav { display:flex;flex-direction:column;flex:none;width:170px;border:1px solid var(--xd-border);border-radius:var(--r-sm);background:var(--xd-bg); }
 .xd-photo .xd-photo-style-pages nav button { justify-content:flex-start;border-radius:0;text-align:left;font-size:11px; }
-.xd-photo .xd-photo-style-pages nav button[aria-pressed=true] { background:rgba(var(--xd-accent-rgb),.13);color:var(--xd-text); }
+.xd-photo .xd-photo-style-pages nav button[aria-pressed=true] { background:var(--work-selected);color:var(--xd-text); }
 .xd-photo-style-pages .xd-ps-dialog-grid { flex:1; }
 .xd-photo .xd-ps-dialog.xd-pref-dialog .xd-ps-dialog-grid { grid-template-columns:auto 140px auto; }
 .xd-photo .xd-ps-dialog.xd-pref-dialog .xd-ps-dialog-field > select { grid-column:2;width:100%;min-width:0; }

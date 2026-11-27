@@ -4,7 +4,9 @@
  * fxVideo place each source. Split out from the component so it's testable.
  */
 
+import { fxSourcePainter } from "./fxSourcePainter";
 import { getSourceAspect } from "./fxSourceInfo";
+import { sourceScale, sourceOrigin } from "./fxSourceTransform";
 import type { FxLayer } from "./fxModel";
 
 export type GizmoBox = { x: number; y: number; w: number; h: number; rot: number };
@@ -26,43 +28,39 @@ export function containBox(a: number, sceneAspect: number, scale: number): { w: 
   return { w: scale * Math.min(1, R), h: scale * Math.min(1, 1 / R) };
 }
 
-export function unitBox(layer: FxLayer, sceneW: number, sceneH: number): GizmoBox | null {
+function baseBox(layer: FxLayer, sceneW: number, sceneH: number): GizmoBox | null {
   const p = layer.params;
   const x = num(p.x, 0.5);
   const y = num(p.y, 0.5);
   const rot = num(p.rotation, 0);
-  const sceneAspect = sceneW / sceneH;
 
   if (layer.effectId === "srcShape") {
     return { x, y, w: num(p.width, 0.4), h: num(p.height, 0.4), rot };
   }
-  if (layer.effectId === "srcImage" || layer.effectId === "srcVideo") {
+  if (layer.effectId === "srcImage" || layer.effectId === "srcVideo" || layer.effectId === "videoSequence" || layer.effectId === "srcSVG") {
     const scale = num(p.scale, 1);
     const a = getSourceAspect(layer.id);
     if (!a) return { x, y, w: scale, h: scale, rot };
-    const { w, h } = containBox(a, sceneAspect, scale);
-    return { x, y, w, h, rot };
+    const b=fxSourcePainter.mediaBox(p,sceneW,sceneH,a*1000,1000);
+    return { x, y, w:(b.clip?b.fw:b.w)/sceneW,h:(b.clip?b.fh:b.h)/sceneH,rot };
   }
   if (layer.effectId === "srcText") {
-    const content = String(p.content ?? "");
-    const size = num(p.size, 0.14);
-    const weight = num(p.weight, 600);
-    const font = GIZMO_FONTS[Math.round(num(p.font, 0))] ?? GIZMO_FONTS[0];
-    const lines = content.split(/\n|\\n/);
-    const px = size * sceneH;
-    let maxW = px;
-    const ctx = measureCanvas?.getContext("2d");
-    if (ctx) {
-      ctx.font = `${weight} ${px}px "${font}", sans-serif`;
-      for (const ln of lines) maxW = Math.max(maxW, ctx.measureText(ln || " ").width);
-    }
-    return {
-      x,
-      y,
-      w: Math.max(maxW / sceneW, 0.02),
-      h: Math.max((lines.length * px * 1.2) / sceneH, 0.02),
-      rot,
-    };
+    const ctx=measureCanvas?.getContext("2d");
+    if(ctx){const b=fxSourcePainter.textBox(ctx,p,sceneW,sceneH);return {x,y,w:Math.max(b.w/sceneW,.02),h:Math.max(b.h/sceneH,.02),rot};}
+    return {x,y,w:.1,h:num(p.size,.14)*num(p.lineHeight,1.2),rot};
   }
   return null;
+}
+
+export function unitBox(layer: FxLayer, sceneW: number, sceneH: number): GizmoBox | null {
+  const box = baseBox(layer, sceneW, sceneH);
+  if (!box) return null;
+  const [sx, sy] = sourceScale(layer.params);
+  const [ox, oy] = sourceOrigin(layer.params, box.w * sceneW, box.h * sceneH);
+  const r = box.rot * Math.PI / 180;
+  return { ...box,
+    x: box.x + (ox * sx * Math.cos(r) - oy * sy * Math.sin(r)) / sceneW,
+    y: box.y + (ox * sx * Math.sin(r) + oy * sy * Math.cos(r)) / sceneH,
+    w: box.w * Math.abs(sx), h: box.h * Math.abs(sy),
+  };
 }

@@ -12,14 +12,14 @@
 /* Liquid's palette stays opaque; materials.css owns the functional glass layer
    so renderer colors and authored surfaces never depend on wallpaper alpha. */
 [data-theme="liquid"] {
-  --bg-0: #02060c;
-  --bg-1: #050b14;
-  --bg-2: #08111c;
-  --bg-3: #0d1928;
-  --bg-0-solid: #02060c;
-  --bg-1-solid: #050b14;
-  --bg-2-solid: #08111c;
-  --bg-3-solid: #0d1928;
+  --bg-0: #121312;
+  --bg-1: #171817;
+  --bg-2: #1d1f1d;
+  --bg-3: #252825;
+  --bg-0-solid: var(--bg-0);
+  --bg-1-solid: var(--bg-1);
+  --bg-2-solid: var(--bg-2);
+  --bg-3-solid: var(--bg-3);
 
   /* Owner direction 2026-10-12: no neon. Accents are clear, cool tints that
      keep app identity without glowing; the glass carries the look. */
@@ -40,17 +40,17 @@
   --t-tertiary: #6c8799;
   --t-faint: #3a4e5c;
 
-  --glass-bg: rgba(5, 11, 20, 0.88);
-  --glass-bg-strong: rgba(5, 11, 20, 0.94);
-  --glass-bg-deep: #02060c;
+  --glass-bg: var(--bg-1);
+  --glass-bg-strong: var(--bg-2);
+  --glass-bg-deep: var(--bg-0);
   --glass-border: rgba(200, 225, 245, 0.14);
   --glass-border-bright: rgba(225, 240, 255, 0.24);
   --glass-highlight: rgba(255, 255, 255, 0.12);
 
-  --r-sm: 6.8px;
-  --r-md: 11.9px;
-  --r-lg: 17px;
-  --r-xl: 22.1px;
+  --r-sm: 2px;
+  --r-md: 3px;
+  --r-lg: 5px;
+  --r-xl: 5px;
 
   --shadow-window: 0 28px 72px -20px rgba(0, 0, 0, 0.62),
     0 6px 22px -8px rgba(0, 0, 0, 0.42);
@@ -119,10 +119,10 @@
   --glass-highlight: rgba(255, 255, 255, 0.03);
 
   /* flatter corners */
-  --r-sm: 3.4px;
-  --r-md: 5.1px;
-  --r-lg: 8.5px;
-  --r-xl: 11.9px;
+  --r-sm: 2px;
+  --r-md: 3px;
+  --r-lg: 5px;
+  --r-xl: 5px;
 
   /* no neon bloom — soft neutral shadow only */
   --shadow-window: 0 16px 44px -18px rgba(0, 0, 0, 0.6),
@@ -169,10 +169,10 @@
   --glass-highlight: rgba(255, 255, 255, 0.03);
 
   /* engineered precision — corners stay sharp */
-  --r-sm: 0px;
-  --r-md: 1.7px;
-  --r-lg: 3.4px;
-  --r-xl: 5.1px;
+  --r-sm: 2px;
+  --r-md: 3px;
+  --r-lg: 5px;
+  --r-xl: 5px;
 
   /* no neon bloom — flat, with a neutral shadow only for window separation */
   --shadow-window: 0 16px 44px -18px rgba(0, 0, 0, 0.7),

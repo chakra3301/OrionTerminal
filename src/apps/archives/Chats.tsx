@@ -259,7 +259,7 @@ export function ArchivesChats() {
                     </span>
                     {row.total_cost_usd > 0 && (
                       <span className="ar-chat-cost">
-                        ${row.total_cost_usd.toFixed(3)}
+                        Est. ${row.total_cost_usd.toFixed(3)}
                       </span>
                     )}
                   </div>

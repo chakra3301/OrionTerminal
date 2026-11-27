@@ -1,19 +1,21 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { dispatchSend, dispatchCancel, forgetDispatch, routeFor, type DispatchSendArgs } from "./dispatchSend";
+import { dispatchSend, dispatchAppResume, dispatchCancel, forgetDispatch, type DispatchSendArgs } from "./dispatchSend";
 import { AssistantTextAccumulator, type AssistantTextEvent } from "./assistantText";
 import { log } from "@/lib/log";
 import { ipc } from "@/lib/ipc";
-import { resolveSendFromStores } from "./resolveSend";
-import { useProvidersStore } from "@/store/providersStore";
+import type { SavedCliConnector } from "./agentTypes";
 
 type Event = AssistantTextEvent & {
   is_error?: boolean;
   errors?: string[];
+  saved_answer?: string;
+  text?: string;
 };
 
 export function runAgentTurn(
   args: DispatchSendArgs,
-  options: { signal?: AbortSignal; onText?: (text: string) => void; timeoutMs?: number } = {},
+  options: { signal?: AbortSignal; onText?: (text: string) => void; onSteeringReady?: () => void; onSteered?: (text: string) => void;
+    timeoutMs?: number; requireResult?: boolean; resumeTurnId?: string; resumeConnector?: SavedCliConnector | null } = {},
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -21,6 +23,7 @@ export function runAgentTurn(
     let output = "";
     const textStream = new AssistantTextAccumulator();
     let resultError = "";
+    let sawResult = false;
     const unlisteners: UnlistenFn[] = [];
     const keep = (u: UnlistenFn) => { if (settled) u(); else unlisteners.push(u); };
     const finish = (error?: Error) => {
@@ -45,32 +48,43 @@ export function runAgentTurn(
     const events = listen<{ chatId: string; event: Event }>("claude:event", ({ payload }) => {
       if (settled || payload.chatId !== args.chatId) return;
       try {
+        if (payload.event.type === "runtime_ready") options.onSteeringReady?.();
+        if (payload.event.type === "steering" && typeof payload.event.text === "string") options.onSteered?.(payload.event.text);
         const text = textStream.accept(payload.event);
         if (text !== null) {
           output = text;
           options.onText?.(output);
         }
       } catch (error) { stop(String(error)); return; }
-      if (payload.event.type === "result" && payload.event.is_error) {
-        resultError = payload.event.errors?.join("\n") || "The selected model failed.";
+      if (payload.event.type === "result") {
+        sawResult = true;
+        if (options.resumeTurnId && !output && typeof payload.event.saved_answer === "string") output = payload.event.saved_answer;
+        if (payload.event.is_error) resultError = payload.event.errors?.join("\n") || "The selected model failed.";
       }
     }).then(keep);
     const exits = listen<{ chatId: string; code: number | null; error: string | null }>("claude:exit", ({ payload }) => {
       if (settled || payload.chatId !== args.chatId) return;
-      const error = payload.error || resultError || (payload.code !== null && payload.code !== 0 ? `Connector exited with code ${payload.code}` : "");
+      const error = payload.error || resultError || (payload.code !== null && payload.code !== 0 ? `Connector exited with code ${payload.code}` : "") ||
+        (options.requireResult && (!sawResult || payload.code !== 0) ? "The model exited before confirming the reply." : "");
       finish(error ? new Error(error) : undefined);
     }).then(keep);
     void Promise.all([events, exits]).then(async () => {
       if (settled) return;
-      const route = routeFor(useProvidersStore.getState().providers, resolveSendFromStores(args.value).model);
-      const cli = route === "claude" || "engine" in route || route.kind === "cursor_sdk";
-      const prompt = cli && !args.sessionId && args.history.length > 1
-        ? `${args.history.slice(0, -1).map((m) => `${m.role}: ${m.content}`).join("\n\n")}\n\nuser: ${args.prompt}`
-        : args.prompt;
+      if (options.resumeTurnId) {
+        if (!args.memory) throw new Error("The saved turn is missing its app context.");
+        return await dispatchAppResume({ ...args, turnId: options.resumeTurnId, memory: args.memory,
+          resumeConnector: options.resumeConnector,
+          recoveryScope: args.recoveryScope ?? undefined, freshPreamble: args.freshPreamble ?? "",
+          onReady: () => {
+            if (settled) throw new Error("Cancelled before restoring the saved turn.");
+            started = true;
+          },
+        });
+      }
       const projectRoot = args.projectRoot ?? await ipc.analysisWorkDir();
       if (settled) return;
       started = true;
-      await dispatchSend({ ...args, prompt, projectRoot });
+      await dispatchSend({ ...args, projectRoot });
     }).catch((e) => finish(e instanceof Error ? e : new Error(String(e))));
   });
 }

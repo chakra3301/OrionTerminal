@@ -1,3 +1,8 @@
+import { InfinityArtifactEditor, InfinityEditor } from "./infinity/InfinityEditor";
+import { useHtmlArtifact } from "./htmlArtifactStore";
+import "./xdesignAppearance.css";
+import { InfinityCanvas } from "./infinity/InfinityCanvas";
+import { useInfinity, enableInfinity, focusInfinity, bringFxToInfinity, upgradeEmptyInfinity } from "./infinity/runtime";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -9,7 +14,7 @@ import { ColorImportDialog } from "./photo/ColorImportDialog";
 import { cancelColorImport, cancelPasteColor, createImageFromClipboard } from "./photo/runtime";
 import { PasteColorDialog } from "./photo/PasteColorDialog";
 import { createImage, editImage, runPhotoCommand, usePhotoWorkspace } from "./photo/runtime";
-import { Paintbrush, FolderOpen, Frame, Image as ImageIcon } from "lucide-react";
+import { Infinity as InfinityIcon, ArrowLeft, Paintbrush, FolderOpen, Frame, Image as ImageIcon } from "lucide-react";
 import { MenuButton } from "./EditorMenus";
 import { LegacyWorkspace } from "./LegacyWorkspace";
 import { XDesignClaudeRail } from "@/apps/xdesign/XDesignClaudeRail";
@@ -135,19 +140,24 @@ function XDesignWorkspace() {
   const stageRef = useRef<HTMLDivElement>(null);
   // Captured via callback ref → state so the docked Design Partner can portal
   // up to the shell and live as a real flex column (see XDesignClaudeRail).
-  const [shellEl, setShellEl] = useState<HTMLDivElement | null>(null);
   const [dropOver, setDropOver] = useState(false);
   const [newImageOpen,setNewImageOpen]=useState(false);
   const [rawImport,setRawImport]=useState<{path:string;projectId:string}|null>(null);
   const [colorSettingsOpen,setColorSettingsOpen]=useState(false);
   const [draftsOpen,setDraftsOpen]=useState(false);
   const [historyOpen,setHistoryOpen]=useState(false);
+  const [pendingInfinityImage,setPendingInfinityImage]=useState<{action:"new"|"open";projectId:string}|null>(null);
   const draftCount=useXDesign(s=>s.photoDrafts.length);
   const pencilDocument=useXDesign(s=>s.pencilDocument);
+  const infinity=useXDesign(s=>s.infinity);
+  const infinityEdit=useInfinity(s=>s.editId);
+  const infinityFocus=useInfinity(s=>s.focusId);
+  const infinityProject=useInfinity(s=>s.projectId);
   const importDesignRef=useRef<HTMLInputElement>(null);
   const photoProject=usePhotoWorkspace(s=>s.projectId);
   const tabProject=usePhotoWorkspace(s=>s.tabProject);
   const photoShapeId = usePhotoWorkspace(s => s.shapeId);
+  const photoDocumentId = usePhotoWorkspace(s => s.documentId);
   const photoBusy = usePhotoWorkspace(s => s.busy);
   const pencilImageId=usePencilWorkspace(s=>s.editor?.getSelectedNodes().find(n=>n.fills.some(f=>f.type==="IMAGE"))?.id);
   const pencilReady=usePencilWorkspace(s=>!!s.editor);
@@ -156,7 +166,32 @@ function XDesignWorkspace() {
   const imageReady=!photoBusy&&!pencilBusy&&(!pencilDocument||pencilReady);
   const hasFrames = useXDesign((s) => topLevelFrames(s.shapes).length > 0);
   const activeId = useXDProjects((s) => s.activeId);
+  const artifactOpen = useHtmlArtifact(s => s.open);
   const transitioning = useXDProjects((s) => s.transitioning);
+  const focusedBoard=infinityProject===activeId?infinity?.boards.find(b=>b.id===infinityFocus):undefined;
+  const infinityOverview=!!infinity&&!focusedBoard;
+  const modernInfinity=infinityOverview&&!!pencilDocument;
+  const designOrPhotoVisible=!infinityOverview&&focusedBoard?.kind!=="fx"&&focusedBoard?.kind!=="artifact";
+  const focusedPhoto=designOrPhotoVisible&&!!photoShapeId&&photoProject===activeId;
+  const inlinePhoto=modernInfinity&&!!photoShapeId&&photoProject===activeId&&infinityProject===activeId&&
+    infinity?.boards.some(board=>board.id===infinityEdit&&board.kind==="image");
+  const designVisible=designOrPhotoVisible&&!focusedPhoto;
+  const pencilVisible=designVisible||modernInfinity;
+  const legacyInfinity=infinityOverview&&!pencilDocument;
+  useEffect(()=>{if(infinityProject!==activeId)useInfinity.setState({projectId:activeId,focusId:null,editId:null,fxBoardId:null,selectedId:null,past:[],future:[],designPreview:null});},[activeId,infinityProject]);
+  useEffect(()=>{
+    if (legacyInfinity&&!transitioning) void upgradeEmptyInfinity().catch(error=>log.warn("Infinity could not initialize the design editor",error));
+  },[activeId,legacyInfinity,transitioning]);
+  useEffect(() => {
+    if (!modernInfinity || !artifactOpen || infinityEdit || photoShapeId || transitioning) return;
+    const website = infinity?.boards.find(board => board.kind === "web");
+    if (website) useInfinity.setState({editId:website.id,selectedId:website.id});
+  }, [modernInfinity,artifactOpen,infinityEdit,photoShapeId,transitioning,infinity]);
+  useEffect(()=>{
+    if(!infinityOverview||!photoShapeId||photoProject!==activeId||photoBusy||pencilBusy)return;
+    const board=infinity?.boards.find(b=>b.kind==="image"&&b.photoId===photoDocumentId);
+    if(board&&infinityEdit!==board.id){if(pencilDocument)useInfinity.setState({editId:board.id,selectedId:board.id});else void focusInfinity(board.id).catch(error=>toast.error("Image focus failed",{body:String(error)}));}
+  },[infinityOverview,infinity,photoShapeId,photoDocumentId,photoProject,activeId,photoBusy,pencilBusy,infinityEdit,pencilDocument]);
   useEffect(()=>{if(staleTabProject(activeId))usePhotoWorkspace.getState().close();},[activeId,photoProject,tabProject]);
   useEffect(()=>startOpenImageTracking(),[]);
   useEffect(()=>startPreviewTracking(),[]);
@@ -164,10 +199,10 @@ function XDesignWorkspace() {
   const resumedFor=useRef<string|null>(null);
   useEffect(()=>{
     if(!activeId){resumedFor.current=null;return;}
-    if(transitioning||!imageReady||resumedFor.current===activeId)return;
+    if(transitioning||infinityOverview||!imageReady||resumedFor.current===activeId)return;
     resumedFor.current=activeId;
     void resumeImageEditor(activeId).then(done=>{if(!done&&resumedFor.current===activeId)resumedFor.current=null;});
-  },[activeId,transitioning,imageReady,pencilEditor]);
+  },[activeId,transitioning,imageReady,pencilEditor,infinityOverview]);
   useEffect(()=>{if(rawImport&&rawImport.projectId!==activeId)setRawImport(null);},[activeId,rawImport]);
   useEffect(()=>()=>{cancelColorImport();cancelPasteColor();},[]);
   const decisionProject=usePhotoWorkspace(state=>state.pasteDecision?.projectId??state.colorDecision?.projectId);
@@ -177,11 +212,28 @@ function XDesignWorkspace() {
     projectKind(s.registry.find((m) => m.id === s.activeId)),
   );
   const openImage = async () => {
+    const projectId=useXDProjects.getState().activeId;
     const path=await open({multiple:false,filters:[{name:"Images and layered documents",extensions:[...IMG_EXT,...LAYERED_EXT]}]});
-    if(typeof path!=="string")return;
+    const projects=useXDProjects.getState();
+    if(typeof path!=="string"||!projectId||projects.activeId!==projectId||projects.transitioning)return;
     const extension=path.split(/[\\/.]/).pop()?.toLowerCase()??"";
-    if(RAW_EXT.has(extension)){const projectId=useXDProjects.getState().activeId;if(projectId)setRawImport({path,projectId});}
+    if(RAW_EXT.has(extension))setRawImport({path,projectId});
     else await createImage(path);
+  };
+
+  useEffect(()=>{
+    if(!pendingInfinityImage)return;
+    if(!infinityOverview||pendingInfinityImage.projectId!==activeId){setPendingInfinityImage(null);return;}
+    if(!imageReady||transitioning)return;
+    setPendingInfinityImage(null);
+    if(pendingInfinityImage.action==="new")setNewImageOpen(true);
+    else void openImage().catch(error=>toast.error("Image import failed",{body:String(error)}));
+  },[pendingInfinityImage,imageReady,infinityOverview,activeId,transitioning]);
+  const infinityImage=(action:"new"|"open")=>{
+    if(!activeId||transitioning)return;
+    if(!imageReady){setPendingInfinityImage({action,projectId:activeId});
+    } else if(action==="new")setNewImageOpen(true);
+    else void openImage().catch(error=>toast.error("Image import failed",{body:String(error)}));
   };
 
   useFileDropZone(stageRef, "xdesign-canvas", (e) => {
@@ -218,7 +270,7 @@ function XDesignWorkspace() {
   if (activeKind === "fx") {
     return (
       <div ref={stageRef} className="xd-root" {...transitionProps}>
-        <XDesignTabs />
+        <XDesignTabs actions={<button className="xd-infinity-back" onClick={()=>void bringFxToInfinity().catch(error=>toast.error("FX could not be brought into Infinity",{body:String(error)}))}><InfinityIcon size={14}/>Bring into Infinity</button>}/>
         <FxEditor />
       </div>
     );
@@ -227,7 +279,8 @@ function XDesignWorkspace() {
   return (
     <div ref={stageRef} className="xd-root" {...transitionProps}>
       <XDesignTabs actions={<>
-        <span className="xd-workspace-kind">{photoShapeId?<ImageIcon size={13}/>:<Frame size={13}/>} {photoShapeId?"Image":"Design"}</span>
+        {infinity?<button className="xd-infinity-back" disabled={photoBusy||pencilBusy||infinityOverview} onClick={()=>void focusInfinity(null).catch(error=>toast.error("Could not return to Infinity",{body:String(error)}))}><ArrowLeft size={13}/>Infinity canvas</button>:<button className="xd-infinity-back" onClick={()=>{try{enableInfinity();}catch(error){toast.error(String(error));}}}><InfinityIcon size={14}/>Infinity mode</button>}
+        {!infinityOverview&&<span className="xd-workspace-kind">{photoShapeId?<ImageIcon size={13}/>:<Frame size={13}/>} {photoShapeId?"Image":focusedBoard?.kind==="fx"?"FX":"Design"}</span>}
         {!photoShapeId&&(pencilDocument?pencilImageId:selectedImageId)&&<button className="xd-edit-image" disabled={!imageReady} onClick={() => { const id=pencilDocument?pencilImageId:selectedImageId;if(id) void (pencilDocument?editPencilImage(id):editImage(id)).catch(error => toast.error("Image could not be opened", {body:String(error)})); }} title="Edit selected image"><Paintbrush size={13}/><span>Edit image</span></button>}
         <MenuButton label="File" icon={FolderOpen} align="end" items={[
           {label:"Open XDesign project…",disabled:photoBusy||pencilBusy,run:()=>{void openProjectFile().catch(error=>toast.error("Project could not be opened",{body:String(error)}));}},
@@ -255,8 +308,16 @@ function XDesignWorkspace() {
       </div>
       {draftsOpen&&<DraftRecoveryDialog close={()=>setDraftsOpen(false)}/>}
       {historyOpen&&<ProjectHistoryDialog close={()=>setHistoryOpen(false)}/>}
-      {pencilDocument&&<div className="xd-editor-shell" ref={setShellEl} style={{display:photoShapeId?"none":"flex"}} aria-hidden={!!photoShapeId}><Suspense fallback={<div role="status">Loading design workspace…</div>}><PencilStudio key={activeId}/></Suspense><XDesignClaudeRail dockTarget={shellEl} launcher="hidden"/><HtmlArtifactPreview/></div>}
-      {photoShapeId&&photoProject===activeId ? <PhotoStudio /> : !pencilDocument&&<LegacyWorkspace dropOver={dropOver} hasFrames={hasFrames} present={startPresent} shellEl={shellEl} captureShell={setShellEl}/> }
+      {infinityOverview&&!pencilDocument&&<InfinityCanvas newImage={()=>infinityImage("new")} openImage={()=>infinityImage("open")}/>}
+      {focusedBoard?.kind==="fx"&&<FxEditor/>}
+      {focusedBoard?.kind==="artifact"&&<div className="xd-editor-shell"><InfinityArtifactEditor board={focusedBoard}/></div>}
+      {/* Keep the design engine and undo session alive while other boards are active.
+          Its input is suspended; the AI can still edit the shared design graph. */}
+      {pencilDocument&&<div className="xd-editor-shell" data-xdesign-suspended={!pencilVisible} inert={!pencilVisible} aria-hidden={!pencilVisible} style={pencilVisible?undefined:{position:"absolute",inset:0,visibility:"hidden",pointerEvents:"none"}}><Suspense fallback={<div role="status">Loading design workspace…</div>}><PencilStudio key={activeId} infinity={modernInfinity?{newImage:()=>infinityImage("new"),openImage:()=>infinityImage("open")}:undefined}/></Suspense>{pencilVisible&&!modernInfinity&&<HtmlArtifactPreview/>}</div>}
+      {modernInfinity&&infinityEdit&&<InfinityEditor/>}
+      {focusedPhoto&&<PhotoStudio/>}
+      {designVisible&&!pencilDocument&&<LegacyWorkspace dropOver={dropOver} hasFrames={hasFrames} present={startPresent}/>}
+      {(focusedPhoto||pencilDocument&&pencilVisible)&&<XDesignClaudeRail launcher="hidden" photoActive={focusedPhoto||inlinePhoto}/>}
     </div>
   );
 }

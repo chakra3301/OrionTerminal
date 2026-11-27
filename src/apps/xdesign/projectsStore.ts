@@ -1,3 +1,4 @@
+import { validateInfinity, type InfinityDocument } from "./infinity/model";
 import { livePencilSnapshot, validatePencilDocument, type PencilDocument } from "./pencil/document";
 import { readRoomImageBindings } from './pencil/roomImageBindings';
 import { initializeImageStorage } from "./projectStorage";
@@ -21,6 +22,7 @@ import { useFxStore, snapshotFxDoc, emptyFxDoc } from "./fx/fxStore";
 import type { FxDoc } from "./fx/fxModel";
 import { trackXDesignActivity, xdesignProjectChangeReason } from "./runtimeActivity";
 import { useFxAssist } from "./fx/fxAssist";
+import { forgetProjectFxThreads } from "./fx/fxAssistThread";
 import { fxEffect } from "./fx/fxRegistry";
 import { discardProjectSaveState, projectSaveStarted, projectSaveFinished } from "./saveState";
 import { ProjectAssetImport, projectImportControl, type ProjectImportReceipt, type ProjectImportResult } from './projectAssetImport';
@@ -34,6 +36,7 @@ export type XDDoc = {
   photoSavePaths?: Record<string, string>;
   photoResume?: PhotoResume | null;
   pencilDocument?: PencilDocument | null;
+  infinity?: InfinityDocument | null;
   pages: Page[];
   activePageId: string;
   variables?: Variable[];
@@ -131,6 +134,7 @@ export function snapshotActiveDoc(): XDDoc {
     photoSavePaths: s.photoSavePaths,
     photoResume: s.photoResume,
     pencilDocument: livePencilSnapshot(s.pencilDocument),
+    infinity: s.infinity,
     pages,
     activePageId: s.activePageId,
     variables: s.variables,
@@ -158,6 +162,10 @@ export function validateDesignDoc(doc: XDDoc): void {
   if (doc.photoDrafts !== undefined) validatePhotoDrafts(doc.photoDrafts, doc.photoDocuments ?? {});
   if (doc.photoSavePaths !== undefined) validatePhotoSavePaths(doc.photoSavePaths);
   if (doc.photoResume !== undefined && doc.photoResume !== null) validatePhotoResume(doc.photoResume);
+  if (doc.infinity) {
+    validateInfinity(doc.infinity);
+    for (const board of doc.infinity.boards) if (board.kind === "image" && !doc.photoDocuments?.[board.photoId!]) throw new Error("An Infinity image document is missing");
+  }
   if (doc.pencilDocument) {
     validatePencilDocument(doc.pencilDocument);
     for (const id of Object.values(doc.pencilDocument.photoLinks)) if (!doc.photoDocuments?.[id]) throw new Error("A linked photo document is missing");
@@ -244,7 +252,7 @@ async function hydrateProjectById(
     useXDesign.getState().hydrate(doc);
     useHtmlArtifact.getState().setProject(id, doc.htmlArtifact);
   }
-  useFxAssist.getState().clear();
+  useFxAssist.getState().selectThread(kind === "fx" ? id : null);
 }
 
 type XDProjectsState = {
@@ -265,6 +273,7 @@ type XDProjectsState = {
   ensureActive: () => Promise<string>;
   newProject: (name?: string, kind?: XDProjectKind) => Promise<string>;
   importDesignProject: (read: (id: string, assets: ProjectAssetImport) => Promise<{ name: string; document: XDDoc; roomGrantState?: unknown }>) => Promise<string>;
+  saveNewDesign: (name: string, document: XDDoc, reservedId?: string) => Promise<string>;
   recoverDesignImport: (receipt: ProjectImportReceipt) => Promise<string>;
   removeInterruptedImport: (receipt: ProjectImportReceipt) => Promise<'removed' | 'kept'>;
   openProject: (id: string) => Promise<void>;
@@ -338,6 +347,33 @@ export async function flushActive(): Promise<void> {
     });
     throw error;
   }
+}
+
+/** Serialize an external update with project switches and live canvas saves. */
+export function withSavedDesign<T>(id: string, work: () => Promise<T>, options?: { refresh?: (result: T) => boolean; refreshOnError?: boolean; flush?: boolean }): Promise<T> {
+  return withSavedProject(id, "design", async (active, registry) => {
+    let result: T;
+    try { result = await work(); }
+    catch (error) {
+      if (active && options?.refreshOnError) await hydrateProjectById(id, registry);
+      throw error;
+    }
+    if (active && options?.refresh?.(result)) await hydrateProjectById(id, registry);
+    return result;
+  }, options?.flush);
+}
+
+export function withSavedProject<T>(
+  id: string, kind: XDProjectKind, work: (active: boolean, registry: XDProjectMeta[]) => Promise<T>, flush = true,
+): Promise<T> {
+  return projectChange(async () => {
+    const { activeId, registry } = useXDProjects.getState();
+    if (!registry.some(meta => meta.id === id && projectKind(meta) === kind)) {
+      throw new Error("The original XDesign project could not be found.");
+    }
+    if (activeId === id && flush) await flushActive();
+    return work(activeId === id, registry);
+  });
 }
 
 function uniqueName(registry: XDProjectMeta[], base = "Untitled"): string {
@@ -425,7 +461,7 @@ export const useXDProjects = create<XDProjectsState>((set, get) => ({
     const key = kind === "fx" ? fxDocKey(id) : docKey(id);
     const doc = kind === "fx" ? emptyFxDoc() : emptyDoc();
     await commitProjectState(registry, [{ key, value: doc }]);
-    useFxAssist.getState().clear();
+    useFxAssist.getState().selectThread(kind === "fx" ? id : null);
     if (kind === "fx") useFxStore.getState().hydrateFx(doc as FxDoc);
     else useXDesign.getState().hydrate(doc as XDDoc);
     useHtmlArtifact.getState().setProject(kind === "design" ? id : null);
@@ -433,6 +469,24 @@ export const useXDProjects = create<XDProjectsState>((set, get) => ({
       openTabs: [...s.openTabs, id],
       activeId: id,
     }));
+    return id;
+  }),
+
+  saveNewDesign: (name, document, reservedId) => transitionInOrder(async () => {
+    await get().init();
+    const id = reservedId ?? ulid();
+    if (!/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(id)) throw new Error("Invalid design project identity.");
+    // A reserved ID may already have been written even if the commit reply was lost.
+    const stored = reservedId ? await getAppState<unknown>("xdesign.projects", true) : null;
+    const registry = stored === null ? get().registry : readRegistry(stored);
+    if (registry.some(meta => meta.id === id)) {
+      set({ registry });
+      return id;
+    }
+    validateDesignDoc(document);
+    const now = Date.now();
+    const meta = { id, name: uniqueName(registry, name.trim() || "Website"), createdAt: now, updatedAt: now };
+    await commitProjectState([meta, ...registry], [{ key: docKey(id), value: document }]);
     return id;
   }),
 
@@ -457,7 +511,7 @@ export const useXDProjects = create<XDProjectsState>((set, get) => ({
       }
       useXDesign.getState().hydrate(document);
       useHtmlArtifact.getState().setProject(id, document.htmlArtifact);
-      useFxAssist.getState().clear();
+      useFxAssist.getState().selectThread(null);
       set(s => ({ openTabs: s.openTabs.includes(id) ? s.openTabs : [...s.openTabs, id], activeId: id }));
       return id;
     });
@@ -492,7 +546,7 @@ export const useXDProjects = create<XDProjectsState>((set, get) => ({
     }
     useXDesign.getState().hydrate(document);
     useHtmlArtifact.getState().setProject(id, document.htmlArtifact);
-    useFxAssist.getState().clear();
+    useFxAssist.getState().selectThread(null);
     set(s => ({ openTabs: s.openTabs.includes(id) ? s.openTabs : [...s.openTabs, id], activeId: id }));
     return id;
   })),
@@ -531,6 +585,7 @@ export const useXDProjects = create<XDProjectsState>((set, get) => ({
     // Closing the active tab.
     if (remaining.length === 0) {
       useHtmlArtifact.getState().setProject(null);
+      useFxAssist.getState().selectThread(null);
       set({ openTabs: [], activeId: null }); // → Home
       return;
     }
@@ -544,6 +599,7 @@ export const useXDProjects = create<XDProjectsState>((set, get) => ({
   goHome: () => projectChange(async () => {
     await leaveActive();
     useHtmlArtifact.getState().setProject(null);
+    useFxAssist.getState().selectThread(null);
     set({ activeId: null });
   }),
 
@@ -575,9 +631,11 @@ export const useXDProjects = create<XDProjectsState>((set, get) => ({
     ]);
     await (await import("./projectPreview")).deleteProjectPreview(id);
     discardProjectSaveState(id);
+    forgetProjectFxThreads(id);
     const remaining = openTabs.filter((t) => t !== id);
     if (activeId !== id) { set({ openTabs: remaining }); return; }
     useHtmlArtifact.getState().setProject(null);
+    useFxAssist.getState().selectThread(null);
     set({ openTabs: remaining, activeId: null });
     if (remaining.length) {
       const nextId = remaining[remaining.length - 1]!;

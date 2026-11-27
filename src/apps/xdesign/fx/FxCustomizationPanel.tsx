@@ -1,0 +1,36 @@
+import { useState } from "react";
+import { ulid } from "ulid";
+import { useFxStore } from "./fxStore";
+import type { FxLayer, FxParamSpec, FxVariable } from "./fxModel";
+import { fxLayerEffect } from "./fxRegistry";
+import { FxValueInput } from "./FxValueInput";
+
+function variableSpec(v:FxVariable):FxParamSpec {
+  if(v.type==="number")return {key:v.id,label:v.name,type:"number",min:-1e6,max:1e6,step:.01,default:typeof v.value==="number"?v.value:0};
+  if(v.type==="vector")return {key:v.id,label:v.name,type:"vector",min:-1e6,max:1e6,step:.01,default:Array.isArray(v.value)?v.value:[0,0]};
+  if(v.type==="gradient"||v.type==="image"||v.type==="video")return {key:v.id,label:v.name,type:v.type,default:String(v.value)};
+  return v.type==="color"?{key:v.id,label:v.name,type:"color",alpha:true,default:String(v.value)}:{key:v.id,label:v.name,type:"text",default:String(v.value)};
+}
+export function FxCustomizationPanel({layer}:{layer?:FxLayer|null}) {
+  const scene=useFxStore(s=>s.scene),editId=useFxStore(s=>s.editBreakpointId),variationId=useFxStore(s=>s.activeVariationId);
+  const [variableType,setVariableType]=useState<FxVariable["type"]>("color"),[variationName,setVariationName]=useState("Variation");
+  const previewWidth=useFxStore(s=>s.previewWidth);
+  const variation=scene.variations?.find(v=>v.id===variationId);
+  const breakpoint=scene.breakpoints?.find(b=>b.id===editId);
+  const variables=scene.variables??[];
+  const updateVariable=(id:string,patch:Partial<FxVariable>)=>useFxStore.getState().setVariables(variables.map(v=>v.id===id?{...v,...patch}:v));
+  const specs=layer?fxLayerEffect(layer)!.params.filter(p=>!p.hidden&&["number","color","text","vector","gradient","image","video"].includes(p.type)):[];
+  return <section className="xd-fx-customization" aria-label="Responsive and shared settings">
+    <details open><summary>Responsive</summary><label className="xd-fx-field"><span>Edit values</span><select aria-label="Editing breakpoint" value={editId??""} onChange={e=>useFxStore.getState().setEditBreakpoint(e.target.value||null)}><option value="">Base · all sizes</option>{scene.breakpoints?.map(b=><option value={b.id} key={b.id}>{b.name} ≤ {b.maxWidth}px</option>)}</select></label>
+      {breakpoint&&<><p>Editing overrides for {breakpoint.name}. Unchanged properties inherit larger sizes. Reset removes this layer’s overrides.</p><div className="xd-fx-event-timing"><label>Name<input aria-label="Breakpoint name" value={breakpoint.name} onChange={e=>useFxStore.getState().setBreakpoints(scene.breakpoints!.map(b=>b.id===editId?{...b,name:e.target.value}:b))}/></label><label>Max width<input aria-label="Breakpoint width" type="number" min={1} max={16384} value={breakpoint.maxWidth} onChange={e=>useFxStore.getState().setBreakpoints(scene.breakpoints!.map(b=>b.id===editId?{...b,maxWidth:Number(e.target.value)}:b))}/></label></div><div className="xd-fx-inspector-actions">{layer&&<button type="button" onClick={()=>useFxStore.getState().resetBreakpointLayer(layer.id)}>Reset layer overrides</button>}<button type="button" onClick={()=>{useFxStore.getState().setBreakpoints(scene.breakpoints!.filter(b=>b.id!==editId));useFxStore.getState().setEditBreakpoint(null);}}>Delete breakpoint</button></div>{layer&&<p className="xd-fx-override-list">Overrides: {Object.keys(breakpoint.layers[layer.id]?.params??{}).join(", ")||"Inherited"}</p>}</>}
+      <button type="button" disabled={(scene.breakpoints?.length??0)>=12} onClick={()=>{const id=ulid(),maxWidth=scene.breakpoints?.length?390:768;useFxStore.getState().setBreakpoints([...scene.breakpoints??[],{id,name:maxWidth===768?"Tablet":"Mobile",maxWidth,layers:{}}]);useFxStore.getState().setEditBreakpoint(id);}}>Add breakpoint</button>
+      <label className="xd-fx-field"><span>Preview width</span><input aria-label="Responsive preview width" type="number" min={1} max={16384} placeholder={String(scene.width)} value={previewWidth??""} onChange={e=>useFxStore.getState().setPreviewWidth(e.target.value?Number(e.target.value):null)}/></label>
+    </details>
+    <details><summary>Shared values</summary><p>Linked properties use the named value before motion. Values can be overridden at the selected breakpoint.</p>
+      {variables.map(v=><div className="xd-fx-variable" key={v.id}><input aria-label="Shared value name" value={v.name} onChange={e=>updateVariable(v.id,{name:e.target.value})}/><FxValueInput spec={variableSpec(v)} value={breakpoint?.variables?.[v.id]??variation?.variables?.[v.id]??v.value} onChange={value=>useFxStore.getState().setVariableValue(v.id,value)}/><div className="xd-fx-inspector-actions">{breakpoint?.variables?.[v.id]!==undefined&&<button type="button" onClick={()=>useFxStore.getState().setBreakpoints(scene.breakpoints!.map(b=>{if(b.id!==editId)return b;const values={...b.variables};delete values[v.id];return {...b,variables:values};}))}>Inherit</button>}<button type="button" onClick={()=>useFxStore.getState().setVariables(variables.filter(w=>w.id!==v.id))}>Remove value</button></div></div>)}
+      <div className="xd-fx-event-add"><select aria-label="New shared value type" value={variableType} onChange={e=>setVariableType(e.target.value as FxVariable["type"])}>{["number","color","text","vector","gradient","image","video"].map(t=><option value={t} key={t}>{t}</option>)}</select><button type="button" onClick={()=>useFxStore.getState().setVariables([...variables,{id:ulid(),name:`Value ${variables.length+1}`,type:variableType,value:variableType==="number"?1:variableType==="color"?"#ffffff":variableType==="vector"?[0,0]:variableType==="gradient"?'[{"offset":0,"color":"#000000"},{"offset":1,"color":"#ffffff"}]':variableType==="text"?"Text":""}])}>Add value</button></div>
+      {layer&&specs.map(p=>{const candidates=variables.filter(v=>v.type===p.type);return candidates.length?<label key={p.key} className="xd-fx-field"><span>{p.label}</span><select aria-label={`${p.label} shared value`} value={layer.variableLinks?.[p.key]??""} onChange={e=>useFxStore.getState().linkVariable(layer.id,p.key,e.target.value||null)}><option value="">Local value</option>{candidates.map(v=><option value={v.id} key={v.id}>{v.name}</option>)}</select></label>:null;})}
+    </details>
+    <details><summary>Variations</summary><label className="xd-fx-field"><span>Preview</span><select aria-label="Scene variation" value={variationId??""} onChange={e=>useFxStore.getState().setActiveVariation(e.target.value||null)}><option value="">Base scene</option>{scene.variations?.map(v=><option value={v.id} key={v.id}>{v.name}</option>)}</select></label><p>Capture the current look as a preset. While selected, property edits update that variation. Breakpoint overrides apply after the variation.</p><input aria-label="New variation name" value={variationName} onChange={e=>setVariationName(e.target.value)}/><div className="xd-fx-inspector-actions"><button type="button" onClick={()=>useFxStore.getState().captureVariation(variationName)}>Capture variation</button>{variationId&&<><button type="button" onClick={()=>useFxStore.getState().applyVariation(variationId)}>Apply to base</button><button type="button" onClick={()=>useFxStore.getState().removeVariation(variationId)}>Delete variation</button></>}</div></details>
+  </section>;
+}

@@ -21,6 +21,20 @@ pub(crate) struct ProcessGroup {
     #[cfg(unix)]
     id: Option<i32>,
 }
+
+#[cfg(unix)]
+pub(crate) fn is_alive(id: i32) -> bool {
+    unsafe extern "C" {
+        fn kill(pid: i32, signal: i32) -> i32;
+    }
+    if id <= 0 {
+        return true;
+    }
+    // Probe the whole group, including a wrapper's descendants. Never send it a signal.
+    (unsafe { kill(-id, 0) == 0 })
+        || std::io::Error::last_os_error().kind() == std::io::ErrorKind::PermissionDenied
+}
+
 impl ProcessGroup {
     fn for_child(child: &Child) -> Self {
         #[cfg(unix)]

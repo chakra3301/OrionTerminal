@@ -27,3 +27,14 @@ it("imports and validates assets under the fresh identity supplied by the projec
   expect(mocks.validate).toHaveBeenCalledWith(imported.document);
   expect(mocks.open).not.toHaveBeenCalled();
 });
+it("lets the macOS picker select a custom extension and rejects other file types before importing", async () => {
+  mocks.open.mockResolvedValueOnce("/backups/design.zip");
+  await expect(openProjectFile()).rejects.toThrow("ending in .xdesign");
+  expect(mocks.open).toHaveBeenCalledWith({ multiple: false, title: "Open XDesign project" });
+  expect(mocks.importProject).not.toHaveBeenCalled();
+
+  mocks.open.mockResolvedValueOnce("/backups/design.XDESIGN");
+  mocks.importProject.mockResolvedValueOnce("fresh-project");
+  await openProjectFile();
+  expect(mocks.importProject).toHaveBeenCalledOnce();
+});

@@ -1,7 +1,6 @@
 import { ulid } from "ulid";
 import { useXDesign } from "./store";
-import { planToShapes, resolveColorRefs, type DesignPlan } from "./designPlan";
-import { toast } from "@/store/toastStore";
+import { planToShapes, resolveColorRefs, type DesignPlan, type PlanImages } from "./designPlan";
 import { ingestPencilPlans } from "./pencil/designPlans";
 
 /** Seed/reuse a plan's color variables and return the name→id map used to
@@ -25,23 +24,22 @@ function seedColors(plan: DesignPlan): Map<string, string> {
 /** Build a DesignPlan into the live document as one undo step: create (or
  * reuse) the color variables, resolve color/<name> refs to var ids, then
  * append the auto-layout shape graph and select the root. */
-export function ingestDesignPlan(plan: DesignPlan): void {
-  if(useXDesign.getState().pencilDocument){ingestPencilPlans([plan]);toast.success("Design generated",{body:"⌘Z to undo"});return;}
+export function ingestDesignPlan(plan: DesignPlan, images?: PlanImages): void {
+  if (useXDesign.getState().pencilDocument) return ingestPencilPlans([plan], images);
   const nameToId = seedColors(plan);
-  const { shapes } = planToShapes(plan, () => ulid());
+  const { shapes } = planToShapes(plan, () => ulid(), undefined, images);
   const resolved = resolveColorRefs(shapes, nameToId);
   if (resolved.length === 0) return;
   useXDesign.getState().addShapesBatch(resolved, resolved[0]!.id);
-  toast.success("Design generated", { body: "⌘Z to undo" });
 }
 
 /** Ingest several design directions side-by-side so the user can compare and
  * keep the one they like (delete the rest). Each screen is offset horizontally
  * by its width plus a gutter; colors are seeded once (shared token set). */
-export function ingestDesignPlans(plans: DesignPlan[]): void {
-  if(useXDesign.getState().pencilDocument){ingestPencilPlans(plans);toast.success(`${plans.length} directions generated`,{body:"⌘Z to undo"});return;}
+export function ingestDesignPlans(plans: DesignPlan[], images?: PlanImages): void {
   if (plans.length === 0) return;
-  if (plans.length === 1) return ingestDesignPlan(plans[0]!);
+  if (useXDesign.getState().pencilDocument) return ingestPencilPlans(plans, images);
+  if (plans.length === 1) return ingestDesignPlan(plans[0]!, images);
   const GUTTER = 160;
   const START_X = 120;
   const START_Y = 120;
@@ -53,7 +51,7 @@ export function ingestDesignPlans(plans: DesignPlan[]): void {
     const { shapes } = planToShapes(plan, () => ulid(), {
       x: cursorX,
       y: START_Y,
-    });
+    }, images);
     const resolved = resolveColorRefs(shapes, nameToId);
     if (resolved.length) {
       if (!firstRootId) firstRootId = resolved[0]!.id;
@@ -63,7 +61,4 @@ export function ingestDesignPlans(plans: DesignPlan[]): void {
   }
   if (all.length === 0) return;
   useXDesign.getState().addShapesBatch(all, firstRootId);
-  toast.success(`${plans.length} directions generated`, {
-    body: "Keep the one you like · ⌘Z to undo",
-  });
 }

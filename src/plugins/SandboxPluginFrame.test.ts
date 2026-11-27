@@ -61,6 +61,9 @@ describe("community plugin sandbox", () => {
     expect(isPluginRequest({ ...valid, method: "workspace.requestAccess" }, "session-1")).toBe(true);
     expect(isPluginRequest({ ...valid, method: "workspace.readText" }, "session-1")).toBe(true);
     expect(isPluginRequest({ ...valid, method: "tauri.invoke" }, "session-1")).toBe(false);
+    expect(isPluginRequest({ ...valid, method: "localService.open", params: { service: "emp" } }, "session-1")).toBe(true);
+    expect(isPluginRequest({ ...valid, method: "localService.send", params: { message: "x".repeat(200_000) } }, "session-1")).toBe(true);
+    expect(isPluginRequest({ ...valid, method: "localService.send", params: { message: "x".repeat(300_000) } }, "session-1")).toBe(false);
     expect(isPluginRequest({ ...valid, params: { value: "x".repeat(70_000) } }, "session-1")).toBe(false);
   });
 });

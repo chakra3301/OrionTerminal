@@ -1,0 +1,114 @@
+.xd-build-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  color: var(--xd-accent);
+  overflow: hidden;
+}
+
+.xd-build-status {
+  position: absolute;
+  z-index: 10;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
+  padding: 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--xd-accent) 36%, var(--xd-border));
+  border-radius: var(--r-sm);
+  background: var(--xd-panel, var(--bg-1));
+  color: var(--t-primary);
+  font: 12px / 1.3 var(--f-ui);
+  pointer-events: none;
+}
+
+.xd-build-status > svg { color: var(--xd-accent); flex: none; }
+.xd-build-status > div { min-width: 0; }
+.xd-build-status strong, .xd-build-status small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xd-build-status strong { font-weight: 600; }
+.xd-build-status small { color: var(--t-secondary); margin-top: 2px; font-size: 11px; }
+.xd-build-count { color: var(--t-secondary); font: 10px var(--f-mono); margin-left: 4px; }
+.xd-build-setting {
+  position: relative;
+  padding-inline-start: 18px;
+  color: var(--t-secondary);
+  font: 10px var(--f-mono);
+  white-space: nowrap;
+}
+.xd-build-setting .xd-build-pointer { animation: xd-build-setting-in 180ms ease-out both; }
+
+.xd-build-art, .xd-build-photo-frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+.xd-build-photo-frame {
+  background: repeating-conic-gradient(#303034 0% 25%, #3a3a3e 0% 50%) 0 / 16px 16px;
+}
+.xd-build-photo-frame > img { display: block; width: 100%; height: 100%; object-fit: fill; }
+.xd-build-fx-draft {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: xd-build-layer-in 240ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.xd-build-laser {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 3px currentColor);
+  stroke-dasharray: 1;
+  animation: xd-build-etch 380ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.xd-build-pointer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  line-height: 0;
+  z-index: 1;
+  transition: transform 210ms cubic-bezier(.22, 1, .36, 1);
+}
+.xd-build-pointer path { fill: currentColor; stroke: var(--bg-0); stroke-width: 1; }
+.xd-build-pointer svg { filter: drop-shadow(0 0 4px currentColor); }
+.xd-build-pointer[data-secondary] { color: color-mix(in srgb, var(--xd-accent) 62%, var(--t-primary)); opacity: .82; }
+.xd-build-layer {
+  position: absolute;
+  display: grid;
+  align-content: center;
+  box-sizing: border-box;
+  overflow: hidden;
+  background-image: repeating-linear-gradient(0deg, transparent 0 5px, color-mix(in srgb, currentColor 14%, transparent) 5px 6px);
+  background-color: color-mix(in srgb, currentColor 6%, transparent);
+  opacity: .74;
+  animation: xd-build-layer-in 240ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.xd-build-layer[data-kind="text"] { background-color: transparent; }
+.xd-build-layer > span { line-height: 1.18; padding-inline: 3px; overflow: hidden; white-space: pre-wrap; }
+.xd-build-layer > span[data-single-line] { white-space: nowrap; text-overflow: ellipsis; }
+.xd-build-layer > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.xd-build-inset {
+  position: absolute;
+  top: 44px;
+  right: 12px;
+  overflow: hidden;
+  background: var(--xd-panel, var(--bg-1));
+  border: 1px solid var(--xd-border, var(--border-1));
+  border-radius: var(--r-sm);
+}
+
+@keyframes xd-build-etch { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes xd-build-layer-in { from { opacity: 0; } to { opacity: .74; } }
+@keyframes xd-build-setting-in { from { opacity: 0; } to { opacity: .82; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .xd-build-laser, .xd-build-layer, .xd-build-fx-draft, .xd-build-setting .xd-build-pointer { animation: none; }
+  .xd-build-pointer { transition: none; }
+}

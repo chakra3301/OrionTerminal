@@ -112,6 +112,32 @@ mod tests {
         }
     }
     #[test]
+    fn cursor_retirement_rejects_saved_cursor_selections_and_preserves_other_providers() {
+        let conn = fixture();
+        conn.execute(
+            "INSERT INTO providers VALUES (?1, ?2, ?3, 1)",
+            (
+                "builtin:cursor-sdk",
+                "cursor_sdk",
+                r#"[{"id":"composer-2.5"},{"id":"auto"}]"#,
+            ),
+        )
+        .unwrap();
+        let selection = "provider:builtin%3Acursor-sdk/composer-2.5";
+        assert_eq!(resolve(&conn, selection).unwrap().kind, "cursor_sdk");
+
+        conn.execute_batch(include_str!("../migrations/0048_remove_cursor_sdk.sql"))
+            .unwrap();
+
+        for model in [selection, "composer-2.5", "auto"] {
+            assert!(resolve(&conn, model).unwrap_err().contains("unavailable"));
+        }
+        assert_eq!(
+            resolve(&conn, "provider:subscription/shared").unwrap().kind,
+            "codex_cli"
+        );
+    }
+    #[test]
     fn round_trips_frontend_component_encoding() {
         let selection = SelectedProvider { id: "account:/東京+".into(), kind: "custom".into(), model: "vendor/model v2".into() };
         assert_eq!(parse(&selection.value()).unwrap(), (Some(selection.id), selection.model));

@@ -48,6 +48,7 @@ const PERMISSION_LABELS: Record<string, string> = {
   "terminal.send": "Send to an approved terminal",
   "assets.read": "Read Orion assets",
   "assets.write": "Create Orion assets",
+  "localService:emp": "Connect to EMP · agents, local files, terminals and harness actions",
 };
 
 function permissionLabel(permission: string): string {
@@ -110,17 +111,18 @@ export function PluginManagerPanel() {
     await setBuiltinEnabled(pluginId, !enabled);
   };
 
-  const inspectAndInstall = async () => {
+  const inspectAndInstall = async (bundledEmp = false) => {
     if (inspectingRef.current) return;
     inspectingRef.current = true; setInspecting(true);
     clearCommunityError();
     try {
-      const selected = await openDialog({ directory: true, multiple: false, title: "Choose an .orion-plugin package folder" });
+      const selected = bundledEmp ? await ipc.pluginEmpPackage() : await openDialog({ directory: true, multiple: false, title: "Choose an .orion-plugin package folder" });
       if (!alive.current || typeof selected !== "string") return;
       const inspection = structuredClone(await ipc.pluginInspectDirectory(selected));
       if (!alive.current) return;
       const validation = validatePluginManifest(inspection.manifest);
       if (!validation.ok) throw new Error(validation.issues.join("\n"));
+      if (bundledEmp && validation.manifest.id !== "com.orion.emp") throw new Error("The bundled EMP package has an unexpected identity.");
       const current = structuredClone(useCommunityPlugins.getState().installed.find((plugin) => plugin.manifest.id === validation.manifest.id) ?? null);
       const addedPermissions = validation.manifest.permissions.filter(
         (permission) => !current?.grantedPermissions.includes(permission),
@@ -341,6 +343,16 @@ export function PluginManagerPanel() {
       </div>
 
       <button type="button" className="cp-btn ghost" disabled={communityBusyIds.length > 0 || inspecting || reviewingRollback} onClick={() => void useCommunityPlugins.getState().hydrate()}>Reload packages / recover interrupted changes</button>
+      {!installed.some(plugin => plugin.manifest.id === "com.orion.emp") && (
+        <article className="pm-card">
+          <div className="pm-card-top">
+            <div className="pm-icon" aria-hidden><Blocks size={20} strokeWidth={1.6} /></div>
+            <div className="pm-identity"><h3>EMP</h3><code>First-party · agent workspace</code></div>
+          </div>
+          <p className="pm-description">Your agents, existing threads and terminals inside Studio. Uses the EMP app’s running daemon; work continues when this window closes.</p>
+          <footer className="pm-card-foot"><div><span>Follows your Studio theme</span></div><button type="button" className="pm-install" disabled={inspecting} onClick={() => void inspectAndInstall(true)}>{inspecting ? "Inspecting…" : "Add EMP"}</button></footer>
+        </article>
+      )}
       <p>Recovery holds restored packages disabled and clears their workspace access. Reload may restart other enabled packages.</p>
       {installed.length === 0 ? (
         <div className="pm-empty">
@@ -412,6 +424,7 @@ export function PluginManagerPanel() {
                 <footer className="pm-card-foot">
                   <div><span>Local</span><span>v{plugin.manifest.version}</span><span>{plugin.manifest.publisher}</span></div>
                   <div className="pm-card-actions">
+                    {plugin.manifest.id === "com.orion.emp" && <button type="button" className="cp-btn ghost" disabled={communityBusyIds.length > 0 || reviewingRollback || inspecting} onClick={() => void inspectAndInstall(true)}>Update EMP</button>}
                     <button type="button" className="cp-btn ghost" disabled={communityBusyIds.length > 0 || reviewingRollback || inspecting} onClick={() => void rollbackPackage(plugin.manifest.id)} title={`Review rollback for ${plugin.manifest.name}`}><RotateCcw size={12} /> Review rollback</button>
                     <button
                       type="button"

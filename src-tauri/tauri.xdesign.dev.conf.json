@@ -1,0 +1,14 @@
+{
+  "productName": "XDesign Dev",
+  "identifier": "com.lucaorion.xdesign.dev",
+  "app": {
+    "security": {
+      "assetProtocol": {
+        "scope": [
+          "$APPDATA/assets/**",
+          "$APPDATA/com.lucaorion.xdesign.dev/assets/**"
+        ]
+      }
+    }
+  }
+}

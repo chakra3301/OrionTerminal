@@ -101,7 +101,7 @@ export function CustomThemeSection() {
   };
   return <section className="ot-custom-themes" aria-labelledby="custom-theme-title">
     <div className="cp-setting-heading"><h3 id="custom-theme-title">Create from a design document</h3><span>{themes.length}/{MAX_CUSTOM_THEMES} saved</span></div>
-    <p>Bring your own palette, corners and material direction. Orion keeps its layout, fonts and your content intact.</p>
+    <p>Bring your own palette and material direction. All themes share Studio’s sharp controls. Orion keeps its layout, fonts and your content intact.</p>
     {loadError && <p role="alert">{loadError}</p>}
     <button ref={zone} type="button" className={`ot-theme-drop${dragging ? " dragging" : ""}`} onClick={() => void importPath()} disabled={!!phase || saving}>
       <FileUp size={22} aria-hidden="true" /><strong>{phase === "reading" ? "Reading design…" : source?.name ?? "Drop a design .md here"}</strong><span>or choose a file · UTF-8 · up to 64 KiB</span>

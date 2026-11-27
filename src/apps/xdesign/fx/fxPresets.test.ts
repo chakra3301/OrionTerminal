@@ -9,6 +9,15 @@ describe("FX presets", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it("uses effect blends in new starters while respecting explicit recipe blends", () => {
+    const scene = buildPreset({
+      id: "blend-check", name: "Blend check", description: "", background: "#000000",
+      layers: [{ effect: "beam" }, { effect: "beam", blend: "multiply" }, { effect: "srcShape" }],
+    });
+    expect(scene.layers.map(layer => layer.blend)).toEqual(["add", "multiply", undefined]);
+    expect(sanitizeScene(scene).layers.map(layer => layer.blend ?? "normal")).toEqual(["add", "multiply", "normal"]);
+  });
+
   it("build scenes made only of known effects with valid param keys and bindings", () => {
     for (const preset of FX_PRESETS) {
       const scene = buildPreset(preset);
@@ -32,9 +41,9 @@ describe("FX presets", () => {
     }
   });
 
-  it("registry finale pack landed (52 layer types)", () => {
-    expect(FX_EFFECTS.length).toBe(52);
-    for (const id of ["lightning", "sunGrid", "tunnel", "voronoi", "fire", "bokeh", "rainGlass", "interference", "crt", "sharpen"]) {
+  it("keeps the established effects and adds the workbench pack", () => {
+    expect(new Set(FX_EFFECTS.map(s => s.id)).size).toBe(FX_EFFECTS.length);
+    for (const id of ["sdf3d", "particles", "flowField", "swirl", "transform2d", "radialBlur", "frost", "stipple", "windowLight", "pattern", "lightning", "sunGrid", "tunnel", "voronoi", "fire", "bokeh", "rainGlass", "interference", "crt", "sharpen"]) {
       expect(fxEffect(id), id).toBeDefined();
     }
   });

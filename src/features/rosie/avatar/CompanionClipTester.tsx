@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, RotateCcw, X } from "lucide-react";
 import { useCompanionDebug } from "./companionDebugStore";
 
 /**
@@ -14,13 +14,16 @@ export function CompanionClipTester() {
   const next = useCompanionDebug((s) => s.next);
   const prev = useCompanionDebug((s) => s.prev);
   const toggle = useCompanionDebug((s) => s.toggle);
+  const replay = useCompanionDebug((s) => s.replay);
+  const finished = useCompanionDebug((s) => s.finished);
+  const duration = useCompanionDebug((s) => s.durations[s.names[s.index] ?? ""]);
   const [auto, setAuto] = useState(false);
 
   useEffect(() => {
-    if (!auto || !testMode) return;
-    const id = setInterval(() => useCompanionDebug.getState().next(), 3500);
-    return () => clearInterval(id);
-  }, [auto, testMode]);
+    if (!auto || !testMode || !finished) return;
+    const id = setTimeout(() => useCompanionDebug.getState().next(), 600);
+    return () => clearTimeout(id);
+  }, [auto, testMode, finished, index]);
 
   if (!testMode) return null;
   const name = names[index] ?? "—";
@@ -33,11 +36,14 @@ export function CompanionClipTester() {
       <div className="ot-clip-name">
         <span className="nm">{name}</span>
         <span className="ix">
-          {names.length ? `${index + 1} / ${names.length}` : "no clips loaded"}
+          {names.length ? `${index + 1} / ${names.length}${duration ? ` · ${duration.toFixed(1)}s` : ""} · ${finished ? "complete" : "playing"}` : "no clips loaded"}
         </span>
       </div>
       <button className="ot-clip-btn" onClick={next} aria-label="Next clip">
         <ChevronRight size={16} />
+      </button>
+      <button className="ot-clip-btn" onClick={replay} aria-label="Replay clip" title="Replay clip">
+        <RotateCcw size={16} />
       </button>
       <button
         className={`ot-clip-auto${auto ? " on" : ""}`}

@@ -1,0 +1,21 @@
+.ot-welcome-flow{position:fixed;inset:0;z-index:9999;background:var(--bg-0);color:var(--t-primary);font-family:var(--font-ui);overflow:auto}
+.ot-welcome-flow iframe{display:block;width:100%;height:100%;border:0;background:#000}
+.ot-welcome-host-controls{position:fixed;right:22px;bottom:16px;display:flex;gap:16px;font-size:11px;z-index:2}
+.ot-welcome-host-controls button{color:var(--t-secondary);background:var(--bg-0);border:0;padding:8px;cursor:pointer}
+.ot-welcome-flow button:focus-visible,.ot-welcome-flow input:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.ot-welcome-simple{width:min(850px,calc(100% - 48px));margin:8vh auto;display:flex;flex-direction:column;gap:16px}
+.ot-welcome-kicker{font-family:var(--font-mono);font-size:12px;letter-spacing:.18em;color:var(--t-secondary)}
+.ot-welcome-simple h1{font-size:clamp(24px,4vw,40px);margin:0 0 24px}
+.ot-welcome-simple>input{background:var(--bg-1);color:var(--t-primary);border:1px solid var(--glass-border-bright);padding:14px;font:inherit;max-width:400px}
+.ot-welcome-simple fieldset{border:0;padding:0;margin:0;min-width:0}
+.ot-welcome-simple legend{margin-bottom:16px}
+.ot-welcome-choices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.ot-welcome-choices label{position:relative;cursor:pointer;border:1px solid var(--glass-border-bright);padding:8px;display:flex;flex-direction:column;gap:8px;font-size:12px;text-align:center}
+.ot-welcome-choices label:has(:checked){border-color:var(--accent)}
+.ot-welcome-choices img{width:100%;aspect-ratio:3/4;object-fit:contain}
+.ot-welcome-choices input{position:absolute;left:10px;top:10px;accent-color:var(--accent)}
+.ot-welcome-simple p{font-size:13px;color:var(--t-secondary)}
+.ot-welcome-simple>button,.ot-welcome-status button{border:1px solid var(--glass-border-bright);background:var(--bg-2);color:var(--t-primary);font:inherit;padding:12px 20px;cursor:pointer;align-self:flex-start}
+.ot-welcome-flow button:disabled{opacity:.5;cursor:default}
+.ot-welcome-status{position:fixed;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);max-width:calc(100% - 48px);padding:24px;background:var(--bg-1);border:1px solid var(--glass-border-bright);font-size:14px}
+@media(max-width:600px){.ot-welcome-choices{grid-template-columns:repeat(3,minmax(0,1fr))}.ot-welcome-simple{margin:32px auto 90px}}

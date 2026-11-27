@@ -11,6 +11,12 @@ it("embeds and deduplicates local raster sources for standalone SVG image render
   expect(output).not.toContain("asset://"); expect(output.match(/data:image\/png;base64,/g)).toHaveLength(2);
   expect(fetchMock).toHaveBeenCalledOnce(); expect(fetchMock.mock.calls[0]?.[1].redirect).toBe("error");
 });
+it("embeds an inline raster with the production policy that blocks data URL fetches", async () => {
+  const data = `data:image/png;base64,${btoa(String.fromCharCode(...png))}`;
+  fetchMock.mockRejectedValue(new Error("Blocked by content security policy"));
+  await expect(embedRasterResources(svg(data))).resolves.toContain(data);
+  expect(fetchMock).not.toHaveBeenCalled();
+});
 it("does not fetch a remote, credential-bearing or executable SVG reference", async () => {
   for (const href of ["https://example.com/pixel.png", "http://asset.localhost.evil/a", "asset://user:secret@localhost/a", "data:image/svg+xml;base64,PHN2Zz4="]) {
     await expect(embedRasterResources(svg(href))).rejects.toThrow("Unsupported image reference");

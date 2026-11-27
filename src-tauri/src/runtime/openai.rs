@@ -1,4 +1,4 @@
-use super::provider::{ChatRequest, Provider, StreamItem};
+use super::provider::{ChatRequest, Provider, StreamItem, TokenUsage};
 use serde_json::{json, Value};
 
 pub struct OpenAi;
@@ -32,7 +32,8 @@ impl Provider for OpenAi {
         if !req.system.trim().is_empty() {
             messages.push(json!({ "role": "system", "content": req.system }));
         }
-        for m in &req.messages {
+        let mut preview_images: Vec<Value> = Vec::new();
+        for (index, m) in req.messages.iter().enumerate() {
             if m.role == "assistant" {
                 if let Some(calls) = &m.tool_calls {
                     let tcs: Vec<Value> = calls
@@ -54,11 +55,21 @@ impl Provider for OpenAi {
                 }
             }
             if m.role == "tool" {
+                let output = crate::fx_tool_output::decode(m.name.as_deref().unwrap_or_default(), &m.content);
                 messages.push(json!({
                     "role": "tool",
                     "tool_call_id": m.tool_call_id.clone().unwrap_or_default(),
-                    "content": m.content,
+                    "content": output.text,
                 }));
+                if let Some(data) = output.image {
+                    preview_images.push(json!({"type":"text","text":format!("Rendered FX preview from tool call {}. Inspect this image before committing.",m.tool_call_id.as_deref().unwrap_or_default())}));
+                    preview_images.push(json!({"type":"image_url","image_url":{"url":format!("data:image/png;base64,{data}")}}));
+                }
+                // Every outstanding tool call must have its result before a
+                // synthetic user image message can enter the conversation.
+                if req.messages.get(index + 1).is_none_or(|next| next.role != "tool") && !preview_images.is_empty() {
+                    messages.push(json!({"role":"user","content":std::mem::take(&mut preview_images)}));
+                }
                 continue;
             }
             messages.push(json!({ "role": m.role, "content": m.content }));
@@ -119,13 +130,26 @@ impl Provider for OpenAi {
                 });
             }
         }
-        if let Some(usage) = v.get("usage").filter(|u| u.is_object()) {
-            let in_tokens = usage.get("prompt_tokens").and_then(|x| x.as_u64()).unwrap_or(0);
-            let out_tokens = usage
-                .get("completion_tokens")
-                .and_then(|x| x.as_u64())
-                .unwrap_or(0);
-            out.push(StreamItem::Usage { in_tokens, out_tokens });
+        let usage = &v["usage"];
+        if let (Some(input_tokens), Some(output_tokens)) = (
+            usage["prompt_tokens"].as_u64(),
+            usage["completion_tokens"].as_u64(),
+        ) {
+            let details = &usage["prompt_tokens_details"];
+            out.push(StreamItem::Usage(TokenUsage {
+                input_tokens,
+                output_tokens,
+                total_tokens: usage["total_tokens"].as_u64().unwrap_or_else(|| input_tokens.saturating_add(output_tokens)),
+                cached_input_tokens: details["cached_tokens"].as_u64(),
+                cache_write_tokens: details["cache_write_tokens"].as_u64(),
+            }));
+        }
+        if let Some(reason) = v.pointer("/choices/0/finish_reason").and_then(Value::as_str) {
+            match reason {
+                "stop" | "tool_calls" | "function_call" => out.push(StreamItem::Done),
+                "length" | "content_filter" => out.push(StreamItem::Incomplete(reason.into())),
+                _ => {}
+            }
         }
         out
     }
@@ -133,8 +157,29 @@ impl Provider for OpenAi {
 
 #[cfg(test)]
 mod tests {
-    use super::OpenAi;
+    use super::{OpenAi, TokenUsage};
     use crate::runtime::provider::{ChatRequest, Msg, Provider, StreamItem};
+
+    #[test]
+    fn distinguishes_complete_tool_rounds_from_truncated_output() {
+        assert_eq!(OpenAi.parse_sse_line(r#"data: {"choices":[{"finish_reason":"tool_calls"}]}"#), vec![StreamItem::Done]);
+        assert_eq!(OpenAi.parse_sse_line(r#"data: {"choices":[{"finish_reason":"length"}]}"#), vec![StreamItem::Incomplete("length".into())]);
+    }
+
+    #[test]
+    fn fx_preview_images_follow_all_parallel_tool_results() {
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==";
+        let mut request = req("", vec![]);
+        for (id, name, content) in [("preview", "orion_fx_preview", serde_json::json!({"ok":true,"previewId":"p1","image":{"mimeType":"image/png","data":png}}).to_string()), ("scene", "orion_fx_get_scene", "{}".into())] {
+            request.messages.push(Msg {role:"tool".into(),content,tool_calls:None,tool_call_id:Some(id.into()),name:Some(name.into()),response_output:Vec::new()});
+        }
+        let body = OpenAi.body(&request);
+        assert_eq!(body["messages"][0]["role"], "tool");
+        assert!(!body["messages"][0]["content"].as_str().unwrap().contains(png));
+        assert_eq!(body["messages"][1]["tool_call_id"], "scene");
+        assert_eq!(body["messages"][2]["role"], "user");
+        assert_eq!(body["messages"][2]["content"][1]["image_url"]["url"], format!("data:image/png;base64,{png}"));
+    }
 
     fn req(system: &str, msgs: Vec<(&str, &str)>) -> ChatRequest {
         ChatRequest {
@@ -148,6 +193,7 @@ mod tests {
                     tool_calls: None,
                     tool_call_id: None,
                     name: None,
+                    response_output: Vec::new(),
                 })
                 .collect(),
             tools: vec![],
@@ -207,10 +253,13 @@ mod tests {
 
     #[test]
     fn parses_final_usage_chunk() {
-        let line = r#"data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":5}}"#;
+        let line = r#"data: {"choices":[],"usage":{"prompt_tokens":1200,"completion_tokens":12,"total_tokens":1212,"prompt_tokens_details":{"cached_tokens":1024,"cache_write_tokens":128},"completion_tokens_details":{"reasoning_tokens":5}}}"#;
         assert_eq!(
             OpenAi.parse_sse_line(line),
-            vec![StreamItem::Usage { in_tokens: 10, out_tokens: 5 }]
+            vec![StreamItem::Usage(TokenUsage {
+                input_tokens: 1200, output_tokens: 12, total_tokens: 1212,
+                cached_input_tokens: Some(1024), cache_write_tokens: Some(128),
+            })]
         );
     }
 
@@ -262,17 +311,19 @@ mod tests {
     fn body_serializes_assistant_tool_calls_and_tool_result() {
         let mut r = req("", vec![]);
         r.messages = vec![
-            Msg { role: "user".into(), content: "go".into(), tool_calls: None, tool_call_id: None, name: None },
+            Msg { role: "user".into(), content: "go".into(), tool_calls: None, tool_call_id: None, name: None, response_output: Vec::new() },
             Msg {
                 role: "assistant".into(),
                 content: "".into(),
                 tool_calls: Some(vec![crate::runtime::provider::ToolCall {
                     id: "call_1".into(), name: "orion_read_file".into(), arguments: "{\"path\":\"/x\"}".into(),
+                    gemini: None,
                 }]),
                 tool_call_id: None,
                 name: None,
+                response_output: Vec::new(),
             },
-            Msg { role: "tool".into(), content: "file body".into(), tool_calls: None, tool_call_id: Some("call_1".into()), name: Some("orion_read_file".into()) },
+            Msg { role: "tool".into(), content: "file body".into(), tool_calls: None, tool_call_id: Some("call_1".into()), name: Some("orion_read_file".into()), response_output: Vec::new() },
         ];
         let b = OpenAi.body(&r);
         let msgs = b["messages"].as_array().unwrap();

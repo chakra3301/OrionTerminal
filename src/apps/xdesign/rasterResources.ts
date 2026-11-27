@@ -21,11 +21,18 @@ function rasterMime(bytes: Uint8Array): string {
   throw new Error("Raster export supports PNG, JPEG, GIF and WebP images. Convert other image assets first.");
 }
 
-async function imageDataUrl(url: string, signal: AbortSignal): Promise<string> {
-  if (!localResource(url)) throw new Error("Import remote images locally before exporting. Unsupported image reference.");
+export async function loadRasterResource(url: string, signal: AbortSignal): Promise<{ bytes: Uint8Array; dataUrl: string }> {
+  signal.throwIfAborted();
+  if (!localResource(url)) throw new Error("Unsupported image reference. Use a local PNG, JPEG, GIF or WebP image under 20 MB.");
+  if (/^data:/i.test(url)) {
+    const binary = atob(url.slice(url.indexOf(",") + 1));
+    if (binary.length > MAX_IMAGE) throw new Error("Image exceeds 20MB.");
+    const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+    return { bytes, dataUrl: `data:${rasterMime(bytes)};base64,${btoa(binary)}` };
+  }
   const response = await fetch(url, { signal, redirect: "error" });
-  if (!response.ok || !response.body) throw new Error("Could not read an image for export.");
-  if (Number(response.headers.get("content-length")) > MAX_IMAGE) { await response.body.cancel(); throw new Error("Export image exceeds 20MB."); }
+  if (!response.ok || !response.body) throw new Error("Could not read the image.");
+  if (Number(response.headers.get("content-length")) > MAX_IMAGE) { await response.body.cancel(); throw new Error("Image exceeds 20MB."); }
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = []; let size = 0;
   try {
@@ -33,7 +40,7 @@ async function imageDataUrl(url: string, signal: AbortSignal): Promise<string> {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_IMAGE) throw new Error("Export image exceeds 20MB.");
+      if (size > MAX_IMAGE) throw new Error("Image exceeds 20MB.");
       chunks.push(value);
     }
   } finally { await reader.cancel().catch(() => undefined); reader.releaseLock(); }
@@ -42,7 +49,7 @@ async function imageDataUrl(url: string, signal: AbortSignal): Promise<string> {
   const mime = rasterMime(bytes);
   let binary = "";
   for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return `data:${mime};base64,${btoa(binary)}`;
+  return { bytes, dataUrl: `data:${mime};base64,${btoa(binary)}` };
 }
 
 export async function embedRasterResources(svg: string): Promise<string> {
@@ -58,7 +65,7 @@ export async function embedRasterResources(svg: string): Promise<string> {
       if (!href) throw new Error("An image has no source for export.");
       let data = cached.get(href);
       if (!data) {
-        data = await imageDataUrl(href, controller.signal);
+        data = (await loadRasterResource(href, controller.signal)).dataUrl;
         cached.set(href, data);
       }
       total += data.length * 0.75;

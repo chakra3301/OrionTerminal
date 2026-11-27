@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({ listeners: new Map<string, (e: any) => void>(), listen: vi.fn(), un: vi.fn(), send: vi.fn(), forget: vi.fn(), cancel: vi.fn(), surface: vi.fn(), route: vi.fn(), resolve: vi.fn(), providers: [] as unknown[] }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: m.listen }));
-vi.mock("@/lib/ipc", () => ({ ipc: { analysisWorkDir: async () => "/private/analysis-fixture", cliCancel: m.cancel, claudeCancel: m.cancel, runtimeCancel: m.cancel, cursorCancel: m.cancel } }));
+vi.mock("@/lib/ipc", () => ({ ipc: { analysisWorkDir: async () => "/private/analysis-fixture", cliCancel: m.cancel, claudeCancel: m.cancel, runtimeCancel: m.cancel } }));
 vi.mock("./dispatchSend", () => ({ dispatchResolved: m.send, forgetDispatch: m.forget, routeFor: m.route, providerSessionIdentity: (p: { id: string; kind: string; baseUrl: string; keyRef: string }) => JSON.stringify([p.id, p.kind, p.baseUrl, p.keyRef]) }));
 vi.mock("./resolveSend", () => ({ resolveSendFromStores: m.resolve }));
 vi.mock("@/store/providersStore", () => ({ useProvidersStore: { getState: () => ({ providers: m.providers }) } }));

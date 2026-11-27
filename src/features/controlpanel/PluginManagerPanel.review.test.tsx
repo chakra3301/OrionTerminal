@@ -2,9 +2,9 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-const m = vi.hoisted(() => ({ pick: vi.fn(), inspect: vi.fn(), install: vi.fn(), confirm: vi.fn(), refresh: vi.fn(), previous: vi.fn(), rollback: vi.fn(), hydrate: vi.fn(), remove: vi.fn() }));
+const m = vi.hoisted(() => ({ pick: vi.fn(), empPackage: vi.fn(), inspect: vi.fn(), install: vi.fn(), confirm: vi.fn(), refresh: vi.fn(), previous: vi.fn(), rollback: vi.fn(), hydrate: vi.fn(), remove: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: m.pick }));
-vi.mock("@/lib/ipc", () => ({ ipc: { pluginInspectDirectory: m.inspect, pluginPreviousVersion: m.previous } }));
+vi.mock("@/lib/ipc", () => ({ ipc: { pluginEmpPackage: m.empPackage, pluginInspectDirectory: m.inspect, pluginPreviousVersion: m.previous } }));
 vi.mock("@/components/ConfirmModal", () => ({ confirmAction: m.confirm }));
 import { PluginManagerPanel } from "./PluginManagerPanel";
 import { useCommunityPlugins } from "@/store/communityPluginStore";
@@ -21,6 +21,35 @@ beforeEach(() => {
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
+it("reviews the bundled EMP identity, fingerprint and service authority before installing", async () => {
+  const emp = { ...inspection, manifest: { ...record.manifest, id: "com.orion.emp", name: "EMP", permissions: ["localService:emp"] } };
+  m.empPackage.mockResolvedValue("/bundled/emp.orion-plugin"); m.inspect.mockResolvedValue(emp);
+  await act(async () => root.render(<PluginManagerPanel />));
+  await act(async () => { [...host.querySelectorAll("button")].find(b => b.textContent === "Add EMP")!.click(); await tick(); });
+  expect(m.pick).not.toHaveBeenCalled();
+  expect(m.inspect).toHaveBeenCalledWith("/bundled/emp.orion-plugin");
+  expect(m.confirm.mock.calls[0]![0].body).toContain(emp.fingerprint);
+  expect(m.confirm.mock.calls[0]![0].body).toContain("agents, local files, terminals and harness actions");
+  expect(m.install).toHaveBeenCalledWith("/bundled/emp.orion-plugin", emp, "manager-reviewed", false, null);
+});
+it("rejects a bundled package with an unexpected identity before consent or install", async () => {
+  m.empPackage.mockResolvedValue("/bundled/emp.orion-plugin");
+  await act(async () => root.render(<PluginManagerPanel />));
+  await act(async () => { [...host.querySelectorAll("button")].find(b => b.textContent === "Add EMP")!.click(); await tick(); });
+  expect(host.textContent).toContain("unexpected identity");
+  expect(m.confirm).not.toHaveBeenCalled(); expect(m.install).not.toHaveBeenCalled();
+});
+it("updates bundled EMP through review with the current installed version", async () => {
+  const current: InstalledCommunityPlugin = { ...record, manifest: { ...record.manifest, id: "com.orion.emp", name: "EMP", permissions: ["localService:emp"] }, grantedPermissions: ["localService:emp"] };
+  const next = { ...inspection, manifest: { ...current.manifest, version: "0.1.1" } };
+  useCommunityPlugins.setState({ installed: [current] });
+  m.empPackage.mockResolvedValue("/bundled/emp.orion-plugin"); m.inspect.mockResolvedValue(next);
+  await act(async () => root.render(<PluginManagerPanel />));
+  await act(async () => { [...host.querySelectorAll("button")].find(b => b.textContent === "Update EMP")!.click(); await tick(); });
+  expect(m.confirm.mock.calls[0]![0].title).toBe("Update EMP?");
+  expect(m.install).toHaveBeenCalledWith("/bundled/emp.orion-plugin", next, "manager-reviewed", false, current);
+  expect(m.pick).not.toHaveBeenCalled();
+});
 it("binds removal consent to the pre-dialog version and suppresses duplicate starts", async () => {
   useCommunityPlugins.setState({ installed: [record] });
   let finish!: (value: boolean) => void; m.confirm.mockImplementation(() => new Promise((r) => { finish = r; }));

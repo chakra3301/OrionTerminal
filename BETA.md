@@ -1,8 +1,8 @@
-# Orion Studio — Public alpha guide
+# Orion Studio — Alpha v1 guide
 
-An open-source alpha for macOS Apple Silicon. Expect rough edges, back up important work, and report reproducible problems. Choose **`v0.1.0-alpha.2`** for Orion Studio; older beta downloads predate these changes. Check the release's commit, checksum and [tested scope](docs/aaa-rebuild/2026-09-13-alpha-release-gates.md).
+Alpha v1 targets macOS on Apple Silicon. See the [release notes](docs/releases/v0.1.0-alpha.v1.md) for the current checkpoint and its tested scope. Back up important work before installing or upgrading.
 
-Download **`Orion-Studio_aarch64.dmg`** from the [Studio alpha release](https://github.com/chakra3301/OrionTerminal/releases/tag/v0.1.0-alpha.2). Existing installations keep the same bundle identifier and data directory. Quit Orion Terminal before opening Orion Studio; after confirming your work opens, remove the older application from Applications. The historical `v0.1.0-alpha.1` download retains its original name and checksum.
+Build from the `v0.1.0-alpha.v1` tag using the [source instructions](README.md#getting-started). The archived [Alpha 2 installer](https://github.com/chakra3301/OrionTerminal/releases/tag/v0.1.0-alpha.2) belongs to its own tag and checksum. Existing Studio installations use the same bundle identifier and data directory. Quit the earlier app before opening the new build.
 
 ---
 
@@ -11,14 +11,14 @@ Download **`Orion-Studio_aarch64.dmg`** from the [Studio alpha release](https://
 Personal builds are **ad-hoc signed but not notarized**, so macOS Gatekeeper may warn on first launch. A warning—or an ad-hoc signature—does not establish whether a download is safe. Only open builds from a source you trust.
 
 1. Open the `.dmg` and drag **Orion Studio** to **Applications**.
-2. First launch is blocked with an “unverified developer” warning. To get past it once:
+2. If macOS shows an “unverified developer” warning, use the app-specific approval for your version of macOS.
    - **macOS 14 Sonoma & earlier:** right-click the app → **Open** → confirm **Open**.
    - **macOS 15 Sequoia & later:** double-click once (it’s blocked), then **System Settings → Privacy & Security** → scroll down → **Open Anyway**.
 3. If macOS refuses approval, stop and report the exact warning. Do not disable Gatekeeper or remove quarantine to bypass it.
 
 Compare the downloaded alpha DMG's SHA-256 with its release's `SHA256SUMS.txt` (`shasum -a 256 <downloaded-file>`). A checksum detects a mismatch; it does not establish trust in the publisher.
 
-First launch is a glass **Username → Password** input, with arrow/Enter to continue or the **Skip sign-in** icon to skip. Sign-in can be enabled later in Control Panel; it is not encryption. Fresh profiles use the supplied stock wallpaper with animations **Off**, and enable only **Archives, Orion and XDesign**. Change animations in **Control Panel → Wallpaper** and enable additional apps in **Plugins**. The tour is optional from **Help**. Saved preferences/accounts are not reset.
+On first launch, enter a display name and choose a companion in **Welcome**. **Simple setup** provides the same choices with a regular form. The local lock is optional and can be enabled in **Control Panel → Sign-in**. Change wallpaper animations in **Control Panel → Wallpaper** and enable additional apps in **Plugins**. The tour is available in **Help**.
 
 > **Apple Silicon only.** This DMG is `aarch64` — it will not run on Intel Macs.
 
@@ -26,7 +26,7 @@ First launch is a glass **Username → Password** input, with arrow/Enter to con
 
 - **Shared AI** can use supported Claude/ChatGPT/Gemini CLI subscription accounts or explicitly configured API/local providers through **Control Panel → Providers**. Select the intended provider/model; API billing is separate from subscriptions. Model availability varies by account.
 - **Images:** eligible ChatGPT OAuth sessions can use native subscription image generation; explicitly configured OpenAI/Google image providers use their own billing. A connected chat account does not prove image entitlement.
-- **Inline editing/Tab completion** use the Anthropic API. **Cursor SDK**, **Hermes**, **Command/pi**, and verified web lookup have separate capability/account constraints. Read the [capability matrix](docs/setup-and-verification.md).
+- **Inline editing/Tab completion** use the Anthropic API. **Hermes**, **Command/pi**, and verified web lookup have separate capability/account constraints. Read the [capability matrix](docs/setup-and-verification.md).
 - **Background AI** defaults off. Opting in sends the described data to the selected provider; changing that provider changes the recipient. Disconnect retains credentials; shared CLI sign-out is a separate action.
 - **Orion code intelligence** (LSP) is optional:
   ```bash
@@ -40,21 +40,18 @@ These are test suggestions, not blanket acceptance. The [bounded alpha scope and
 
 - **Shell** — drag windows, `⌘K` Spotlight, dock, true fullscreen (`⌃⌘F`) and `⌃⌘Tab` to switch apps in fullscreen.
 - **Themes** — Control Panel → Appearance. Try Liquid, Minimal, BMW M and Ivory Keep. Toggle **Reduce transparency** to confirm it strips the glass.
-- **Archives 47** — notes, journal, `[[wikilinks]]`, databases, ask-your-archive search.
+- **Archives 47** — create linked notes, switch between Studio Original and Atlas, and import a 3D model into a mood board.
 - **Orion** — open a folder, edit with Monaco, live preview, terminal, inline Claude edits + Tab autocomplete.
-- **XDesign** — generate a design, extract a brand from a URL, edit on the canvas, export to HTML/PDF/PPTX.
-- **R.O.S.I.E.** — ask it to catch you up across apps.
+- **XDesign** — edit a Photo document or place a live FX scene in an Infinity project. Save and reopen the project to continue editing.
+- **R.O.S.I.E.** — type `/help` in chat to see available commands, or reopen a saved task.
 
 ## Known issues / limitations
 
 - Ad-hoc signed, not notarized → possible Gatekeeper prompt (see Install).
 - Apple-Silicon-only DMG; no Intel/Windows/Linux builds yet.
-- UI is dark-only (light theme cut for beta).
 - XDesign multiplayer is intentionally out of scope.
 - Advanced FX/shader/video export, website reconstruction and untested provider combinations remain **experimental**, not universal subscription parity.
-- Full VoiceOver/accessibility, real historical-user upgrades and broader recovery/streaming/provider coverage remain incomplete; these are not blanket release promises.
-- Remote CI and user-reported fresh Apple Silicon installation, core save/reopen/PNG export and ChatGPT onboarding passed at `86ec7cf`. The setup/default logic also had isolated native checks before the final visual simplification. The final minimal setup and titlebar status have not had another human smoke test; automated release checks are tied to the tagged commit.
-- Five native UNIC maintenance advisories remain in the selected target graph; no blocking advisories remained in the patched baseline audit.
+- The Mac review covered spoken Spotlight results and an upgrade from a seeded Alpha 2 profile. Wider VoiceOver, upgrades from real user profiles and broader provider/device coverage remain open.
 
 ## Licenses and included source
 

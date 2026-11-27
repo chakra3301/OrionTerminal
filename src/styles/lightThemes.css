@@ -24,7 +24,7 @@
   --xd-accent: var(--neon-cyan); --xd-accent-rgb: var(--neon-cyan-rgb);
   --light-accent: var(--neon-cyan); --light-accent-rgb: var(--neon-cyan-rgb);
   --work-shadow-popup: 0 16px 40px -12px #29344326, 0 2px 8px #29344312;
-  --r-sm: 6.8px; --r-md: 10.2px; --r-lg: 15.3px; --r-xl: 20.4px;
+  --r-sm: 2px; --r-md: 3px; --r-lg: 5px; --r-xl: 5px;
 }
 :root[data-theme="ivory-keep"] {
   --bg-0: #eae8e1; --bg-1: #f6f5ef; --bg-2: #fffef9; --bg-3: #ebe9e0;
@@ -57,7 +57,7 @@
 :root[data-color-mode="light"] body .cp-surface .ot-theme-card.active { background: var(--bg-2); border-color: var(--glass-border-bright); }
 :root[data-color-mode="light"] body .xd-root { --xd-bg: var(--work-raised); --xd-accent: var(--light-accent); --xd-accent-rgb: var(--light-accent-rgb); --bg-3: var(--work-selected); --t-faint: var(--work-muted); }
 :root[data-color-mode="light"] body .hm-shell { --accent: var(--neon-yellow); --accent-rgb: var(--neon-yellow-rgb); --c-working: var(--neon-yellow); --c-done: var(--neon-green); --c-error: var(--neon-magenta); --c-paused: var(--neon-yellow); }
-:root[data-color-mode="light"] body .cc-root { --cc-gold: var(--neon-yellow); --cc-gold-rgb: var(--neon-yellow-rgb); --cc-chrome: var(--bg-0); --cc-card: var(--bg-2); }
+:root[data-color-mode="light"] body .cc-root { --cc-gold: var(--neon-yellow); --cc-gold-rgb: var(--neon-yellow-rgb); }
 
 :root[data-color-mode="light"] body :is(.ot-model-select, .cp-input, .ot-settings-input, .ot-mcp-input, .ot-prompt-input, .ar-search, .ar-notes-search, .rl-scan-field, .cc-input, .xd-num, .xd-color-input) { background: var(--bg-2); color: var(--t-primary); border-color: var(--glass-border-bright); }
 :root[data-color-mode="light"] body :is(.ot-claude-input, .ot-rosie-input) textarea { background: var(--bg-2); color: var(--t-primary); border-color: var(--glass-border-bright); }
@@ -93,12 +93,6 @@
 /* These controls are composited over unmodified photography / shader output. */
 :root[data-color-mode="light"] body :is(.ar-media-delete, .ar-media-fav, .ar-mood-tile-remove, .xd-fx-perf) { color: #fff; }
 :root[data-color-mode="light"] body .ar-media-fav.active { color: #ffe18b; }
-:root[data-color-mode="light"] body .ot-themed-border[data-border="metal"] { --ot-metal-rim: #697983; }
-:root[data-color-mode="light"] body .ot-themed-border[data-border="metal"][data-finish="gold"] { --ot-metal-rim: #927132; }
-:root[data-color-mode="light"] body .ot-themed-border[data-border="beam"] .ot-border-still { border-color: var(--neon-cyan); box-shadow: none; }
-:root[data-color-mode="light"] body .ot-themed-border[data-border="beam"] .ot-border-still[data-palette="sunset"] { border-color: var(--neon-magenta); }
-:root[data-color-mode="light"] body .ot-themed-border[data-border="beam"] .ot-border-still[data-palette="mono"] { border-color: var(--t-secondary); }
-:root[data-color-mode="light"] body .ot-themed-border[data-border="beam"] .ot-border-still[data-palette="colorful"] { border-color: var(--neon-violet); }
 
 :root[data-color-mode="light"] body:has(.cp-overlay) .ot-welcome { visibility: hidden; }
 :root[data-color-mode="light"] body .ot-window.unfocused { opacity: 1; filter: none; box-shadow: 0 12px 40px -16px #29344330; }
@@ -126,7 +120,6 @@
   /* Unsupported preference queries must not gate the default material. */
     :root[data-color-mode="light"]:not(.ot-reduce-glass) {
       --light-glass-surface: color-mix(in srgb, var(--light-material) 22%, transparent);
-      --light-glass-popover: color-mix(in srgb, var(--bg-2) 58%, transparent);
       --light-glass-rail: color-mix(in srgb, var(--bg-0) 16%, transparent);
       --light-glass-chrome: color-mix(in srgb, var(--bg-2) 8%, transparent);
       --light-glass-card: color-mix(in srgb, var(--bg-2) 12%, transparent);
@@ -141,8 +134,7 @@
       --light-glass-edge: inset 0 1px 0 #ffffff4d;
     }
     :root[data-color-mode="light"]:not(.ot-reduce-glass) body :is(
-      .ot-window, .cp-surface, .ot-menubar, .ot-spotlight,
-      .ot-prompt-card, .ot-rosie-panel, .ot-welcome-card, .ot-companion-bubble
+      .ot-window, .cp-surface, .ot-menubar, .ot-rosie-panel, .ot-welcome-card, .ot-companion-bubble
     ) {
       background: var(--light-glass-surface);
       backdrop-filter: var(--light-glass-backdrop);
@@ -156,7 +148,7 @@
       box-shadow: var(--light-glass-edge), var(--shadow-window);
     }
     :root[data-color-mode="light"]:not(.ot-reduce-glass) body :is(
-      .ot-window-body, .ar-main, .ar-today, .ar-notes, .or-app, .or-home,
+      .ot-window-body, .ar-main, .ar-today, .ar-notes, .or-home,
       .note-page, .ar-notes-editor, .ar-journal-editor, .ar-projects-editor,
       .ot-workspace, .ot-panel, .ot-panel-body, .xd-root-home, .cp-main, .cp-main-body
     ) { background: var(--light-glass-body); }
@@ -197,18 +189,9 @@
       backdrop-filter: none;
       -webkit-backdrop-filter: none;
     }
-    :root[data-color-mode="light"]:not(.ot-reduce-glass) body :is(
-      .ot-ctx-menu, .ot-ctxpick, .or-home-menu, .xd-home-menu, .xd-home-start-menu
-    ) {
-      background: var(--light-glass-popover);
-      backdrop-filter: var(--light-glass-backdrop);
-      -webkit-backdrop-filter: var(--light-glass-backdrop);
-    }
-
   @media (prefers-reduced-transparency: reduce) {
     :root[data-color-mode="light"]:not(.ot-reduce-glass) {
       --light-glass-surface: var(--bg-1);
-      --light-glass-popover: var(--bg-2);
       --light-glass-rail: var(--bg-0);
       --light-glass-chrome: var(--bg-1);
       --light-glass-card: var(--bg-2);

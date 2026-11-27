@@ -1,7 +1,7 @@
 {
   "name": "orion-terminal",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.0-alpha.v1",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
@@ -9,6 +9,10 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "orion:web": "vite --mode orion",
+    "orion:build-web": "vite build --mode orion",
+    "orion:dev": "ORION_APP_TARGET=orion tauri dev --features tauri/macos-private-api --config src-tauri/tauri.orion.conf.json --config src-tauri/tauri.orion.dev.conf.json -- --locked",
+    "orion:app": "ORION_APP_TARGET=orion tauri build --bundles app --features tauri/macos-private-api --config src-tauri/tauri.orion.conf.json -- --locked",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
@@ -21,12 +25,16 @@
     "sync:pptx-browser": "node scripts/sync-pptx-browser.mjs",
     "licenses:prepare": "python3 scripts/sync-license-materials.py",
     "licenses:check": "node scripts/check-distribution-licenses.mjs",
-    "audit:production": "npm audit --omit=dev --audit-level=high && npm audit --omit=dev --audit-level=high --prefix resources/cursor-runtime",
-    "audit:all": "npm audit && npm audit --prefix resources/cursor-runtime",
+    "audit:production": "npm audit --omit=dev --audit-level=high",
+    "audit:all": "npm audit",
     "audit:native": "cd src-tauri && cargo audit",
     "audit:native:target": "node scripts/audit-native.mjs",
     "test:native-policy": "node scripts/mcp-policy-smoke.mjs",
     "optimize:characters": "node scripts/optimize-characters.mjs",
+    "xdesign:web": "vite --mode xdesign",
+    "xdesign:build-web": "tsc && vite build --mode xdesign",
+    "xdesign:dev": "ORION_APP_TARGET=xdesign tauri dev --features tauri/macos-private-api --config src-tauri/tauri.xdesign.conf.json --config src-tauri/tauri.xdesign.dev.conf.json",
+    "xdesign:build": "ORION_APP_TARGET=xdesign tauri build --features tauri/macos-private-api --config src-tauri/tauri.xdesign.conf.json",
     "test:xdesign:fidelity": "node scripts/run-xdesign-fidelity.mjs",
     "test:xdesign:photoshop": "node scripts/run-xdesign-photoshop.mjs"
   },
@@ -52,13 +60,12 @@
     "@xterm/addon-webgl": "^0.19.0",
     "@xterm/xterm": "^6.0.0",
     "acorn": "8.18.0",
-    "border-beam": "1.3.0",
     "cmdk": "^1.1.1",
+    "fflate": "0.8.3",
     "fuse.js": "^7.3.0",
     "highlight.js": "^11.11.1",
     "jszip": "3.10.1",
     "lucide-react": "^0.475.0",
-    "metal-fx": "2.0.10",
     "monaco-editor": "0.56.0",
     "polygon-clipping": "^0.15.7",
     "react": "~19.2.5",
@@ -73,8 +80,7 @@
     "ulid": "^2.3.0",
     "valibot": "1.5.0",
     "vue": "3.5.43",
-    "zustand": "^5.0.3",
-    "fflate": "0.8.3"
+    "zustand": "^5.0.3"
   },
   "overrides": {
     "monaco-editor": {
@@ -104,7 +110,6 @@
     "node": ">=22.13.0"
   },
   "devDependencies": {
-    "@cursor/sdk": "1.1.0",
     "@gltf-transform/core": "^4.3.0",
     "@gltf-transform/extensions": "^4.4.0",
     "@gltf-transform/functions": "^4.4.0",

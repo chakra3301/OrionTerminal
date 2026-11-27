@@ -22,6 +22,7 @@ import {
 import { ClaudeChat, type ClaudeChatMessage } from "@/components/ClaudeChat";
 import { useAppConfig, resolveConfig, appFirstTurnPreamble, appAllowedTools } from "@/store/appConfigStore";
 import { useAppChat, registerStream, forgetStream } from "@/store/appChatStore";
+import { forkAppChat, persistAppChat, persistAppTurn, persistCurrentAppChat, refreshAppRun, resumeAppTurn, steerAppTurn } from "@/features/agents/appChatSessions";
 import { useModelPrefs } from "@/store/modelPrefsStore";
 import { dispatchSend, dispatchCancel, toRuntimeHistory } from "@/features/agents/dispatchSend";
 import { useArchives, type ArchivesView } from "@/apps/archives/useArchives";
@@ -30,7 +31,7 @@ import { useNotesStore } from "@/store/notesStore";
 import { setNoteNavigator } from "@/lib/orionProtocol";
 import { useAssetsStore } from "@/store/assetsStore";
 import { useMoodBoardsStore } from "@/store/moodBoardsStore";
-import { listAllChats, upsertChat } from "@/lib/db";
+import { listAllChats } from "@/lib/db";
 import { scheduleReindex } from "@/lib/embeddingIndexer";
 import { watchArchiveCaptionChanges } from "@/lib/archiveCaptionEvents";
 import { log } from "@/lib/log";
@@ -196,21 +197,7 @@ export function ArchivesApp() {
     const id = setTimeout(() => {
       const wasNew = !knownChatIds.has(thread.threadId);
       knownChatIds.add(thread.threadId);
-      void upsertChat({
-        id: thread.threadId,
-        title: thread.title || thread.messages[0]?.content.slice(0, 80) || "Untitled",
-        messages_json: JSON.stringify(thread.messages),
-        searchable_text: thread.messages
-          .map((m) => m.content)
-          .filter(Boolean)
-          .join("\n"),
-        session_id: thread.sessionId,
-        project_id: null,
-        total_cost_usd: thread.totalCostUsd,
-        origin: "archives",
-        created_at: thread.createdAt,
-        updated_at: thread.updatedAt,
-      });
+      void persistAppChat("archives", thread);
       scheduleReindex("chat", thread.threadId, () => {
         const cur = useAppChat.getState().threads.archives;
         if (!cur || cur.threadId !== thread.threadId) return null;
@@ -230,31 +217,49 @@ export function ArchivesApp() {
   }, [thread, setCounts]);
 
   const handleSend = async (text: string) => {
-    appendUser("archives", text);
     const chatId = thread.threadId;
+    const current = useAppChat.getState().threads.archives;
+    if (current.threadId !== chatId || current.running) return false;
+    appendUser("archives", text);
     registerStream(chatId, "archives");
-    beginAssistant("archives", chatId);
+    const replyId = beginAssistant("archives", chatId);
+    const turnId = useAppChat.getState().threads.archives.messages.at(-2)?.id;
     try {
-      const isFirstTurn = !thread.sessionId;
-      const preamble = appFirstTurnPreamble("archives");
-      const prompt = isFirstTurn && preamble
-        ? `${preamble}\n\n---\n\n${text}`
-        : text;
       await dispatchSend({
         chatId,
         value: useModelPrefs.getState().modelFor("archives"),
-        prompt,
+        prompt: text,
         history: toRuntimeHistory(useAppChat.getState().threads.archives.messages),
+        freshPreamble: appFirstTurnPreamble("archives"),
+        memory: { app: "archives", text },
+        learnFrom: text,
         projectRoot: null,
         sessionId: thread.sessionId,
         imagePath: null,
         extra: { allowedTools: appAllowedTools("archives") },
+        checkpoint: () => persistAppTurn("archives", chatId, replyId),
       });
     } catch (e) {
       log.error("archives chat send failed", e);
       forgetStream(chatId);
-      setError("archives", e instanceof Error ? e.message : String(e));
+      if (useAppChat.getState().threads.archives.threadId === chatId) {
+        setError("archives", e instanceof Error ? e.message : String(e));
+      }
+      await refreshAppRun("archives", chatId, turnId);
+      return false;
     }
+    return useAppChat.getState().threads.archives.threadId === chatId && !useAppChat.getState().threads.archives.error;
+  };
+
+  const resume = () => {
+    const prompt = thread.messages.find(message => message.id === thread.resumableTurnId);
+    if (!prompt) return;
+    void resumeAppTurn("archives", thread.threadId, {
+      value: useModelPrefs.getState().modelFor("archives"),
+      freshPreamble: appFirstTurnPreamble("archives"),
+      memory: { app: "archives", text: prompt.content },
+      extra: { allowedTools: appAllowedTools("archives") },
+    });
   };
 
   // Let other Archives surfaces (Brain graph) push a prompt into this chat.
@@ -272,7 +277,7 @@ export function ArchivesApp() {
   const chatMessages: ClaudeChatMessage[] = thread.messages.map((m) => ({
     id: m.id,
     role: m.role,
-    content: m.content,
+    content: m.steering ? `Steering · ${m.content}` : m.content,
     pending: m.pending,
   }));
 
@@ -283,6 +288,10 @@ export function ArchivesApp() {
   const chatRef = useRef<ImperativePanelHandle>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [chatOpen, setChatOpen] = useState(true);
+  const chatOpenRequest = useArchives(state => state.chatOpenRequest);
+  useEffect(() => {
+    if (chatOpenRequest) chatRef.current?.expand();
+  }, [chatOpenRequest]);
 
   // When a mood board is open, the drop overlay surfaces the board name so
   // the user knows their drop also adds to that board.
@@ -403,10 +412,23 @@ export function ArchivesApp() {
               placeholder={thread.error ?? "Ask the archive…"}
               messages={chatMessages}
               running={thread.running}
+              sessionScope={thread.threadId}
+              sessionOwnerId={thread.threadId}
+              persistFollowUpChat={createOnly => persistCurrentAppChat("archives", thread.threadId, createOnly)}
+              turnError={thread.error}
+              composerAccessory={() => (thread.error || thread.resumableTurnId) && <div className="ot-agent-notice ot-agent-resume">
+                {thread.error && <div role="status">{thread.error}</div>}
+                {thread.resumableTurnId && <button type="button" onClick={resume}>Resume saved run</button>}
+              </div>}
               cost={thread.totalCostUsd}
               onSend={handleSend}
+              onSteer={thread.steeringReady && !thread.queuedSteering ? text => steerAppTurn("archives", thread.threadId, text) : undefined}
+              queuedSteering={thread.queuedSteering}
+              unsentSteering={thread.unsentSteering}
+              clearUnsentSteering={() => useAppChat.getState().clearUnsentSteering("archives", thread.threadId)}
               onCancel={handleCancel}
               onNewChat={() => newThread("archives")}
+              onFork={messageId => forkAppChat("archives", messageId)}
             />
           </div>
         </Panel>

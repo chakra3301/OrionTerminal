@@ -18,7 +18,7 @@ function wrap(doc: Document, bridge: string, guard: boolean): string {
   doc.head.prepend(charset, csp, referrer, data); doc.body.append(bootstrap);
   return "<!doctype html>\n" + doc.documentElement.outerHTML;
 }
-function guardBridge(sessionId: string, html: string): string {
+function guardBridge(sessionId: string, html: string, colorScheme?: "light" | "dark"): string {
   return `(() => {
     const channel = "orion-plugin-rpc", version = 1, sessionId = ${json(sessionId)};
     const frame = document.createElement("iframe");
@@ -26,6 +26,11 @@ function guardBridge(sessionId: string, html: string): string {
     frame.referrerPolicy = "no-referrer";
     frame.allow = "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'";
     frame.style.cssText = "border:0;width:100%;height:100%;display:block";
+    const matchScheme = (scheme) => {
+      document.documentElement.style.colorScheme = scheme;
+      frame.style.colorScheme = scheme;
+    };
+    ${colorScheme ? `matchScheme(${json(colorScheme)});` : ""}
     frame.srcdoc = ${json(html)};
     const events = new Set(["ready", "gesture", "request", "runtime-error"]);
     addEventListener("message", (event) => {
@@ -35,13 +40,17 @@ function guardBridge(sessionId: string, html: string): string {
         parent.postMessage({ channel, version, sessionId, type: "runtime-error", message: String(data.error).slice(0,300) }, "*"); return;
       }
       if (data.channel !== channel || data.version !== version || data.sessionId !== sessionId) return;
-      if (event.source === parent && (data.type === "response" || data.type === "appearance")) frame.contentWindow?.postMessage(data, "*");
+      if (${!!colorScheme} && event.source === parent && data.type === "appearance"
+        && ["light", "dark"].includes(data.appearance?.colorScheme)) {
+        matchScheme(data.appearance.mode === "orion" ? data.appearance.colorScheme : "normal");
+      }
+      if (event.source === parent && (data.type === "response" || data.type === "appearance" || data.type === "localService-event")) frame.contentWindow?.postMessage(data, "*");
       else if (event.source === frame.contentWindow && events.has(data.type)) parent.postMessage(data, "*");
     });
     document.body.append(frame);
   })();`;
 }
-export function preparePluginDocuments(content: string, kind: "ui" | "background", bridge: string, sessionId: string): { guard: string; content: string } {
+export function preparePluginDocuments(content: string, kind: "ui" | "background", bridge: string, sessionId: string, colorScheme?: "light" | "dark"): { guard: string; content: string } {
   const doc = new DOMParser().parseFromString(kind === "ui" ? content : "<!doctype html><html><head></head><body></body></html>", "text/html");
   doc.querySelectorAll("#xd-preview-payload, #xd-preview-bridge, #xd-preview-csp, base, meta[http-equiv], iframe, object, embed, script[src], link[href]").forEach((node) => node.remove());
   doc.querySelectorAll("a[href]").forEach((node) => node.removeAttribute("href"));
@@ -66,5 +75,6 @@ export function preparePluginDocuments(content: string, kind: "ui" | "background
   }
   const inner = wrap(doc, kind === "background" ? `${bridge}\n;(0,eval)(${json(content)});` : bridge, false);
   const guard = new DOMParser().parseFromString("<!doctype html><html><head><style>html,body{margin:0;height:100%;overflow:hidden}</style></head><body></body></html>", "text/html");
-  return { content: inner, guard: wrap(guard, guardBridge(sessionId, inner), true) };
+  // Matching both iframe schemes avoids the browser's opaque canvas fallback.
+  return { content: inner, guard: wrap(guard, guardBridge(sessionId, inner, skin ? colorScheme : undefined), true) };
 }

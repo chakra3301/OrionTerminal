@@ -20,7 +20,8 @@ describe("notch preferences", () => {
   });
   it("retains encoded custom provider identities and rejects malformed IDs", () => {
     const id = providerMetricId('tenant/one"two');
-    expect(normalizeNotch({ version: 3, metrics: [id, "provider:%zz", id, "provider:", "cpu"] }).metrics).toEqual([id, "cpu"]);
+    const retired = providerMetricId("builtin:cursor-sdk");
+    expect(normalizeNotch({ version: 3, metrics: [id, "provider:%zz", retired, id, "provider:", "cpu"] }).metrics).toEqual([id, "cpu"]);
   });
   it("deduplicates and filters without losing user order", () => {
     expect(normalizeNotch({ metrics: ["memory", "garbage", "memory", "cpu"] }).metrics).toEqual(["memory", "cpu"]);

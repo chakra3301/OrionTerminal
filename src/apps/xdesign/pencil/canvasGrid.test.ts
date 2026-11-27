@@ -5,11 +5,13 @@ import { SkiaRenderer } from "@open-pencil/core/canvas";
 import { getCanvasKit } from "@open-pencil/core/canvaskit";
 import { renderNodesToImage } from "@open-pencil/core/io";
 import type { CanvasKit, Image } from "canvaskit-wasm";
+import { appearanceVariables } from "@/standalone/shared/appearance";
 import { installCanvasGrid } from "./canvasGrid";
 import { createNativeRenderer, destroyNativeRenderer } from "./nativeRendererLifecycle";
 import { serializeGraph } from "./document";
 
-let ck: CanvasKit, editor: Editor, renderer: SkiaRenderer, restore: () => void, background: string;
+let ck: CanvasKit, editor: Editor, renderer: SkiaRenderer, restore: () => void;
+let palette: Record<string, string>;
 const pixel = (image: Image, x: number, y: number) => [...image.readPixels(x, y, {
   width: 1, height: 1, alphaType: ck.AlphaType.Unpremul, colorType: ck.ColorType.RGBA_8888, colorSpace: ck.ColorSpace.SRGB,
 })!];
@@ -20,8 +22,8 @@ const viewportPixel = (x: number, y: number) => {
 const render = () => renderer.renderFromEditorState(editor.state, editor.graph, editor.textEditor, 160, 160, false);
 beforeAll(async () => { ck = await getCanvasKit(); });
 beforeEach(() => {
-  background = "#1e1e1e";
-  vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: () => background }));
+  palette = { "--xd-canvas-base": "#1e1e1e" };
+  vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: (property: string) => palette[property] ?? "" }));
   editor = createEditor();
   restore = installCanvasGrid(editor, {} as HTMLElement);
   renderer = new SkiaRenderer(ck, ck.MakeSurface(160, 160)!);
@@ -65,13 +67,32 @@ describe("workspace grid on the actual Skia viewport", () => {
     renderer = new SkiaRenderer(ck, ck.MakeSurface(160, 160)!);
     editor.setCanvasKit(ck, renderer);
     expect(renderer.drawNodeStroke).not.toBe(SkiaRenderer.prototype.drawNodeStroke);
-    background = "#eeeeee"; render();
+    palette["--xd-canvas-base"] = "#eeeeee"; render();
     expect(viewportPixel(20, 20)).toEqual([238, 238, 238, 255]);
     expect(viewportPixel(40, 20)[0]).toBeLessThan(238);
     restore();
     expect(renderer.drawNodeStroke).toBe(SkiaRenderer.prototype.drawNodeStroke);
     render();
     expect(viewportPixel(40, 20)).toEqual(viewportPixel(20, 20));
+  });
+  it("renders the standalone background and selection colors from Settings in both materials", () => {
+    const node = editor.graph.createNode("RECTANGLE", editor.state.currentPageId, { x: 20, y: 20, width: 80, height: 80 });
+    editor.state.selectedIds = new Set([node.id]);
+    const defaultSelection = [...renderer.selColor()];
+    const paint = vi.spyOn(renderer.selectionPaint, "setColor");
+    for (const [background, accent, frosted, expected] of [
+      ["#263846", "#62e987", true, [38, 56, 70, 255]],
+      ["#e8d9b9", "#8144bf", false, [232, 217, 185, 255]],
+    ] as const) {
+      palette = appearanceVariables({ background, accent, frosted, tint: .22 }, "xdesign");
+      render();
+      expect(viewportPixel(110, 110)).toEqual(expected);
+      expect(paint).toHaveBeenCalledWith(ck.parseColorString(accent));
+      paint.mockClear();
+      renderer.renderFromEditorState(editor.state, editor.graph, editor.textEditor, 160, 160, false, "overlays");
+      expect(paint).toHaveBeenCalledWith(ck.parseColorString(accent));
+      expect([...renderer.selColor()]).toEqual(defaultSelection);
+    }
   });
   it("restores the native clear even when presentation throws", () => {
     const getCanvas = renderer.surface.getCanvas;

@@ -1,143 +1,41 @@
-/**
- * Custom-shader editor — Monaco (lazy, own chunk) + live GLSL validation
- * against the real wrapper + "ask Claude" generation. Opens from the
- * inspector of a Custom shader layer.
- */
-
-import { lazy, Suspense, useState } from "react";
-import { useEditorTheme } from "@/apps/orion/editorAppearance";
-import { defineEditorThemes } from "@/apps/orion/monacoTheme";
-import { X, Check, Sparkles } from "lucide-react";
-import { OrionOrb } from "@/components/effects/OrionOrb";
-import { useFxStore } from "./fxStore";
-import { validateFxShader } from "./compositor";
-import { generateFxShader } from "./fxClaude";
-import { toast } from "@/store/toastStore";
-import { log } from "@/lib/log";
-
-const Monaco = lazy(() => import("@monaco-editor/react"));
-
-export function FxShaderModal({
-  layerId,
-  initialCode,
-  onClose,
-}: {
-  layerId: string;
-  initialCode: string;
-  onClose: () => void;
-}) {
-  const editorTheme = useEditorTheme();
-  const [code, setCode] = useState(initialCode);
-  const [error, setError] = useState<string | null>(null);
-  const [ok, setOk] = useState(false);
-  const [prompt, setPrompt] = useState("");
-  const [generating, setGenerating] = useState(false);
-
-  const validate = (src: string): boolean => {
-    const err = validateFxShader(src);
-    setError(err);
-    setOk(!err);
-    return !err;
-  };
-
-  const apply = () => {
-    if (!validate(code)) return;
-    useFxStore.getState().setParam(layerId, "code", code);
-    onClose();
-  };
-
-  const generate = () => {
-    const p = prompt.trim();
-    if (!p || generating) return;
-    setGenerating(true);
-    setError(null);
-    generateFxShader(p, code)
-      .then((body) => {
-        setCode(body);
-        validate(body);
-      })
-      .catch((e) => {
-        log.error("fx shader gen", e);
-        toast.error("Shader generation failed", {
-          body: e instanceof Error ? e.message : String(e),
-        });
-      })
-      .finally(() => setGenerating(false));
-  };
-
-  return (
-    <div className="xd-fx-modal-scrim" onClick={onClose}>
-      <div className="xd-fx-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="xd-fx-modal-head">
-          <span>Custom shader — vec4 fxMain(vec2 uv)</span>
-          <button type="button" onClick={onClose} aria-label="Close">
-            <X size={14} />
-          </button>
-        </div>
-        <div className="xd-fx-modal-claude">
-          <input
-            type="text"
-            className="xd-fx-text"
-            placeholder="Describe an effect — e.g. “melting VHS glitch with magenta ghosting”"
-            value={prompt}
-            disabled={generating}
-            onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") generate();
-            }}
-          />
-          <button
-            type="button"
-            className="xd-fx-modal-gen"
-            disabled={generating || !prompt.trim()}
-            onClick={generate}
-          >
-            {generating ? (
-              <OrionOrb size={20} state="working" accent="var(--neon-magenta)" />
-            ) : (
-              <Sparkles size={13} />
-            )}
-            Generate
-          </button>
-        </div>
-        <div className="xd-fx-modal-editor">
-          <Suspense fallback={<div className="xd-fx-modal-loading">Loading editor…</div>}>
-            <Monaco
-              height="100%"
-              language="cpp"
-              theme={editorTheme}
-              beforeMount={defineEditorThemes}
-              value={code}
-              onChange={(v) => {
-                setCode(v ?? "");
-                setOk(false);
-                setError(null);
-              }}
-              options={{
-                minimap: { enabled: false },
-                fontSize: 12,
-                lineNumbers: "on",
-                scrollBeyondLastLine: false,
-                wordWrap: "on",
-              }}
-            />
-          </Suspense>
-        </div>
-        {error && <pre className="xd-fx-modal-err">{error}</pre>}
-        {ok && !error && (
-          <div className="xd-fx-modal-ok">
-            <Check size={12} /> compiles clean
-          </div>
-        )}
-        <div className="xd-fx-modal-foot">
-          <button type="button" className="xd-fx-modal-btn" onClick={() => validate(code)}>
-            Validate
-          </button>
-          <button type="button" className="xd-fx-modal-btn primary" onClick={apply}>
-            Apply
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+import {lazy,Suspense,useState,useEffect,useRef} from 'react';
+import {useEditorTheme} from '@/apps/orion/editorAppearance';
+import {defineEditorThemes} from '@/apps/orion/monacoTheme';
+import {X,Check,Plus,Trash2,ArrowUp,ArrowDown} from 'lucide-react';
+import {useFxStore} from './fxStore';
+import {validateFxShader} from './compositor';
+import {generateFxShader} from './fxClaude';
+import {customConfig,readCustomLibrary,saveCustomEffect,writeCustomLibrary,type FxCustomConfig,type FxCustomSaved} from './fxCustom';
+import {FX_VERTEX_SRC,type FxParamSpec} from './fxModel';
+import {FxValueInput} from './FxValueInput';
+import {toast} from '@/store/toastStore';
+const Monaco=lazy(()=>import('@monaco-editor/react'));
+export function FxShaderModal({layerId,initialCode,onClose}:{layerId:string;initialCode:string;onClose:()=>void}){
+ const modalRef=useRef<HTMLDivElement>(null);
+ useEffect(()=>{const previous=document.activeElement as HTMLElement|null;modalRef.current?.querySelector<HTMLButtonElement>('button')?.focus();return()=>previous?.focus();},[]);
+ const theme=useEditorTheme(),layer=useFxStore.getState().scene.layers.find(l=>l.id===layerId)!;
+ const initial=customConfig(layer);
+ const [config,setConfig]=useState<FxCustomConfig>(()=>({...initial,passes:initial.passes.length?initial.passes:[{id:'pass0',name:'Main',code:initialCode,vertex:FX_VERTEX_SRC,resolution:1,previousFrame:false}]}));
+ const [index,setIndex]=useState(0),[stage,setStage]=useState<'fragment'|'vertex'>('fragment'),[error,setError]=useState<string|null>(null),[ok,setOk]=useState(false),[prompt,setPrompt]=useState(''),[generating,setGenerating]=useState(false),[library,setLibrary]=useState<FxCustomSaved[]>(readCustomLibrary),[saveName,setSaveName]=useState(layer.name),[controlName,setControlName]=useState('amount'),[controlType,setControlType]=useState('number');
+ const [savedParams,setSavedParams]=useState(layer.params);
+ const pass=config.passes[index]??config.passes[0]!;
+ const change=(next:FxCustomConfig)=>{setConfig(next);setError(null);setOk(false);};
+ const patchPass=(patch:Partial<typeof pass>)=>change({...config,passes:config.passes.map((p,i)=>i===index?{...p,...patch}:p)});
+ const validate=()=>{for(const [i,p] of config.passes.entries()){const err=validateFxShader(p.code,{controls:config.controls,vertex:p.vertex});if(err){setIndex(i);setError(`${p.name}: ${err}`);setOk(false);return false;}}setError(null);setOk(true);return true;};
+ const params=()=>({...savedParams,code:config.passes[0]!.code,shaderConfig:JSON.stringify(config),...Object.fromEntries(config.controls.map(p=>[p.key,savedParams[p.key]??p.default]))});
+ const apply=()=>{if(!validate())return;useFxStore.getState().setParams(layerId,params());onClose();};
+ const move=(dir:number)=>{const target=index+dir;if(target<0||target>=config.passes.length)return;const passes=[...config.passes];[passes[index],passes[target]]=[passes[target]!,passes[index]!];change({...config,passes});setIndex(target);};
+ const addControl=()=>{const key=controlName.trim().replace(/[^\w]/g,'_');if(!/^[A-Za-z_]\w*$/.test(key)||config.controls.some(p=>p.key===key)){setError('Use a unique GLSL identifier beginning with a letter.');return;}let p:FxParamSpec=controlType==='color'?{key,label:key,type:'color',default:'#ffffff',alpha:true}:controlType==='vector'?{key,label:key,type:'vector',default:[0,0],min:-1,max:1,step:.01}:controlType==='boolean'?{key,label:key,type:'boolean',default:0}:controlType==='gradient'?{key,label:key,type:'gradient',default:'[{"offset":0,"color":"#000000"},{"offset":1,"color":"#ffffff"}]'}:{key,label:key,type:'number',default:.5,min:0,max:1,step:.01};const next=customConfig({params:{shaderConfig:JSON.stringify({...config,controls:[...config.controls,p]})}});if(next.controls.length!==config.controls.length+1){setError('That identifier is reserved by the shader wrapper.');return;}change({...config,controls:next.controls});};
+ const updateControl=(i:number,patch:Partial<FxParamSpec>)=>change({...config,controls:config.controls.map((p,j)=>j===i?{...p,...patch} as FxParamSpec:p)});
+ const generate=async()=>{if(!prompt.trim()||generating)return;setGenerating(true);try{const code=await generateFxShader(prompt,pass.code);patchPass({code});setStage('fragment');}catch(e){toast.error('Shader generation failed',{body:String(e)});}finally{setGenerating(false);}};
+ return <div className="xd-fx-modal-scrim" onClick={onClose}><div ref={modalRef} className="xd-fx-modal xd-fx-shader-workbench" role="dialog" aria-modal="true" aria-label="Custom effect editor" onClick={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==='Tab'){const nodes=[...modalRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')??[]].filter(n=>n.getClientRects().length);const first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){e.preventDefault();validate();}if(e.key==='Escape'){e.stopPropagation();onClose();}}}>
+  <div className="xd-fx-modal-head"><span>Custom effect</span><button type="button" aria-label="Close shader editor" onClick={onClose}><X size={14}/></button></div>
+  <div className="xd-fx-shader-layout"><aside className="xd-fx-shader-sidebar">
+   <div className="xd-fx-shader-section"><strong>Passes · {config.passes.length} / 8</strong>{config.passes.map((p,i)=><button type="button" className="xd-fx-pass-row" aria-pressed={index===i} onClick={()=>setIndex(i)} key={i}>{i+1}. {p.name}<small>{p.resolution}×{p.previousFrame?' · history':''}</small></button>)}<div className="xd-fx-inspector-actions"><button type="button" disabled={config.passes.length>=8} onClick={()=>{change({...config,passes:[...config.passes,{id:`pass${config.passes.length}`,name:`Pass ${config.passes.length+1}`,code:'vec4 fxMain(vec2 uv){return texture(uTex,uv);}',vertex:FX_VERTEX_SRC,resolution:1,previousFrame:false}]});setIndex(config.passes.length);}}><Plus size={12}/> Pass</button><button type="button" aria-label="Move pass up" disabled={index===0} onClick={()=>move(-1)}><ArrowUp size={12}/></button><button type="button" aria-label="Move pass down" disabled={index===config.passes.length-1} onClick={()=>move(1)}><ArrowDown size={12}/></button><button type="button" aria-label="Delete pass" disabled={config.passes.length===1} onClick={()=>{change({...config,passes:config.passes.filter((_,i)=>i!==index)});setIndex(Math.max(0,index-1));}}><Trash2 size={12}/></button></div></div>
+   <div className="xd-fx-shader-section"><label>Pass name<input value={pass.name} onChange={e=>patchPass({name:e.target.value})}/></label><label>Resolution<select value={pass.resolution} onChange={e=>patchPass({resolution:Number(e.target.value)})}>{[.25,.5,.75,1].map(r=><option value={r} key={r}>{r}×</option>)}</select></label><label><span>Previous frame · uHistory</span><input type="checkbox" checked={pass.previousFrame} onChange={e=>patchPass({previousFrame:e.target.checked})}/></label></div>
+   <div className="xd-fx-shader-section"><strong>Exposed controls</strong><p>Use <code>u_name</code> in GLSL. Controls support Events, variables and breakpoints.</p>{config.controls.map((p,i)=><div className="xd-fx-custom-control" key={p.key}><label>u_{p.key}<input aria-label={`${p.key} label`} value={p.label} onChange={e=>updateControl(i,{label:e.target.value})}/></label>{(p.type==='number'||p.type==='vector')&&<div className="xd-fx-vector"><input aria-label={`${p.key} minimum`} type="number" value={p.min} onChange={e=>updateControl(i,{min:Number(e.target.value)})}/><input aria-label={`${p.key} maximum`} type="number" value={p.max} onChange={e=>updateControl(i,{max:Number(e.target.value)})}/></div>}<FxValueInput spec={p} value={p.default} onChange={value=>updateControl(i,{default:value} as Partial<FxParamSpec>)}/><button type="button" onClick={()=>change({...config,controls:config.controls.filter((_,j)=>i!==j)})}>Remove</button></div>)}<input aria-label="New control name" value={controlName} onChange={e=>setControlName(e.target.value)}/><select aria-label="New control type" value={controlType} onChange={e=>setControlType(e.target.value)}>{['number','color','vector','boolean','gradient'].map(t=><option key={t}>{t}</option>)}</select><button type="button" disabled={config.controls.length>=24} onClick={addControl}>Add control</button></div>
+   <div className="xd-fx-shader-section"><strong>Effect library</strong><input aria-label="Effect library name" value={saveName} onChange={e=>setSaveName(e.target.value)}/><button type="button" disabled={!saveName.trim()} onClick={()=>{if(!validate())return;try {setLibrary(saveCustomEffect(saveName.trim(),params()).library);} catch(error) {setError((error as Error).message);}}}>Save reusable effect</button>{library.map(item=><div className="xd-fx-library-item" key={item.id}><button type="button" onClick={()=>{const next=customConfig({params:item.params});change({...next,passes:next.passes.length?next.passes:[{id:'pass0',name:'Main',code:String(item.params.code),vertex:FX_VERTEX_SRC,resolution:1,previousFrame:false}]});setSavedParams(item.params);setIndex(0);setSaveName(item.name);}}>{item.name}</button><button type="button" aria-label={`Delete saved effect ${item.name}`} onClick={()=>{const next=readCustomLibrary().filter(l=>l.id!==item.id);if(writeCustomLibrary(next))setLibrary(next);else setError('The effect library could not be saved. Free browser storage and retry.');}}>×</button></div>)}</div>
+  </aside><section className="xd-fx-shader-code"><nav className="xd-fx-inspector-tabs"><button type="button" aria-pressed={stage==='fragment'} onClick={()=>setStage('fragment')}>Fragment</button><button type="button" aria-pressed={stage==='vertex'} onClick={()=>setStage('vertex')}>Vertex</button></nav><div className="xd-fx-modal-claude"><input className="xd-fx-text" placeholder="Describe an effect…" value={prompt} disabled={generating} onChange={e=>setPrompt(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void generate();}}/><button type="button" className="xd-fx-modal-btn" disabled={generating||!prompt.trim()} onClick={()=>void generate()}>{generating?'Generating…':'Generate'}</button></div><div className="xd-fx-modal-editor"><Suspense fallback={<div className="xd-fx-modal-loading">Loading editor…</div>}><Monaco height="100%" language="cpp" theme={theme} beforeMount={defineEditorThemes} value={stage==='fragment'?pass.code:pass.vertex} onChange={value=>patchPass(stage==='fragment'?{code:value??''}:{vertex:value??''})} options={{minimap:{enabled:false},fontSize:12,lineNumbers:'on',scrollBeyondLastLine:false,wordWrap:'on'}}/></Suspense></div>{error&&<pre className="xd-fx-modal-err">{error}</pre>}{ok&&!error&&<div className="xd-fx-modal-ok"><Check size={12}/> All passes compile and link</div>}<p className="xd-fx-shader-help">uTex: previous pass · uSrc: texture source · uHistory: this pass’s previous frame · uTime, uMouse, uResolution. Fragment: vec4 fxMain(vec2 uv). Run: ⌘↵.</p></section></div>
+  <div className="xd-fx-modal-foot"><button type="button" className="xd-fx-modal-btn" onClick={validate}>Run / validate</button><button type="button" className="xd-fx-modal-btn primary" onClick={apply}>Apply effect</button></div>
+ </div></div>;
 }

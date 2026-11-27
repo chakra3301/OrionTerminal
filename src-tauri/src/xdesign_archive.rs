@@ -150,8 +150,46 @@ fn visit_shape_paths(document: &mut Value, mut visit: impl FnMut(&mut Value) -> 
             if let Some(fill) = shape.get_mut("fillImage") { visit(&mut fill["filePath"])?; fill["assetId"] = Value::Null; }
         }
     }
+    if let Some(boards) = document.get_mut("infinity").and_then(|v| v.get_mut("boards")).and_then(Value::as_array_mut) {
+        for board in boards {
+            if board["kind"] == "fx" {
+                if let Some(scene) = board.get_mut("fx").and_then(|fx| fx.get_mut("scene")) {
+                    let media_ids: Vec<String> = scene.get("variables").and_then(Value::as_array).into_iter().flatten().filter(|v| v["type"] == "image" || v["type"] == "video").filter_map(|v| v["id"].as_str().map(String::from)).collect();
+                    visit_fx_paths(scene, &mut visit)?;
+                    for scope in ["breakpoints", "variations"] {
+                        if let Some(contexts) = scene.get_mut(scope).and_then(Value::as_array_mut) {
+                            for context in contexts {
+                                for id in &media_ids {
+                                    if let Some(value) = context.get_mut("variables").and_then(|v| v.get_mut(id)) {
+                                        if value.as_str().is_some_and(|path| !path.is_empty() && !path.starts_with("data:")) { visit(value)?; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     Ok(())
 }
+
+fn visit_fx_paths(value: &mut Value, visit: &mut impl FnMut(&mut Value) -> Result<(), String>) -> Result<(), String> {
+    match value {
+        Value::Object(object) => {
+            let media_variable = object.get("type").and_then(Value::as_str).map(|kind| kind == "image" || kind == "video").unwrap_or(false);
+            for (key, child) in object.iter_mut() {
+                if (key == "file" || key == "sprite" || (media_variable && key == "value")) && child.as_str().is_some_and(|path| !path.is_empty() && !path.starts_with("data:")) {
+                    visit(child)?;
+                } else { visit_fx_paths(child, visit)?; }
+            }
+        }
+        Value::Array(array) => for child in array { visit_fx_paths(child, visit)?; },
+        _ => {}
+    }
+    Ok(())
+}
+
 
 pub(crate) fn build_archive(project_dir: &Path, name: String, document: Value) -> Result<Vec<u8>, String> {
     build_archive_with_photo_sources(project_dir, name, document, &BTreeMap::new())
@@ -600,6 +638,24 @@ mod tests {
         let zip=ZipReader::new(&archive).unwrap(); assert_eq!(zip.entries.len(),2);
         let imported=unpack_archive(&archive,&temp.0.join("imported")).unwrap();
         assert_eq!(imported.document["pages"][0]["shapes"][0]["filePath"],imported.document["pages"][0]["shapes"][1]["fillImage"]["filePath"]);
+    }
+
+    #[test]
+    fn infinity_fx_resources_and_responsive_variables_survive_portable_round_trip() {
+        let temp = temp(); let file = temp.0.join("fx-source.png"); std::fs::write(&file, b"fx media bytes").unwrap();
+        let mut document = project();
+        document["infinity"] = json!({"version":1,"viewport":{"x":0,"y":0,"zoom":1},"boards":[{"id":"fx-board","kind":"fx","name":"Scene","x":0,"y":0,"w":720,"h":480,"fx":{"scene":{"layers":[{"params":{"file":file,"sprite":file}}],"variables":[{"id":"image-var","type":"image","value":file}],"breakpoints":[{"variables":{"image-var":file}}],"variations":[{"variables":{"image-var":file}}]}}}]});
+        let archive = build_archive(&temp.0, "Infinity".into(), document).unwrap();
+        let imported = unpack_archive(&archive, &temp.0.join("restored")).unwrap();
+        let scene = &imported.document["infinity"]["boards"][0]["fx"]["scene"];
+        let path = scene["layers"][0]["params"]["file"].as_str().unwrap();
+        assert!(Path::new(path).is_file());
+        assert_eq!(std::fs::read(path).unwrap(), b"fx media bytes");
+        assert_eq!(scene["layers"][0]["params"]["sprite"], path);
+        assert_eq!(scene["variables"][0]["value"], path);
+        assert_eq!(scene["breakpoints"][0]["variables"]["image-var"], path);
+        assert_eq!(scene["variations"][0]["variables"]["image-var"], path);
+        assert_eq!(ZipReader::new(&archive).unwrap().entries.len(), 2);
     }
 
     #[test]

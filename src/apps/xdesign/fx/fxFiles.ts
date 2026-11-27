@@ -6,6 +6,7 @@ export const FX_IMAGE_EXTENSIONS = [
   "gif",
   "bmp",
   "avif",
+  "svg",
 ] as const;
 
 const IMAGE_EXTENSIONS = new Set<string>(FX_IMAGE_EXTENSIONS);
@@ -28,5 +29,6 @@ export function imageMimeForPath(path: string): string {
   if (ext === "gif") return "image/gif";
   if (ext === "bmp") return "image/bmp";
   if (ext === "avif") return "image/avif";
+  if (ext === "svg") return "image/svg+xml";
   return "image/png";
 }

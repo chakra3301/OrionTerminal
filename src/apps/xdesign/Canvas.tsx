@@ -29,6 +29,8 @@ import type { Asset } from "@/store/assetsStore";
 import { isDesignDialogOpen } from "./useDesignDialog";
 import { editImage, usePhotoWorkspace } from "./photo/runtime";
 import { toast } from "@/store/toastStore";
+import { useXDProjects } from "./projectsStore";
+import { DesignBuildPreview } from "./pencil/DesignBuildPreview";
 
 /** Image source resolver: data: URLs (AI-authored SVG illustrations) pass
  * through untouched; real file paths go through Tauri's asset protocol. */
@@ -228,6 +230,8 @@ export function XDesignCanvas() {
   const selection = useXDesign((s) => s.selection);
   const tool = useXDesign((s) => s.tool);
   const viewport = useXDesign((s) => s.viewport);
+  const pageId = useXDesign(s => s.activePageId);
+  const projectId = useXDProjects(s => s.activeId);
   const addShape = useXDesign((s) => s.addShape);
   const updateShape = useXDesign((s) => s.updateShape);
   const select = useXDesign((s) => s.select);
@@ -1461,76 +1465,7 @@ export function XDesignCanvas() {
       >
         <CheckerBackground />
         <g transform={vpTransform}>
-          <defs>
-            {shapes
-              .filter((s) => (s.effects ?? []).length > 0)
-              .map((s) => (
-                <ShapeEffectFilter
-                  key={s.id}
-                  shapeId={s.id}
-                  effects={s.effects ?? []}
-                />
-              ))}
-            {shapes
-              .filter((s) => !!s.fillGradient)
-              .map((s) => (
-                <GradientDef
-                  key={s.id}
-                  shapeId={s.id}
-                  gradient={s.fillGradient!}
-                />
-              ))}
-            {shapes
-              .filter((s) => !!s.fillImage)
-              .map((s) => (
-                <ImageFillDef
-                  key={s.id}
-                  shapeId={s.id}
-                  filePath={s.fillImage!.filePath}
-                  fit={s.fillImage!.fit}
-                />
-              ))}
-            {shapes
-              .filter(
-                (s): s is Extract<Shape, { kind: "frame" }> =>
-                  s.kind === "frame" && !!(s as { clipContent?: boolean }).clipContent,
-              )
-              .map((s) => (
-                <clipPath id={`xd-clip-${s.id}`} key={s.id}>
-                  <rect
-                    x={s.x}
-                    y={s.y}
-                    width={s.w}
-                    height={s.h}
-                    rx={s.radius}
-                    ry={s.radius}
-                  />
-                </clipPath>
-              ))}
-            {shapes
-              .filter((s) => s.strokeAlign === "inside")
-              .map((s) => (
-                <clipPath id={`xd-sclip-${s.id}`} key={`sc-${s.id}`}>
-                  {s.kind === "ellipse" ? (
-                    <ellipse
-                      cx={s.x + s.w / 2}
-                      cy={s.y + s.h / 2}
-                      rx={s.w / 2}
-                      ry={s.h / 2}
-                    />
-                  ) : (
-                    <rect
-                      x={s.x}
-                      y={s.y}
-                      width={s.w}
-                      height={s.h}
-                      rx={(s as { radius?: number }).radius ?? 0}
-                      ry={(s as { radius?: number }).radius ?? 0}
-                    />
-                  )}
-                </clipPath>
-              ))}
-          </defs>
+          <ShapeDefinitions shapes={shapes}/>
           {renderShapesWithClipping({
             shapes: visibleShapes,
             selection,
@@ -1712,6 +1647,7 @@ export function XDesignCanvas() {
           />
         )}
       </svg>
+      <DesignBuildPreview projectId={projectId} pageId={pageId} view={viewport} />
       <div className="xd-canvas-hud">
         {shapes.length} {shapes.length === 1 ? "layer" : "layers"} ·{" "}
         {selection.size} selected · tool: {tool} ·{" "}
@@ -2006,6 +1942,89 @@ function marqueeBox(
     w: Math.abs(a.x - b.x),
     h: Math.abs(a.y - b.y),
   };
+}
+
+function ShapeDefinitions({shapes}:{shapes:Shape[]}) {
+  return (
+          <defs>
+            {shapes
+              .filter((s) => (s.effects ?? []).length > 0)
+              .map((s) => (
+                <ShapeEffectFilter
+                  key={s.id}
+                  shapeId={s.id}
+                  effects={s.effects ?? []}
+                />
+              ))}
+            {shapes
+              .filter((s) => !!s.fillGradient)
+              .map((s) => (
+                <GradientDef
+                  key={s.id}
+                  shapeId={s.id}
+                  gradient={s.fillGradient!}
+                />
+              ))}
+            {shapes
+              .filter((s) => !!s.fillImage)
+              .map((s) => (
+                <ImageFillDef
+                  key={s.id}
+                  shapeId={s.id}
+                  filePath={s.fillImage!.filePath}
+                  fit={s.fillImage!.fit}
+                />
+              ))}
+            {shapes
+              .filter(
+                (s): s is Extract<Shape, { kind: "frame" }> =>
+                  s.kind === "frame" && !!(s as { clipContent?: boolean }).clipContent,
+              )
+              .map((s) => (
+                <clipPath id={`xd-clip-${s.id}`} key={s.id}>
+                  <rect
+                    x={s.x}
+                    y={s.y}
+                    width={s.w}
+                    height={s.h}
+                    rx={s.radius}
+                    ry={s.radius}
+                  />
+                </clipPath>
+              ))}
+            {shapes
+              .filter((s) => s.strokeAlign === "inside")
+              .map((s) => (
+                <clipPath id={`xd-sclip-${s.id}`} key={`sc-${s.id}`}>
+                  {s.kind === "ellipse" ? (
+                    <ellipse
+                      cx={s.x + s.w / 2}
+                      cy={s.y + s.h / 2}
+                      rx={s.w / 2}
+                      ry={s.h / 2}
+                    />
+                  ) : (
+                    <rect
+                      x={s.x}
+                      y={s.y}
+                      width={s.w}
+                      height={s.h}
+                      rx={(s as { radius?: number }).radius ?? 0}
+                      ry={(s as { radius?: number }).radius ?? 0}
+                    />
+                  )}
+                </clipPath>
+              ))}
+          </defs>
+  );
+}
+
+export function XDesignCanvasPreview() {
+  const shapes=useXDesign(s=>s.shapes);
+  if(!shapes.some(s=>!s.hidden))return null;
+  const visible=shapes.filter(s=>!s.hidden),x=Math.min(...visible.map(s=>s.x))-16,y=Math.min(...visible.map(s=>s.y))-16;
+  const w=Math.max(...visible.map(s=>s.x+s.w))-x+16,h=Math.max(...visible.map(s=>s.y+s.h))-y+16;
+  return <svg width="100%" height="100%" viewBox={`${x} ${y} ${w} ${h}`} style={{pointerEvents:"none"}} aria-label="Design canvas preview"><ShapeDefinitions shapes={shapes}/>{renderShapesWithClipping({shapes,selection:new Set(),onShapeMouseDown:()=>{},updateShape:()=>{},pushHistory:()=>{}})}</svg>;
 }
 
 function ShapeNode({

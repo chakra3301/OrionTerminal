@@ -1,5 +1,5 @@
-.cp-surface { width: min(1180px, 96vw); height: min(850px, 92vh); grid-template-columns: 204px minmax(0, 1fr); background: var(--bg-1); border-radius: var(--r-lg); font-family: var(--f-display); color: var(--t-primary); }
-.cp-surface .cp-rail { padding: 22px 12px 12px; gap: 0; background: color-mix(in srgb, var(--bg-0) 55%, var(--bg-1)); overflow: hidden; }
+.cp-surface { width: min(1180px, 96vw); height: min(850px, 92vh); grid-template-columns: 204px minmax(0, 1fr); border-radius: var(--r-lg); font-family: var(--f-display); color: var(--t-primary); }
+.cp-surface .cp-rail { padding: 22px 12px 12px; gap: 0; overflow: hidden; }
 .cp-rail-brand { display: flex; align-items: center; gap: 11px; padding: 0 10px 23px; color: var(--t-primary); font: 500 16px/1.3 var(--f-display); }
 .cp-rail-brand > span { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--glass-border); border-radius: 10px; color: var(--t-secondary); background: var(--bg-2); }
 .cp-rail-brand small { display: block; margin-top: 4px; color: var(--t-tertiary); font: 10px/1.3 var(--f-display); }
@@ -28,7 +28,7 @@
 .cp-surface .ot-settings-btn.primary { background: var(--t-primary); border-color: transparent; color: var(--t-on-accent); }
 .cp-surface .ot-settings-btn.danger { color: var(--neon-magenta); border-color: color-mix(in srgb, var(--neon-magenta) 35%, transparent); }
 .cp-surface :is(.cp-btn.ghost, .ot-settings-btn:not(.primary)):hover:not(:disabled) { background: var(--bg-3); }
-.cp-surface :is(.cp-input, .ot-model-select, select) { min-height: 36px; border-radius: 9px; background: var(--bg-2); border-color: var(--glass-border-bright); color: var(--t-primary); font-family: var(--f-display); }
+.cp-surface :is(.cp-input, .ot-model-select, select) { min-height: 36px; border-radius: var(--r-md); background: var(--material-control); border-color: var(--glass-border-bright); color: var(--t-primary); font-family: var(--f-display); }
 .cp-surface textarea.cp-input { font-family: var(--f-mono); }
 .cp-surface :is(.pm-install, .ot-settings-radio) { min-height: 34px; border-radius: 9px; font: 500 12px/1.3 var(--f-display); letter-spacing: 0; text-transform: none; box-shadow: none; }
 .cp-surface .pm-install { background: var(--t-primary); color: var(--t-on-accent); border: 1px solid transparent; }
@@ -41,10 +41,10 @@
 .cp-surface .ot-settings-toggle { margin-top: 18px; padding: 16px 0 0; align-items: center; }
 .cp-surface .ot-settings-toggle-name { font: 500 12px/1.5 var(--f-display); }
 .cp-surface .ot-settings-toggle-blurb { font: 11px/1.6 var(--f-display); color: var(--t-tertiary); }
-.cp-surface .ot-switch { width: 40px; height: 24px; border-color: var(--glass-border-bright); background: var(--bg-3); }
+.cp-surface .ot-switch { width: 40px; height: 24px; border-color: var(--glass-border-bright); background: var(--material-control); }
 .cp-surface .ot-switch::after { width: 18px; height: 18px; top: 2px; left: 2px; background: var(--t-secondary); box-shadow: 0 1px 3px #0003; transition: transform 180ms cubic-bezier(.2,.8,.2,1), background 150ms ease; }
-.cp-surface .ot-switch.on { background: var(--neon-cyan); border-color: var(--neon-cyan); }
-.cp-surface .ot-switch.on::after { transform: translateX(16px); background: var(--t-on-accent); }
+.cp-surface .ot-switch.on { background: var(--ui-accent); border-color: var(--ui-accent); }
+.cp-surface .ot-switch.on::after { transform: translateX(16px); background: var(--ui-on-accent); }
 .cp-surface .pm-switch { box-shadow: none; }
 .cp-surface .pm-switch.on { background: rgba(var(--acc-rgb), .2); box-shadow: none; }
 .cp-surface .pm-switch.on > span { box-shadow: none; }
@@ -56,8 +56,8 @@
 .cp-appearance-grid .ot-theme-extras { margin: 0; }
 .cp-surface .ot-theme-picker { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .cp-surface .ot-theme-card { display: grid; grid-template-columns: 64px minmax(0, 1fr) 14px; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: transparent; border: 1px solid transparent; text-align: left; }
-.cp-surface .ot-theme-card:hover { background: var(--bg-2); border-color: var(--glass-border-bright); }
-.cp-surface .ot-theme-card.active { border-color: var(--glass-border-bright); background: var(--bg-2); box-shadow: none; }
+.cp-surface .ot-theme-card:hover { background: var(--work-hover); border-color: var(--glass-border-bright); }
+.cp-surface .ot-theme-card.active { border-color: var(--glass-border-bright); background: var(--material-raised); box-shadow: none; }
 .ot-theme-selected { display: grid; place-items: center; width: 14px; color: var(--t-primary); }
 .cp-surface .ot-theme-meta { min-width: 0; }
 .cp-surface .ot-theme-blurb { text-wrap: pretty; }

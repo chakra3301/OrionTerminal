@@ -229,11 +229,12 @@ fn claude_info(info: &mut AgentInfo) {
         .unwrap_or(Value::Null);
     info.default_model = settings["model"].as_str().map(str::to_string);
     info.default_effort = settings["effortLevel"].as_str().map(str::to_string);
-    // Ids verified against Claude Code 2.1.306 (`--model` resolves each).
+    // Model IDs from Anthropic's Claude Code catalog.
     info.models = [
         ("claude-opus-5-5", "Opus 5.5"),
         ("claude-sonnet-5-5", "Sonnet 5.5"),
         ("claude-haiku-5-5", "Haiku 5.5"),
+        ("claude-fable-5-2", "Fable 5.2"),
         ("claude-fable-5-1", "Fable 5.1"),
     ]
     .into_iter()

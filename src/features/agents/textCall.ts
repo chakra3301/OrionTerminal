@@ -1,3 +1,4 @@
+import type { TaskCheck } from "@/features/agents/taskPreflight";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { AssistantTextAccumulator, type AssistantTextEvent } from "./assistantText";
 export { assistantTextFromEvent, mergeAssistantText } from "./assistantText";
@@ -9,6 +10,7 @@ import { resolveSendFromStores } from "@/features/agents/resolveSend";
 import { owningProvider, parseModelValue } from "@/features/agents/modelSelection";
 import { providerSessionIdentity } from "./dispatchSend";
 import { useModelPrefs, type ModelSurface } from "@/store/modelPrefsStore";
+import type { MemoryQuery } from "@/features/memory/sharedMemory";
 import { ANALYSIS_SYSTEM_PROMPT } from "@/features/repoAnalysis/sourceText";
 
 const TIMEOUT_MS = 180_000;
@@ -33,14 +35,12 @@ async function cancelRoute(route: Route, chatId: string): Promise<void> {
   if (route === "claude") { await ipc.claudeCancel(chatId); return; }
   if ("engine" in route) {
     await ipc.cliCancel(chatId);
-  } else if (route.kind === "cursor_sdk") {
-    await ipc.cursorCancel(chatId);
   } else {
     await ipc.runtimeCancel(chatId);
   }
 }
 
-export type AnalysisOptions = { signal?: AbortSignal; imagePath?: string; beforeSend?: () => void; responseByteLimit?: number; reviewedProviderIdentity?: string };
+export type AnalysisOptions = { signal?: AbortSignal; imagePath?: string; beforeSend?: TaskCheck; responseByteLimit?: number; reviewedProviderIdentity?: string; memory?: MemoryQuery };
 
 async function runStreamedModel(prompt: string, model: string, route: Route, options: AnalysisOptions = {}): Promise<string> {
   const chatId = `text-${ulid()}`;
@@ -110,7 +110,7 @@ async function runStreamedModel(prompt: string, model: string, route: Route, opt
     { model, actionModel: null, systemAppend: SYSTEM, allowedTools: [] },
     prompt,
     [{ role: "user", content: prompt }],
-    { projectRoot, imagePath: options.imagePath, ...(options.beforeSend ? { onReady: options.beforeSend } : {}), ...(options.reviewedProviderIdentity === undefined ? {} : { reviewedProviderIdentity: options.reviewedProviderIdentity }) },
+    { projectRoot, imagePath: options.imagePath, memory: options.memory, ...(options.beforeSend ? { onReady: options.beforeSend } : {}), ...(options.reviewedProviderIdentity === undefined ? {} : { reviewedProviderIdentity: options.reviewedProviderIdentity }) },
   );
   })().catch((error) => finish(error instanceof Error ? error.message : String(error)));
 

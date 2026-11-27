@@ -14,6 +14,7 @@ import { DocumentProperties } from "./DocumentProperties";
 import { AdjustmentProperties, addAdjustmentLayer } from "./AdjustmentProperties";
 import { CanvasDraftPreview, layerPropsDraft, type CanvasDraft, type LayerPropsDraft } from "./CanvasDraftPreview";
 import { usePhotoWorkspace, controlsLocked, refreshImage, runPhotoCommand, setPhotoColors, makeImageIndependent, exportImage, openSmartContents, finishSmartContents, stepSmartContentsHistory, selectHistoryBrushSource, placeImageBlob, holdImageGesture, createImageFromClipboard } from "./runtime";
+import { PhotoBuildPreview, PhotoBuildStatus } from "./PhotoBuildPreview";
 import { docTabDetail } from "./docTab";
 import { catchPaste, clipboardImage } from "../pasteCatcher";
 import { useXDProjects } from "../projectsStore";
@@ -61,6 +62,7 @@ import { previewCoversScreen, tileScale } from "./tiles";
 import { PreviewSurface } from "./previewSurface";
 import { startRowDrag } from "./rowDrag";
 import { beginXDesignActivity } from "../runtimeActivity";
+import { useRailIntent } from "../railIntentStore";
 import { activateTab, activeTab, closeAllTabs, closeOtherTabs, closeTab, closeVanishedTab, cycleTab, leaveImageEditor, liveTabs, pruneTabs, rememberTab, sameTab, tabDocumentId, tabKey } from "./tabs";
 import { GradientFillDialog } from "./GradientFillDialog";
 import { ImageTypographyPanel, rangeStyle } from "./ImageTypographyPanel";
@@ -596,7 +598,8 @@ export function PhotoStudio() {
   const [toolsWrap,setToolsWrap]=useState(false),aids=useViewAids(s=>s.flags),storedGuides=useViewAids(s=>document?s.documents[document.id]:undefined);
   useEffect(()=>{const body=panels.body.current;if(!body||typeof ResizeObserver==="undefined")return;const observer=new ResizeObserver(()=>setToolsWrap(body.clientHeight<TOOLBAR_HEIGHT));observer.observe(body);return()=>observer.disconnect();},[panels.body]);
   const [spacePan,setSpacePan]=useState(false),[screenMode,setScreenMode]=useState(0),[fullScreenPanels,setFullScreenPanels]=useState(false);
-  const pasteboard=pasteboards[screenMode]!,pasteboardColor=pasteboardFill(pasteboard);
+  const useAppPasteboard=import.meta.env.MODE==="xdesign";
+  const pasteboard=pasteboards[screenMode]!,pasteboardColor=useAppPasteboard?null:pasteboardFill(pasteboard);
   const choosePasteboard=(next:Pasteboard)=>{const current=currentPreferences(),failed=savePreferences({...current,pasteboard:current.pasteboard.map((entry,mode)=>mode===screenMode?next:entry) as typeof current.pasteboard});if(failed)usePhotoWorkspace.setState({error:failed});};
   const chooseScreenMode=(mode:number)=>{setScreenMode(mode);setFullScreenPanels(false);};
   const panDrag=useRef<PanDrag|null>(null);
@@ -2063,6 +2066,9 @@ export function PhotoStudio() {
       {/* During a Warp only Edit › Transform stays live; the rest would change the document under it. */}
       <MenuBar label="Image menus" menus={warpSession?menus.map(menu=>({...menu,items:menu.items.map(entry=>entry==="-"||menu.label==="Edit"&&entry.label==="Transform"?entry:{...entry,disabled:true})})):menus}/>
       <span className="xd-ps-spacer"/>
+      <button type="button" className="xd-photo-assist" disabled={geometryActive} title="Open Design Partner" onClick={()=>useRailIntent.getState().request("open")}>
+        <Sparkles size={14} aria-hidden="true" /> Design Partner
+      </button>
       <div className="xd-editor-history" inert={geometryActive}><button className="xd-editor-icon-button" disabled={busy||!canUndo} aria-label="Undo" title="Undo (⌘Z)" onClick={undo}><Undo2 size={16}/></button><button className="xd-editor-icon-button" disabled={busy||!canRedo} aria-label="Redo" title="Redo (⇧⌘Z)" onClick={redo}><Redo2 size={16}/></button></div>
       <button className="xd-editor-icon-button" aria-label="Browse all image actions" title="Search image actions" disabled={busy||geometryActive} onClick={()=>setCommandsOpen(true)}><Search size={15}/></button>
       <div className="xd-editor-panel-toggles" inert={geometryActive}><button className="xd-editor-icon-button" aria-label={`${panels.left?"Hide":"Show"} properties panel`} title={`${panels.left?"Hide":"Show"} Properties`} aria-expanded={panels.left} aria-controls={panels.rightId} disabled={busy} onClick={()=>panels.toggle("left")}><SlidersHorizontal size={15}/></button><button className="xd-editor-icon-button" aria-label={`${panels.right?"Hide":"Show"} layers panel`} title={`${panels.right?"Hide":"Show"} Layers`} aria-expanded={panels.right} aria-controls={panels.rightId} disabled={busy} onClick={()=>panels.toggle("right")}><Layers size={15}/></button></div>
@@ -2127,11 +2133,13 @@ export function PhotoStudio() {
       </EditorToolRail>}
       {/* The Ruler reads out in Info and the Note tool writes into Notes, so those stay open while the tool works. */}
       <div className="xd-ps-canvas" style={pasteboardColor?{"--xd-ps-pasteboard":pasteboardColor} as CSSProperties:undefined} onPointerDownCapture={()=>{if(flyout&&flyout!==(tool==="ruler"?"Info":tool==="note"?"Notes":null))setFlyout(null);}}>
-    <div ref={stage} className="xd-photo-stage" tabIndex={0} aria-label="Image canvas" onContextMenu={e=>{if(image.current?.contains(e.target as Node))return;e.preventDefault();setContextMenu({x:e.clientX,y:e.clientY,kind:"pasteboard"});}} onScroll={()=>{clearCloneMarker();placeBrushTip();previewStroke();scheduleView();}}><div className="xd-photo-scroll-space" style={cropShifted?{overflow:"clip"}:undefined}><div ref={image} className="xd-photo-image" style={surfaceStyle(frame!.width*zoom,frame!.height*zoom)} data-view-angle={turn.angle||undefined} data-view-flip={turn.flip?"":undefined}>
+    <PhotoBuildStatus projectId={projectId} document={document}/>
+    <div ref={stage} className="xd-photo-stage" tabIndex={0} aria-label="Image canvas" onContextMenu={e=>{if(image.current?.contains(e.target as Node))return;e.preventDefault();if(!useAppPasteboard)setContextMenu({x:e.clientX,y:e.clientY,kind:"pasteboard"});}} onScroll={()=>{clearCloneMarker();placeBrushTip();previewStroke();scheduleView();}}><div className="xd-photo-scroll-space" style={cropShifted?{overflow:"clip"}:undefined}><div ref={image} className="xd-photo-image" style={surfaceStyle(frame!.width*zoom,frame!.height*zoom)} data-view-angle={turn.angle||undefined} data-view-flip={turn.flip?"":undefined}>
       <img className="xd-photo-preview-source" src={viewPreview.active?viewPreview.url??undefined:convertFileSrc(document.previewPath)} hidden={viewPreview.active&&!viewPreview.url} alt="" draggable={false} onLoad={event=>{const {id,version,width,height}=document;void surface.show(event.currentTarget).then(shown=>{if(!shown)return;flushSync(()=>setShownSize({id,version,width,height}));imageShown();});}}/>
       <canvas ref={surface.attach} className="xd-photo-preview" role="img" aria-label={viewPreview.active?`${document.name} · ${editTarget}`:document.name} hidden={viewPreview.active&&!viewPreview.url}/>
       <PhotoTiles key={`${document.id}/${displayState?.viewKey}`} document={document} projectId={projectId} zoom={zoom} hasSelection={!!displayState?.hasSelection} selectionDisplay={selectionDisplay} edges={selectionEdgesVisible(aids)} viewKey={displayState?.viewKey} stage={stage} image={image} status={setPreviewStatus} surface={tileSurface}/>
       <CanvasDraftPreview document={document} draft={fillDraft??layerPropsDraft(layerDraft)} canvas={image.current}/>
+      <PhotoBuildPreview projectId={projectId} document={document} zoom={zoom}/>
       {tool==="magneticLasso"&&!geometryActive&&<MagneticLassoOverlay key={`${projectId}/${document.id}/${document.version}/${displayState?.viewKey}`} document={document} projectId={projectId} viewKey={displayState?.viewKey} options={toolOptions} mode={selectionMode} zoom={zoom} ready={stateVersion===document.version&&(!viewPreview.active||!!viewPreview.url)} changeWidth={width=>setPaintOptions(current=>({...current,magneticLasso:{...current.magneticLasso,width}}))}/> }
       {tool==="pen.freeform"&&vector.magnetic&&!geometryActive&&<MagneticLassoOverlay key={`pen/${projectId}/${document.id}/${document.version}/${displayState?.viewKey}`} document={document} projectId={projectId} viewKey={displayState?.viewKey} options={{width:vector.magneticWidth,contrast:vector.magneticContrast,frequency:vector.magneticFrequency,stylusPressure:vector.magneticPressure}} mode="replace" zoom={zoom} ready={stateVersion===document.version&&(!viewPreview.active||!!viewPreview.url)} changeWidth={width=>setVector("magneticWidth",width)} pen={magneticPen}/>}
       {viewPreview.active&&!viewPreview.url&&<div className="xd-photo-view-loading" role="status">{viewPreview.error?<button onClick={viewPreview.retry}>Retry image view</button>:"Rendering image view…"}</div>}

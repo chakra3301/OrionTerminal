@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
-/** A request the side tool rail / project-start picker can fire at the docked
- * Claude rail without being coupled to its internal React state. "open" just
+/** A request the side tool rail / project-start picker can fire at Design
+ * Partner without being coupled to its internal React state. "open" just
  * surfaces the rail; the rest arm a tool flow or run a direct action. */
 export type RailIntentMode =
   | "open"

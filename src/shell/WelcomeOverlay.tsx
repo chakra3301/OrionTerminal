@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Sparkles, Folder } from "lucide-react";
+import { Folder } from "lucide-react";
 import { useShell } from "@/shell/store/useShell";
 import { useAppDescriptors } from "@/plugins/appRegistry";
 import { countNotes, countAssets, listAllChats } from "@/lib/db";
 import { useProjectStore } from "@/store/projectStore";
 import { log } from "@/lib/log";
+import { useOnboarding } from "@/features/onboarding/onboardingStore";
 
 function greeting(now = new Date()): string {
   const h = now.getHours();
@@ -105,25 +106,25 @@ export function WelcomeOverlay() {
           <div className="ot-welcome-firstrun">
             <div className="ot-welcome-firstrun-title">Welcome to Orion Studio.</div>
             <div className="ot-welcome-firstrun-body">
-              Start with Archives for thinking, Orion for code, or XDesign
-              for visuals. Use each app's model picker to choose its AI.
+              Take a quick tour of Studio, or open an app with its guide.
+              Archives is for thinking, Orion for code, and XDesign for visuals.
             </div>
             <div className="ot-welcome-firstrun-actions">
+              <button className="ui-button" type="button" onClick={() => useOnboarding.getState().start()}>
+                <span>Quick tour</span>
+              </button>
               {enabledApps.has("archives") && (
-                <button type="button" onClick={() => openApp("archives")}>
-                  <Sparkles size={11} color="var(--neon-green)" />
+                <button className="ui-button" type="button" title="Open Archives 47 guide" onClick={() => useOnboarding.getState().start("archives")}>
                   <span>Archives 47</span>
                 </button>
               )}
               {enabledApps.has("orion") && (
-                <button type="button" onClick={() => openApp("orion")}>
-                  <Sparkles size={11} color="var(--neon-cyan)" />
+                <button className="ui-button" type="button" title="Open Orion guide" onClick={() => useOnboarding.getState().start("orion")}>
                   <span>Orion</span>
                 </button>
               )}
               {enabledApps.has("xdesign") && (
-                <button type="button" onClick={() => openApp("xdesign")}>
-                  <Sparkles size={11} color="var(--neon-magenta)" />
+                <button className="ui-button" type="button" title="Open XDesign guide" onClick={() => useOnboarding.getState().start("xdesign")}>
                   <span>XDesign</span>
                 </button>
               )}

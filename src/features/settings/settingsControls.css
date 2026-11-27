@@ -11,3 +11,14 @@
 .ot-setting-range:active::-webkit-slider-thumb { box-shadow: 0 0 0 5px color-mix(in srgb, var(--neon-cyan) 14%, transparent); }
 .ot-setting-slider > p { margin: 0; color: var(--t-tertiary); font: 11px/1.6 var(--f-display); }
 @media (prefers-reduced-motion: reduce) { .ot-setting-range::-webkit-slider-thumb { transition: none; } }
+
+.ot-colors-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; }
+.ot-color-field { min-width: 0; }
+.ot-color-field > label { display: block; margin-bottom: 8px; font-size: 11px; color: var(--t-secondary); }
+.ot-color-inputs { display: flex; gap: 8px; }
+.ot-color-inputs input[type="color"] { appearance: none; flex: none; width: 36px; height: 36px; border: 1px solid var(--work-line-strong); padding: 4px; border-radius: var(--r-md); background: var(--work-hover); cursor: pointer; }
+.ot-color-inputs input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.ot-color-inputs input[type="color"]::-webkit-color-swatch { border: 0; border-radius: var(--r-sm); }
+.ot-color-inputs input[type="color"]::-moz-color-swatch { border: 0; border-radius: var(--r-sm); }
+.ot-color-inputs .cp-input { min-width: 0; width: 100%; font-family: var(--f-mono); font-size: 11px; }
+@media (max-width: 600px) { .ot-colors-fields { grid-template-columns: minmax(0, 1fr); } }

@@ -15,9 +15,9 @@ const AUTO_INTERVAL: i64 = 5 * 60 * 1000;
 pub struct Checkpoint { id: String, label: String, created_at: i64, bytes: i64, automatic: bool }
 
 fn identity(id: &str) -> Result<(), String> { ulid::Ulid::from_string(id).map(|_| ()).map_err(|_| "Invalid project checkpoint identity".into()) }
-fn now() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis().min(i64::MAX as u128) as i64 }
-fn database_path(app: &AppHandle) -> Result<PathBuf, String> { Ok(app.path().app_config_dir().map_err(|e| e.to_string())?.join("orion.db")) }
-fn open(path: PathBuf) -> Result<Connection, String> {
+pub(crate) fn now() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis().min(i64::MAX as u128) as i64 }
+pub(crate) fn database_path(app: &AppHandle) -> Result<PathBuf, String> { Ok(app.path().app_config_dir().map_err(|e| e.to_string())?.join("orion.db")) }
+pub(crate) fn open(path: PathBuf) -> Result<Connection, String> {
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(|e| e.to_string())?;
     db.busy_timeout(std::time::Duration::from_secs(5)).map_err(|e| e.to_string())?;
     schema(&db)?; Ok(db)
@@ -29,7 +29,7 @@ fn schema(db: &Connection) -> Result<(), String> {
         CREATE INDEX IF NOT EXISTS xdesign_checkpoints_project ON xdesign_checkpoints(project_id,automatic,created_at);")
         .map_err(|e| e.to_string())
 }
-fn validate(document: &str) -> Result<(), String> {
+pub(crate) fn validate(document: &str) -> Result<(), String> {
     if document.len() > MAX_DOCUMENT { return Err("Project checkpoint exceeds 64MB".into()); }
     let doc: serde_json::Value = serde_json::from_str(document).map_err(|_| "Invalid project checkpoint JSON")?;
     if !doc["pages"].is_array() || !doc["activePageId"].is_string() { return Err("Invalid design checkpoint".into()); }
@@ -68,10 +68,14 @@ fn create(db: &mut Connection, project: &str, document: &str, label: &str, time:
     identity(project)?; validate(document)?; schema(db)?;
     let label=label.trim(); if label.is_empty() || label.len()>256 { return Err("Name the checkpoint using 1–256 bytes".into()); }
     let tx=db.transaction().map_err(|e| e.to_string())?;
-    let (count,bytes):(i64,i64)=tx.query_row("SELECT count(*),coalesce(sum(bytes),0) FROM xdesign_checkpoints WHERE project_id=?1 AND automatic=0",[project],|row|Ok((row.get(0)?,row.get(1)?))).map_err(|e| e.to_string())?;
-    if count>=50 || bytes.saturating_add(document.len() as i64)>POOL_BYTES { return Err("Saved checkpoints have reached 50 versions or 128MB. Delete an older saved checkpoint to create another.".into()); }
-    let checkpoint=insert(&tx,project,document,label,false,time)?;
+    let checkpoint=insert_named(&tx,project,document,label,time)?;
     tx.commit().map_err(|e| e.to_string())?; Ok(checkpoint)
+}
+
+pub(crate) fn insert_named(db: &Connection, project: &str, document: &str, label: &str, time: i64) -> Result<Checkpoint,String> {
+    let (count,bytes):(i64,i64)=db.query_row("SELECT count(*),coalesce(sum(bytes),0) FROM xdesign_checkpoints WHERE project_id=?1 AND automatic=0",[project],|row|Ok((row.get(0)?,row.get(1)?))).map_err(|e| e.to_string())?;
+    if count>=50 || bytes.saturating_add(document.len() as i64)>POOL_BYTES { return Err("Saved checkpoints have reached 50 versions or 128MB. Delete an older saved checkpoint to create another.".into()); }
+    insert(db,project,document,label,false,time)
 }
 
 fn list(db: &Connection, project: &str) -> Result<Vec<Checkpoint>,String> {

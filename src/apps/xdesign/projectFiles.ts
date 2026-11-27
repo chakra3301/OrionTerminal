@@ -7,8 +7,10 @@ import { usePhotoWorkspace } from "./photo/runtime";
 
 export async function openProjectFile(sourcePath?: string): Promise<void> {
   if (!isTauri()) throw new Error("Open portable XDesign projects in the Orion Studio desktop app.");
-  const path = sourcePath ?? await open({ multiple: false, filters: [{ name: "XDesign project", extensions: ["xdesign"] }] });
+  // macOS can disable Open for an unregistered extension even on a valid package.
+  const path = sourcePath ?? await open({ multiple: false, title: "Open XDesign project" });
   if (typeof path !== "string") return;
+  if (!/\.xdesign$/i.test(path)) throw new Error("Choose a file ending in .xdesign.");
   await useXDProjects.getState().importDesignProject(async (projectId, assets) => {
     const imported = await assets.run(operationId => invoke<{ name: string; document: XDDoc }>("xdesign_project_import", { projectId, path, operationId }));
     if (typeof imported.name !== "string") throw new Error("Invalid XDesign project name");

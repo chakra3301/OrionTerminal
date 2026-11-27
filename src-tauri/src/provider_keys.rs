@@ -1,6 +1,6 @@
 use keyring::Entry;
 
-const SERVICE: &str = "personal-workstation";
+use crate::KEYCHAIN_SERVICE as SERVICE;
 
 fn account(key_ref: &str) -> String {
     format!("provider:{}", key_ref)

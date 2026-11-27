@@ -1,4 +1,4 @@
-import { useEffect, useState, lazy, Suspense } from "react";
+import { useEffect, useRef, useState, lazy, Suspense } from "react";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { ErrorBoundary } from "@/app/ErrorBoundary";
 import { EventBridge } from "@/app/EventBridge";
@@ -38,6 +38,7 @@ const SplashPreview = import.meta.env.DEV
   : null;
 import { startFileDropOrchestrator } from "@/lib/fileDrop";
 import { useThemeStore } from "@/store/themeStore";
+import { useThemeColors } from "@/store/themeColorsStore";
 import { useThemeExtras } from "@/store/themeExtrasStore";
 import { useModelPrefs } from "@/store/modelPrefsStore";
 import { useAppConfig, type AppConfigsPersist } from "@/store/appConfigStore";
@@ -53,12 +54,16 @@ import { loadXDesignPluginData } from "@/apps/xdesign/pluginContributions";
 import { log } from "@/lib/log";
 import { toast } from "@/store/toastStore";
 import { Shell } from "@/shell/Shell";
-import { SplashScreen } from "@/shell/Splash/SplashScreen";
+import { BootScreen } from "@/shell/boot/BootScreen";
+import { BOOT_REVEAL_TIMEOUT_MS, hasPlayed } from "@/shell/boot/policy";
+import { watchBootReload } from "@/shell/boot/hotReload";
 import { useAuth } from "@/features/auth/authStore";
 import { LockScreen } from "@/features/auth/LockScreen";
-import { FirstRunSetup } from "@/features/auth/FirstRunSetup";
+import { useWelcomePreview } from "@/features/welcome/welcomePreviewStore";
 import { useShell, type WindowState } from "@/shell/store/useShell";
 import { loadOrionPluginData } from "@/apps/orion/pluginContributions";
+
+const WelcomeFlow = lazy(() => import("@/features/welcome/WelcomeFlow").then(m => ({ default: m.WelcomeFlow })));
 
 installBuiltinCommands();
 installShellCommands();
@@ -75,6 +80,7 @@ async function hydrate() {
     modelPrefs,
     reduceGlass,
     themeExtras,
+    themeColors,
     customThemes,
     appConfigs,
     pluginState,
@@ -88,6 +94,7 @@ async function hydrate() {
     getAppState<Record<string, string>>("models"),
     getAppState<boolean>("reduce_glass"),
     getAppState<unknown>("theme_extras", true).catch(() => undefined),
+    getAppState<unknown>("theme_colors", true).catch(() => undefined),
     getAppState<unknown>("custom_themes", true).catch(() => undefined),
     getAppState<AppConfigsPersist>("appconfig"),
     getAppState<PluginEnablementV1>("plugins.state"),
@@ -97,6 +104,7 @@ async function hydrate() {
   useThemeStore.getState().hydrate(theme ?? null);
   useThemeStore.getState().hydrateGlass(reduceGlass);
   useThemeExtras.getState().hydrate(themeExtras);
+  useThemeColors.getState().hydrate(themeColors);
   if (wallpaper) useWallpaperStore.getState().hydrate(wallpaper);
   if (characters) useCharacterStore.getState().hydrate(characters);
   usePluginManager.getState().hydrate(pluginState);
@@ -184,15 +192,11 @@ async function hydrate() {
     if (useProjectStore.getState().active) useShell.getState().openApp("orion");
   }
 
-  // Resume the user's last Core conversation so the panel re-opens to
-  // where they left off. Lazy import keeps the Core bundle out of the
-  // hydrate path until needed.
   void import("@/features/rosie/rosieStore").then(async (m) => {
     const ttsEnabled = await getAppState<boolean>("rosie.ttsEnabled");
     if (typeof ttsEnabled === "boolean") {
       m.useRosie.setState({ ttsEnabled });
     }
-    void m.useRosie.getState().resumeLatest();
   });
   // Warm SpeechSynthesis so voices are enumerated by the time the user
   // first triggers TTS. Cheap — no network, no permission.
@@ -307,8 +311,7 @@ function useArchivesLiveRefresh() {
   }, [enabled]);
 }
 
-/** Minimal boot placeholder shown before the gate resolves and during a warm
- * hydrate (no splash). Deliberately quiet — bg-0 with a faint pulse. */
+/** Quiet placeholder while the auth probe or a same-run reload hydrates. */
 function BootBlank() {
   return (
     <div
@@ -328,13 +331,16 @@ function BootBlank() {
 
 export default function App() {
   const [hydrated, setHydrated] = useState(false);
-  const [splashDone, setSplashDone] = useState(false);
+  const [bootDone, setBootDone] = useState(() => hasPlayed());
+  const [revealing, setRevealing] = useState(false);
   const [probed, setProbed] = useState(false);
   const authPhase = useAuth((s) => s.phase);
-  const warm = useAuth((s) => s.warm);
+  const welcomePreview = useWelcomePreview(s => s.open);
+  const walkthroughActive = useOnboarding(s => s.active);
+  const rosieOpenedOnLaunch = useRef(false);
   // True once we're actually displaying the shell (not splash / gate / blank).
   const inShell =
-    hydrated && (warm || (probed && splashDone && authPhase === "unlocked"));
+    hydrated && probed && bootDone && authPhase === "unlocked" && !welcomePreview;
   useQuitGuard(hydrated);
   useStartupBackupWarning(hydrated);
   useDraftRecovery(hydrated);
@@ -344,9 +350,7 @@ export default function App() {
   useFinderDropOrchestrator();
 
   useEffect(() => {
-    // Resolve the auth gate in parallel with hydrate. The probe decides cold
-    // (splash) vs warm (skip splash) and fails OPEN, so a gate bug can never
-    // trap the owner behind the lock.
+    // Auth and hydration remain independent; the boot never changes the fail-open probe.
     void useAuth
       .getState()
       .probe()
@@ -363,11 +367,43 @@ export default function App() {
       .finally(() => setHydrated(true));
   }, []);
 
-  // First-run walkthrough — offered once we land in the shell. No-op unless
-  // this is a genuinely fresh, empty vault (existing vaults are marked seen).
+  useEffect(() => watchBootReload(import.meta.hot, () => setBootDone(true)), []);
+
   useEffect(() => {
-    if (inShell) void useOnboarding.getState().maybeAutoStart();
-  }, [inShell]);
+    if (!hydrated || !probed || bootDone) return;
+    // WebKit can suspend animation frames while a newly opened window is in the background.
+    const deadline = window.setTimeout(() => setBootDone(true), BOOT_REVEAL_TIMEOUT_MS);
+    return () => window.clearTimeout(deadline);
+  }, [hydrated, probed, bootDone]);
+
+  useEffect(() => {
+    if (!inShell || walkthroughActive || rosieOpenedOnLaunch.current) return;
+    let disposed = false;
+    void useOnboarding.getState().maybeAutoStart().then(async () => {
+      if (disposed || useOnboarding.getState().active) return;
+      const { useRosie } = await import("@/features/rosie/rosieStore");
+      if (disposed) return;
+      await useRosie.getState().restoreActiveThread();
+      if (disposed) return;
+      rosieOpenedOnLaunch.current = true;
+      useRosie.getState().openPanel();
+    }).catch(error => log.warn("Could not open Rosie on launch", error));
+    return () => { disposed = true; };
+  }, [inShell, walkthroughActive]);
+
+  useEffect(() => {
+    if (!inShell || walkthroughActive) return;
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    void import("@/features/rosie/scheduledResearch").then(({ startRosieResearchRuntime }) => {
+      if (!disposed) stop = startRosieResearchRuntime(() =>
+        useAuth.getState().phase === "unlocked" && !useOnboarding.getState().active && !useWelcomePreview.getState().open);
+    }).catch(error => log.warn("Could not start Rosie’s scheduled tasks", error));
+    return () => {
+      disposed = true;
+      stop?.();
+    };
+  }, [inShell, walkthroughActive]);
 
   const shellTree = (
     <ErrorBoundary>
@@ -391,28 +427,17 @@ export default function App() {
   // know whether this is a cold start or a warm (valid-session) unlock.
   if (!probed) return <BootBlank />;
 
-  // Warm unlock: a valid, unexpired session skips the splash entirely (an HMR
-  // reload with a live session lands here too).
-  if (warm) return hydrated ? shellTree : <BootBlank />;
+  const nextScreen = !hydrated ? <BootBlank />
+    : authPhase === "locked" ? <LockScreen />
+    : authPhase === "first-run" ? (bootDone ? <Suspense fallback={<BootBlank />}><WelcomeFlow /></Suspense> : <BootBlank />)
+    : welcomePreview && bootDone ? <Suspense fallback={<BootBlank />}><WelcomeFlow preview onClose={() => useWelcomePreview.getState().hide()} /></Suspense>
+    : shellTree;
 
-  // Cold start: the chaotic red energy core plays while hydrate() runs, then
-  // cross-fades out. It fully unmounts once we move on — zero GPU after.
-  if (!splashDone) {
-    return (
-      <SplashScreen
-        mode="launch"
-        ready={hydrated}
-        onDone={() => setSplashDone(true)}
-      />
-    );
+  if (!bootDone) {
+    return <>
+      {revealing && nextScreen}
+      <BootScreen ready={hydrated} onReveal={() => setRevealing(true)} onDone={() => setBootDone(true)} />
+    </>;
   }
-
-  // Post-splash gate. LockScreen / FirstRunSetup keep the calm idle core behind
-  // them; both unmount the R3F context the moment the shell takes over.
-  if (authPhase === "locked") return <LockScreen />;
-  if (authPhase === "first-run") return <FirstRunSetup />;
-
-  // Unlocked (account present + valid session, or accountless install with
-  // existing data — never gated).
-  return hydrated ? shellTree : <BootBlank />;
+  return nextScreen;
 }

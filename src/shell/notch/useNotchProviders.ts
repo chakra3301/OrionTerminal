@@ -11,7 +11,6 @@ export async function providerConnected(p: Provider): Promise<boolean> {
     case "anthropic": return (await ipc.claudeStatus()).loggedIn;
     case "codex_cli": return (await ipc.cliStatus("codex_cli")).subscriptionReady;
     case "gemini_cli": return (await ipc.cliStatus("gemini_cli")).loggedIn;
-    case "cursor_sdk": return (await ipc.cursorStatus()).ready;
     case "nous_oauth": return !!p.keyRef && await ipc.nousOauthStatus(p.keyRef);
     case "openai_compat":
     case "custom":

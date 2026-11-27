@@ -26,25 +26,47 @@ pub(crate) async fn probe(program: &str, args: &[&str]) -> Option<std::process::
     tokio::time::timeout(Duration::from_secs(10), cmd.output()).await.ok()?.ok()
 }
 
+pub(crate) fn check_account(expected: Option<&str>, actual: Option<&str>) -> Result<(), String> {
+    if expected.is_some() && expected != actual {
+        return Err("The subscription account changed or could not be verified. Restore the original account or start a new task.".into());
+    }
+    Ok(())
+}
+
 pub(crate) fn subscription_environment(cmd: &mut Command) {
     for key in ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "NODE_OPTIONS", "NODE_PATH"] {
         cmd.env_remove(key);
     }
 }
 
-pub(crate) async fn require_claude_subscription() -> Result<(), String> {
-    if probe("claude", &["auth", "status", "--json"]).await
-        .is_some_and(|out| out.status.success() && subscription_connected(&out.stdout)) {
-        Ok(())
-    } else {
-        Err("Claude subscription login is required. Connect in Providers; API-key authentication will not be used for this subscription connector.".into())
-    }
+pub(crate) async fn require_claude_subscription(recovery: bool) -> Result<Option<String>, String> {
+    let output = probe("claude", &["auth", "status", "--json"]).await
+        .filter(|out| out.status.success() && subscription_connected(&out.stdout))
+        .ok_or("Claude subscription login is required. Connect in Providers; API-key authentication will not be used for this subscription connector.")?;
+    Ok(recovery.then(|| claude_recovery_identity(&output.stdout)).flatten())
+}
+
+fn claude_recovery_identity(bytes: &[u8]) -> Option<String> {
+    use sha2::{Digest, Sha256};
+
+    let profile = crate::cli_auth::cli_auth_scope("claude".into()).ok()?;
+    let profile = std::fs::canonicalize(profile.directory).ok()?;
+    let value: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    let email = value["email"].as_str()?.trim().to_ascii_lowercase();
+    let org = value["orgId"].as_str()?.trim();
+    if email.is_empty() || org.is_empty() { return None; }
+    let identity = serde_json::json!([profile, email, org]);
+    Some(format!("{:x}", Sha256::digest(identity.to_string())))
 }
 
 fn subscription_connected(bytes: &[u8]) -> bool {
     let Ok(value) = serde_json::from_slice::<serde_json::Value>(bytes) else { return false };
-    value["loggedIn"].as_bool() == Some(true)
-        && value["authMethod"].as_str() == Some("oauth")
+    value["loggedIn"].as_bool() == Some(true) && match value["authMethod"].as_str() {
+        Some("oauth") => true,
+        Some("claude.ai") => value["apiProvider"] == "firstParty"
+            && value["storedClaudeAiLogin"].as_bool() == Some(true),
+        _ => false,
+    }
 }
 
 #[tauri::command]
@@ -85,6 +107,9 @@ mod tests {
     #[test]
     fn status_requires_subscription_and_rejects_invalid_output() {
         assert!(subscription_connected(br#"{"loggedIn":true,"authMethod":"oauth"}"#));
+        assert!(subscription_connected(br#"{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","storedClaudeAiLogin":true}"#));
+        assert!(!subscription_connected(br#"{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","storedClaudeAiLogin":false}"#));
+        assert!(!subscription_connected(br#"{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"bedrock","storedClaudeAiLogin":true}"#));
         assert!(!subscription_connected(br#"{"loggedIn":false,"authMethod":"none"}"#));
         assert!(!subscription_connected(br#"{"loggedIn":true,"authMethod":"api_key"}"#));
         assert!(!subscription_connected(b"not JSON"));

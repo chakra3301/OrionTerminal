@@ -1,7 +1,7 @@
 [package]
 license = "Apache-2.0"
 name = "orion-terminal"
-version = "0.1.0"
+version = "0.1.0-alpha.v1"
 description = "Orion Studio — personal workstation"
 authors = ["Luca Orion"]
 edition = "2021"
@@ -14,7 +14,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["protocol-asset"] }
+tauri = { version = "2", features = ["macos-private-api", "protocol-asset"] }
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-global-shortcut = "2"
@@ -63,6 +63,9 @@ photocraft-vector = { git = "https://github.com/storytold/photocraft", rev = "47
 photocraft-codecs = { git = "https://github.com/storytold/photocraft", rev = "47f9306fd06d5dee11acb84b108606f4c867222a", features = ["heif", "avif"] }
 photocraft-psd = { git = "https://github.com/storytold/photocraft", rev = "47f9306fd06d5dee11acb84b108606f4c867222a" }
 fontique = { version = "=0.11.1", default-features = false, features = ["std"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
 
 # `tauri dev` builds unoptimised; the photocraft image engine then renders a 512px tile in
 # ~51ms instead of ~3ms, which makes photo editing unusable. Optimise dependencies only:

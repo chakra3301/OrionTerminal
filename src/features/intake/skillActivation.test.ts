@@ -2,7 +2,7 @@ import { beforeEach, afterEach, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({ context: vi.fn(), remember: vi.fn(), forget: vi.fn(), owner: vi.fn() }));
 vi.mock("./installedApi", () => ({ installedSkills: { context: m.context } }));
 vi.mock("@/features/agents/sessionOwnership", () => ({ hasSessionOwner: m.owner, rememberSessionOwner: m.remember, forgetSessionOwner: m.forget, forgetSessionOwnersForKind: vi.fn() }));
-vi.mock("@/lib/ipc", () => ({ ipc: { claudeSend: vi.fn(), cliSend: vi.fn(), cursorSend: vi.fn(), runtimeSend: vi.fn(), claudeCancel: vi.fn(), cliCancel: vi.fn(), cursorCancel: vi.fn(), runtimeCancel: vi.fn() } }));
+vi.mock("@/lib/ipc", () => ({ ipc: { claudeSend: vi.fn(), cliSend: vi.fn(), runtimeSend: vi.fn(), claudeCancel: vi.fn(), cliCancel: vi.fn(), runtimeCancel: vi.fn() } }));
 import { ipc } from "@/lib/ipc";
 import { dispatchSend, dispatchAgentTurn, dispatchCancel, forgetDispatch, recordDispatchedSession } from "@/features/agents/dispatchSend";
 import { resolveSendFromStores } from "@/features/agents/resolveSend";
@@ -74,11 +74,11 @@ it("an imported Agent Forge attachment uses Brain only with no tools or Action p
   await dispatchAgentTurn({ ...args(), value: "agent:agent" }, { capturePlan: () => "plan", nextHistory: () => [] });
   expect(ipc.claudeSend).toHaveBeenCalledOnce(); expect(vi.mocked(ipc.claudeSend).mock.calls[0]![7]).toEqual([]);
 });
-it.each(["anthropic", "codex_cli", "gemini_cli", "cursor_sdk", "openai", "google", "openai_compat"] as const)("routes explicit text context with zero tools through %s", async (kind) => {
+it.each(["anthropic", "codex_cli", "gemini_cli", "openai", "google", "openai_compat"] as const)("routes explicit text context with zero tools through %s", async (kind) => {
   useProvidersStore.setState({ providers: [{ ...provider, kind }] });
   await dispatchSend(args());
   const calls: unknown[][] = [];
-  for (const fn of [ipc.claudeSend, ipc.cliSend, ipc.cursorSend, ipc.runtimeSend]) calls.push(...vi.mocked(fn).mock.calls);
+  for (const fn of [ipc.claudeSend, ipc.cliSend, ipc.runtimeSend]) calls.push(...vi.mocked(fn).mock.calls);
   expect(calls).toHaveLength(1); expect(calls[0]!.at(-1)).toEqual([]); expect(JSON.stringify(calls)).toContain("DESIGN!!");
 });
 it("rejects incomplete/foreign/native-disabled context before publishing a message or invoking a provider", async () => {
@@ -94,7 +94,7 @@ it("rejects incomplete/foreign/native-disabled context before publishing a messa
 it("rejects same-length altered skill text before publishing a message or contacting any provider", async () => {
   m.context.mockResolvedValueOnce([{ ...parts()[0], text: "INSTRUCTIONS" }, parts()[1]]); const onReady = vi.fn();
   await expect(dispatchSend({ ...args(), onReady })).rejects.toThrow("content hash");
-  expect(onReady).not.toHaveBeenCalled(); for (const fn of [ipc.claudeSend, ipc.cliSend, ipc.cursorSend, ipc.runtimeSend]) expect(fn).not.toHaveBeenCalled();
+  expect(onReady).not.toHaveBeenCalled(); for (const fn of [ipc.claudeSend, ipc.cliSend, ipc.runtimeSend]) expect(fn).not.toHaveBeenCalled();
   expect(() => assertImportedSkillsIdle([skill.id])).not.toThrow();
 });
 it("does not truncate 87 KB instructions and blocks insufficient context", async () => {

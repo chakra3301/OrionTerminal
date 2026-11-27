@@ -202,31 +202,34 @@ pub fn gemini_line_to_events(line: &str, st: &mut GeminiState) -> Vec<Value> {
         }
         Some("tool_use") => {
             st.after_tool = true;
-            let id = v.get("id").and_then(|s| s.as_str()).unwrap_or("g_tool").to_string();
-            let name = v.get("name").and_then(|s| s.as_str()).unwrap_or("tool");
+            let id = v.get("tool_id").or_else(|| v.get("id")).and_then(Value::as_str).unwrap_or("g_tool");
+            let name = v.get("tool_name").or_else(|| v.get("name")).and_then(Value::as_str).unwrap_or("tool");
             let input = v
-                .get("input")
+                .get("parameters")
+                .or_else(|| v.get("input"))
+                .or_else(|| v.get("arguments"))
                 .cloned()
-                .or_else(|| v.get("arguments").cloned())
                 .unwrap_or_else(|| json!({}));
             vec![json!({ "type": "assistant", "message": { "id": id, "content": [
                 { "type": "tool_use", "id": id, "name": name, "input": input } ] } })]
         }
         Some("tool_result") => {
             let id = v
-                .get("tool_use_id")
-                .and_then(|s| s.as_str())
-                .or_else(|| v.get("id").and_then(|s| s.as_str()))
-                .unwrap_or("g_tool")
-                .to_string();
+                .get("tool_id")
+                .or_else(|| v.get("tool_use_id"))
+                .or_else(|| v.get("id"))
+                .and_then(Value::as_str)
+                .unwrap_or("g_tool");
             let content = v
-                .get("content")
+                .pointer("/error/message")
+                .or_else(|| v.get("output"))
+                .or_else(|| v.get("content"))
                 .map(|c| match c.as_str() {
                     Some(s) => s.to_string(),
                     None => c.to_string(),
                 })
                 .unwrap_or_default();
-            let is_error = v.get("is_error").and_then(|e| e.as_bool()).unwrap_or(false);
+            let is_error = v["status"] == "error" || v["is_error"] == true;
             vec![json!({ "type": "user", "message": { "content": [
                 { "type": "tool_result", "tool_use_id": id, "content": content, "is_error": is_error } ] } })]
         }
@@ -380,6 +383,27 @@ mod gemini_transcode_tests {
         assert_eq!(r[0]["message"]["content"][0]["tool_use_id"], "t1");
         assert_eq!(r[0]["message"]["content"][0]["content"], "ok");
     }
+    #[test]
+    fn current_gemini_tool_results_match_their_requests_and_report_failures() {
+        let mut state = GeminiState::default();
+        let request = gemini_line_to_events(
+            r#"{"type":"tool_use","tool_id":"tool-1","tool_name":"read_file","parameters":{"path":"README"}}"#,
+            &mut state,
+        );
+        let request = &request[0]["message"]["content"][0];
+        assert_eq!(request["id"], "tool-1");
+        assert_eq!(request["name"], "read_file");
+        assert_eq!(request["input"]["path"], "README");
+        let result = gemini_line_to_events(
+            r#"{"type":"tool_result","tool_id":"tool-1","status":"error","output":"","error":{"message":"Missing file"}}"#,
+            &mut state,
+        );
+        let result = &result[0]["message"]["content"][0];
+        assert_eq!(result["tool_use_id"], "tool-1");
+        assert_eq!(result["content"], "Missing file");
+        assert_eq!(result["is_error"], true);
+    }
+
     #[test]
     fn usage_preserves_cli_counters_without_inventing_missing_reports() {
         let codex = super::codex_line_to_events(r#"{"type":"turn.completed","usage":{"input_tokens":100,"output_tokens":20,"cached_input_tokens":80}}"#, &mut super::CodexState::default());

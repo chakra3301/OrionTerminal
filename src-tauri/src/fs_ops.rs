@@ -404,6 +404,27 @@ pub fn analysis_work_dir() -> Result<String, String> {
     Ok(path.to_string_lossy().into_owned())
 }
 
+pub(crate) fn fx_cli_work_dir(turn: &str, resume: bool) -> Result<String, String> {
+    let id = turn.parse::<ulid::Ulid>().map_err(|_| "Invalid FX turn ID")?;
+    let path = std::env::temp_dir().join(format!("orion-analysis-{id}"));
+    if !resume {
+        create_private_analysis_dir(&path)?;
+    }
+    let metadata = path.symlink_metadata().map_err(|_| "The saved FX work directory is unavailable.")?;
+    if !metadata.is_dir() {
+        return Err("The saved FX work directory changed.".into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if metadata.permissions().mode() & 0o077 != 0 {
+            return Err("The saved FX work directory is no longer private.".into());
+        }
+    }
+    path.canonicalize().map(|path| path.to_string_lossy().into_owned())
+        .map_err(|_| "Could not resolve the saved FX work directory.".into())
+}
+
 #[tauri::command]
 pub fn save_file_atomic(path: String, contents: String) -> Result<(), String> {
     atomic_write_bytes(&path, contents.as_bytes())

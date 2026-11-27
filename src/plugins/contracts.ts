@@ -14,6 +14,7 @@ export const PLUGIN_PERMISSIONS = [
   "terminal.send",
   "assets.read",
   "assets.write",
+  "localService:emp",
 ] as const;
 
 export type StaticPluginPermission = (typeof PLUGIN_PERMISSIONS)[number];

@@ -13,8 +13,12 @@
 // [P-AUTH] request/response shapes are doc-grounded; validate against a real
 // key on the first live run and patch field names if they differ.
 
-use serde::Serialize;
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use tauri::AppHandle;
+
+use crate::runtime::journal::{Journal, XD_IMAGE_ANSWER};
 
 #[derive(Serialize, Clone, Debug)]
 pub struct GeneratedImage {
@@ -186,11 +190,97 @@ pub async fn xdesign_image_gen(
     prompt: String,
     size: String,
 ) -> Result<GeneratedImage, String> {
+    generate(&provider_kind, &base_url, &key_ref, &model, &prompt, &size).await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasImageRequest {
+    chat_id: String,
+    turn_id: String,
+    provider_kind: String,
+    base_url: String,
+    key_ref: String,
+    model: String,
+    prompt: String,
+    size: String,
+}
+
+const IMAGE_FORMATS: [(&str, &str); 3] = [
+    ("png", "image/png"), ("jpg", "image/jpeg"), ("webp", "image/webp"),
+];
+const MAX_IMAGE_BYTES: usize = 64 * 1024 * 1024;
+
+#[tauri::command]
+pub async fn xdesign_generate_canvas_image(app: AppHandle, request: CanvasImageRequest) -> Result<&'static str, String> {
+    let journal = Journal::xdesign_image(&app, &request.chat_id, request.turn_id)?;
+    let dir = crate::asset::asset_dir(&app)?;
+    journal.begin_xdesign_image()?;
+    let image = generate(&request.provider_kind, &request.base_url, &request.key_ref, &request.model, &request.prompt, &request.size)
+        .await.and_then(decode_canvas_image);
+    let (bytes, ext, mime) = match image {
+        Ok(image) => image,
+        Err(error) => {
+            journal.finish("failed", "")?;
+            return Err(error);
+        }
+    };
+    let path = dir.join(format!("{}.{}", journal.turn_id(), ext));
+    let path = path.to_str().ok_or("Image asset path is invalid.")?;
+    crate::fs_ops::atomic_write_bytes(path, &bytes)?;
+    journal.save_xdesign_image(path, mime, &format!("generated.{ext}"), bytes.len() as u64)?;
+    Ok(XD_IMAGE_ANSWER)
+}
+
+// Recover the narrow gap between writing the image and committing its media row.
+#[tauri::command]
+pub async fn xdesign_recover_canvas_image(app: AppHandle, chat_id: String, turn_id: String) -> Result<bool, String> {
+    let journal = Journal::xdesign_image(&app, &chat_id, turn_id)?;
+    if !journal.image_is_pending()? {
+        return Ok(false);
+    }
+    let dir = crate::asset::asset_dir(&app)?;
+    for (ext, mime) in IMAGE_FORMATS {
+        let path = dir.join(format!("{}.{}", journal.turn_id(), ext));
+        let Ok(meta) = path.symlink_metadata() else { continue; };
+        if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_IMAGE_BYTES as u64 {
+            return Err("The saved image file is invalid.".into());
+        }
+        journal.save_xdesign_image(path.to_str().ok_or("Image asset path is invalid.")?, mime, &format!("generated.{ext}"), meta.len())?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+fn decode_canvas_image(image: GeneratedImage) -> Result<(Vec<u8>, &'static str, &'static str), String> {
+    if image.b64.len() > (MAX_IMAGE_BYTES.div_ceil(3) * 4) {
+        return Err("The image provider returned a file larger than 64 MB.".into());
+    }
+    let bytes = STANDARD.decode(image.b64).map_err(|_| "The provider returned invalid image data.")?;
+    let ext = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") { "png" }
+        else if bytes.starts_with(b"\xff\xd8\xff") { "jpg" }
+        else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") { "webp" }
+        else { return Err("The provider did not return a supported PNG, JPEG or WebP image.".into()); };
+    if bytes.len() > MAX_IMAGE_BYTES {
+        return Err("The image provider returned a file larger than 64 MB.".into());
+    }
+    let (extension, mime) = IMAGE_FORMATS.into_iter().find(|(format, _)| *format == ext).unwrap();
+    Ok((bytes, extension, mime))
+}
+
+async fn generate(
+    provider_kind: &str,
+    base_url: &str,
+    key_ref: &str,
+    model: &str,
+    prompt: &str,
+    size: &str,
+) -> Result<GeneratedImage, String> {
     if provider_kind == "codex_cli" {
-        return crate::codex_subscription::generate_image(&prompt, &size).await;
+        return crate::codex_subscription::generate_image(prompt, size).await;
     }
 
-    let key = crate::provider_keys::read(&key_ref).unwrap_or_default();
+    let key = crate::provider_keys::read(key_ref).unwrap_or_default();
     if key.trim().is_empty() {
         return Err("no API key configured for this provider".into());
     }
@@ -199,8 +289,8 @@ pub async fn xdesign_image_gen(
     let (url, body, headers): (String, Value, Vec<(String, String)>) = if provider_kind == "google"
     {
         (
-            imagen_endpoint(&base_url, &model),
-            imagen_body(&prompt, size_to_aspect(&size)),
+            imagen_endpoint(base_url, model),
+            imagen_body(prompt, size_to_aspect(size)),
             vec![
                 ("content-type".into(), "application/json".into()),
                 ("x-goog-api-key".into(), key.trim().to_string()),
@@ -208,8 +298,8 @@ pub async fn xdesign_image_gen(
         )
     } else {
         (
-            openai_image_endpoint(&base_url),
-            openai_image_body(&model, &prompt, &size),
+            openai_image_endpoint(base_url),
+            openai_image_body(model, prompt, size),
             openai_image_headers(&key),
         )
     };

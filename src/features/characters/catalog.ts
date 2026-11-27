@@ -10,8 +10,8 @@ export type BuiltinCharacter = {
   color: string;
   /** URL served from /public. */
   url: string;
-  /** Card art from the site (orion-site /companions/cards). */
-  card: { art: string; clean: string; spec: string };
+  /** Artwork with optional clean plate and text-reveal regions. */
+  card?: { art: string; clean?: string; spec?: string; aspectRatio?: string };
 };
 
 export type CustomCharacter = {
@@ -51,13 +51,14 @@ export const BUILTIN_CHARACTERS: BuiltinCharacter[] = [
   { id: "mxshy", name: "M.X.S.H.Y", code: "OT-02", blurb: "Your companion. A little otherworldly.", color: "#ff5fa8", url: "/characters/mxshy.glb", card: card("mxshy") },
   { id: "ang3l", name: "A.N.G.3.L", code: "OT-03", blurb: "Cybernetic visor, mechanical wings.", color: "#e8edf2", url: "/characters/ang3l.glb", card: card("ang3l") },
   { id: "suki", name: "S.U.K.I", code: "OT-04", blurb: "Cream helmet, ruby eyes. System online.", color: "#ff3b46", url: "/characters/suki.glb", card: card("suki") },
+  { id: "jester", name: "Jester", code: "OT-05", blurb: "A playful presence. Always a surprise.", color: "#ffc23a", url: "/characters/jester.glb", card: { ...card("jester"), aspectRatio: "1102 / 1427" } },
 ];
 
 export function builtinCharacter(id: string): BuiltinCharacter | undefined {
   return BUILTIN_CHARACTERS.find((c) => c.id === id);
 }
 
-/** Clip roles for uploaded models (Mixamo-style libraries). Built-ins use the sleeve gestures. */
+/** Clip roles for uploaded models (Mixamo-style libraries). */
 export function resolveClips(names: string[]): {
   idle: string | null;
   select: string | null;

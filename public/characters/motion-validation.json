@@ -1,0 +1,197 @@
+{
+  "models": [
+    {
+      "id": "rosie",
+      "preservedModel": true,
+      "clips": [
+        {
+          "name": "Dwarf Idle",
+          "frames": 211,
+          "maxDirectionDegrees": 0.00006964930306018969,
+          "maxHipError": 1.4940892395398133e-8
+        },
+        {
+          "name": "Bored",
+          "frames": 322,
+          "maxDirectionDegrees": 0.00006570729843325874,
+          "maxHipError": 1.8853183772875867e-8
+        },
+        {
+          "name": "Bashful",
+          "frames": 331,
+          "maxDirectionDegrees": 0.00008056746647745938,
+          "maxHipError": 1.461308190360034e-8
+        },
+        {
+          "name": "Happy",
+          "frames": 301,
+          "maxDirectionDegrees": 0.00008027288608901097,
+          "maxHipError": 1.5222516347791094e-8
+        },
+        {
+          "name": "Talking",
+          "frames": 180,
+          "maxDirectionDegrees": 0.00008769797324480487,
+          "maxHipError": 1.4430342012661398e-8
+        }
+      ],
+      "maxDirectionDegrees": 0.00008769797324480487,
+      "maxHipError": 1.8853183772875867e-8
+    },
+    {
+      "id": "mxshy",
+      "preservedModel": true,
+      "clips": [
+        {
+          "name": "Dwarf Idle",
+          "frames": 211,
+          "maxDirectionDegrees": 0.00007207184736466194,
+          "maxHipError": 1.545438864893371e-8
+        },
+        {
+          "name": "Bored",
+          "frames": 322,
+          "maxDirectionDegrees": 0.00006468990577743297,
+          "maxHipError": 2.9583574755230288e-8
+        },
+        {
+          "name": "Bashful",
+          "frames": 331,
+          "maxDirectionDegrees": 0.00008139109743663466,
+          "maxHipError": 1.5799786228135166e-8
+        },
+        {
+          "name": "Happy",
+          "frames": 301,
+          "maxDirectionDegrees": 0.00007862138158927952,
+          "maxHipError": 1.4903613531922005e-8
+        },
+        {
+          "name": "Talking",
+          "frames": 180,
+          "maxDirectionDegrees": 0.0000894508717245115,
+          "maxHipError": 1.4464279569273168e-8
+        }
+      ],
+      "maxDirectionDegrees": 0.0000894508717245115,
+      "maxHipError": 2.9583574755230288e-8
+    },
+    {
+      "id": "ang3l",
+      "preservedModel": true,
+      "clips": [
+        {
+          "name": "Dwarf Idle",
+          "frames": 211,
+          "maxDirectionDegrees": 0.0000728814710488173,
+          "maxHipError": 1.5530246790737294e-8
+        },
+        {
+          "name": "Bored",
+          "frames": 322,
+          "maxDirectionDegrees": 0.00006580152633382376,
+          "maxHipError": 2.9726778305713574e-8
+        },
+        {
+          "name": "Bashful",
+          "frames": 331,
+          "maxDirectionDegrees": 0.00008401757368315285,
+          "maxHipError": 2.9762998130290567e-8
+        },
+        {
+          "name": "Happy",
+          "frames": 301,
+          "maxDirectionDegrees": 0.00007921712908609148,
+          "maxHipError": 2.954228701165302e-8
+        },
+        {
+          "name": "Talking",
+          "frames": 180,
+          "maxDirectionDegrees": 0.00008810844752752643,
+          "maxHipError": 1.4699905031829712e-8
+        }
+      ],
+      "maxDirectionDegrees": 0.00008810844752752643,
+      "maxHipError": 2.9762998130290567e-8
+    },
+    {
+      "id": "suki",
+      "preservedModel": true,
+      "clips": [
+        {
+          "name": "Dwarf Idle",
+          "frames": 211,
+          "maxDirectionDegrees": 0.00025402025864535013,
+          "maxHipError": 1.5829181583469822e-8
+        },
+        {
+          "name": "Bored",
+          "frames": 322,
+          "maxDirectionDegrees": 0.00017728502348557805,
+          "maxHipError": 1.5217072492930648e-8
+        },
+        {
+          "name": "Bashful",
+          "frames": 331,
+          "maxDirectionDegrees": 0.0004297993546169121,
+          "maxHipError": 1.4775584604407615e-8
+        },
+        {
+          "name": "Happy",
+          "frames": 301,
+          "maxDirectionDegrees": 0.00035046550234858563,
+          "maxHipError": 1.510252220057692e-8
+        },
+        {
+          "name": "Talking",
+          "frames": 180,
+          "maxDirectionDegrees": 0.00036521558629472783,
+          "maxHipError": 1.48731863078555e-8
+        }
+      ],
+      "maxDirectionDegrees": 0.0004297993546169121,
+      "maxHipError": 1.5829181583469822e-8
+    },
+    {
+      "id": "jester",
+      "preservedModel": true,
+      "clips": [
+        {
+          "name": "Dwarf Idle",
+          "frames": 211,
+          "maxDirectionDegrees": 0.0000712223277226774,
+          "maxHipError": 2.9756926959385107e-8
+        },
+        {
+          "name": "Bored",
+          "frames": 322,
+          "maxDirectionDegrees": 0.00006551287306347616,
+          "maxHipError": 2.987548764532242e-8
+        },
+        {
+          "name": "Bashful",
+          "frames": 331,
+          "maxDirectionDegrees": 0.00008137766249790329,
+          "maxHipError": 2.9918605705609376e-8
+        },
+        {
+          "name": "Happy",
+          "frames": 301,
+          "maxDirectionDegrees": 0.00007887593271812365,
+          "maxHipError": 2.9581669432106976e-8
+        },
+        {
+          "name": "Talking",
+          "frames": 180,
+          "maxDirectionDegrees": 0.00008929998915470679,
+          "maxHipError": 2.9428557339050996e-8
+        }
+      ],
+      "maxDirectionDegrees": 0.00008929998915470679,
+      "maxHipError": 2.9918605705609376e-8
+    }
+  ],
+  "totalClips": 25,
+  "totalFrames": 6725,
+  "totalJointSamples": 333560
+}

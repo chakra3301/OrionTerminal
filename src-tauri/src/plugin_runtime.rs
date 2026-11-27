@@ -13,6 +13,7 @@ use tauri::{AppHandle, Manager};
 use walkdir::WalkDir;
 
 pub mod intake;
+pub mod local_service;
 pub mod recovery;
 
 const MANIFEST_FILE: &str = "orion-plugin.json";
@@ -431,6 +432,7 @@ fn valid_permission(value: &str) -> bool {
         "terminal.send",
         "assets.read",
         "assets.write",
+        "localService:emp",
     ];
     if STATIC.contains(&value) {
         return true;
@@ -632,7 +634,7 @@ fn validate_manifest(manifest: &PluginManifest) -> Result<(), String> {
         }
         if !matches!(
             permission.as_str(),
-            "storage.plugin" | "notifications" | "workspace.read" | "workspace.write"
+            "storage.plugin" | "notifications" | "workspace.read" | "workspace.write" | "localService:emp"
         ) {
             return Err(format!(
                 "permission is not available in this host build: {permission}"
@@ -989,7 +991,9 @@ pub fn plugin_set_enabled(app: AppHandle, plugin_id: String, enabled: bool) -> R
         state.quarantined = false;
         state.quarantine_reason = None;
     }
-    write_state(&app, &state)
+    write_state(&app, &state)?;
+    if !enabled { local_service::close_plugin(&plugin_id); }
+    Ok(())
 }
 
 #[tauri::command]
@@ -999,7 +1003,9 @@ pub fn plugin_quarantine(app: AppHandle, plugin_id: String, reason: String) -> R
     state.enabled = false;
     state.quarantined = true;
     state.quarantine_reason = Some(reason.chars().take(300).collect());
-    write_state(&app, &state)
+    write_state(&app, &state)?;
+    local_service::close_plugin(&plugin_id);
+    Ok(())
 }
 
 #[tauri::command]
@@ -1592,6 +1598,7 @@ pub fn plugin_runtime_begin(app: AppHandle, plugin_ids: Vec<String>) -> Result<(
 }
 
 pub fn runtime_shutdown(app: &AppHandle) {
+    local_service::shutdown();
     if let Ok(marker) = marker_path(app) {
         if marker.exists() {
             let _ = fs::remove_file(marker);

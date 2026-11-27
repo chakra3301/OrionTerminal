@@ -2,6 +2,8 @@ import { open as openDialog, confirm as confirmDialog } from "@tauri-apps/plugin
 import { registry, type Command } from "@/commands/registry";
 import type { DisposableScope } from "@/plugins/contracts";
 import { useProjectStore } from "@/store/projectStore";
+import { APP_GUIDES, GUIDE_NAMES } from "@/features/onboarding/guides";
+import { appRegistry } from "@/plugins/appRegistry";
 import { useTabsStore, isFileTabDirty } from "@/store/tabsStore";
 import {
   useWorkspace,
@@ -513,6 +515,26 @@ export function installBuiltinCommands() {
     keywords: ["walkthrough", "tour", "onboarding", "coachmarks", "intro", "getting started", "guide"],
     group: "View",
     run: () => useOnboarding.getState().start(),
+  });
+
+  for (const guide of APP_GUIDES) registry.register({
+    id: `onboarding.${guide}`,
+    label: GUIDE_NAMES[guide],
+    keywords: [guide, "guide", "tour", "walkthrough", "getting started"],
+    group: "View",
+    when: () => !!appRegistry.get(guide),
+    run: () => { useHelp.getState().hide(); useOnboarding.getState().start(guide); },
+  });
+
+  registry.register({
+    id: "welcome.replay",
+    label: "Replay welcome",
+    keywords: ["welcome", "companion", "entrance", "intro", "preview"],
+    group: "View",
+    run: () => {
+      useOnboarding.setState({ active: false });
+      void import("@/features/welcome/welcomePreviewStore").then(m => m.useWelcomePreview.getState().show());
+    },
   });
 
   registry.register({

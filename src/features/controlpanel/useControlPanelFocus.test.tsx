@@ -43,8 +43,9 @@ it("keeps Spotlight content-sized and bounded rather than stretching to the bott
 it("keeps settings above floating assistants with confirmations above settings", () => {
   const css = readFileSync("src/styles/tokens.css", "utf8");
   const settings = readFileSync("src/features/controlpanel/controlpanel.css", "utf8");
+  const designPartner = readFileSync("src/apps/xdesign/designPartner.css", "utf8");
   const z = (source: string, selector: string) => Number(source.slice(source.indexOf(selector)).match(/z-index:\s*(\d+)/)?.[1]);
-  expect(z(settings, ".cp-overlay")).toBeGreaterThan(z(css, ".xd-claude-rail.floating"));
+  expect(z(settings, ".cp-overlay")).toBeGreaterThan(z(designPartner, ".xd-claude-rail.floating"));
   expect(z(css, ".ot-spotlight-overlay")).toBeGreaterThan(z(settings, ".cp-overlay"));
   expect(z(css, ".ot-prompt-overlay")).toBeGreaterThan(z(css, ".ot-spotlight-overlay"));
 });

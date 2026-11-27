@@ -1,0 +1,8 @@
+{
+  "source": "EMP",
+  "commit": "6ad7078cbb7490c6f49c36e754832d21e925cb6d",
+  "entrypointSha256": "1f1c21174b738f24cf65e6866a070a76bf6d6ac39207a475d8f5b4ade3367c70",
+  "bytes": 1130409,
+  "build": "node scripts/build-emp-plugin.mjs <EMP checkout>",
+  "authority": "Opaque sandbox; authenticated native localService:emp relay. No bundled daemon or credentials."
+}

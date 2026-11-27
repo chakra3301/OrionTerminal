@@ -1,0 +1,70 @@
+{
+  "source": "Approved character-selection lock, 2026-11-12; welcome polish approved 2026-11-13",
+  "clips": {
+    "rosie": {
+      "file": "motions/rosie.json",
+      "sha256": "10b6c9b49d37373f873fe7b13ea3a4565213db2a25a631517fa815b9a47e2632",
+      "names": [
+        "MagicArea"
+      ]
+    },
+    "suki": {
+      "file": "motions/suki.json",
+      "sha256": "35d4ab6c003bb99e901e61e7b2f569cecd3c468eb4ca0cb3c7c1bf7f4dd63d64",
+      "names": [
+        "GreatSwordSlash"
+      ]
+    },
+    "mxshy": {
+      "file": "motions/mxshy.json",
+      "sha256": "8a6927c94052364cb294fc76b906ca6c7eaf78799e7ed973606fb88b14507cf1",
+      "names": [
+        "CastSpell"
+      ]
+    },
+    "ang3l": {
+      "file": "motions/ang3l.json",
+      "sha256": "05502d01050b59919b93ff084d9d87ec4e85ff79f2829a63f7b554008bedcc53",
+      "names": [
+        "MixamoJumpingUp",
+        "MixamoStylishFlip"
+      ]
+    },
+    "jester": {
+      "file": "motions/jester.json",
+      "sha256": "458ad6bd23921cbfe4d0cccca5a237cef1a992d9e30e537f43b8ae4e706a9d83",
+      "names": [
+        "Greeting",
+        "MixamoCardConjure",
+        "MixamoScreenKick"
+      ]
+    }
+  },
+  "rigs": {
+    "rosie": {
+      "acceptedModelSha256": "d40ecd035db20e722f4bd8bbf92b04cf157933c9c7880c2239c46705a8ebf520",
+      "referenceModelSha256": "f097e04938020e7ea1ff6c6df15b4e2223e8aaff5ee9c40c9a3ec2a3f365aac8",
+      "hierarchyAndBindTransformsMatch": true
+    },
+    "suki": {
+      "acceptedModelSha256": "72edd5dd142474ff8965df9535871bdb6d3b011cdc0f39e5a5ed78998c1c7b3f",
+      "referenceModelSha256": "ac1ce6dc4bea2afa8b565d0871bfe7ce56fac72ba8dd4bd785e6179d21a9c67a",
+      "hierarchyAndBindTransformsMatch": true
+    },
+    "mxshy": {
+      "acceptedModelSha256": "bd1103a37b2b8b2007a7d902be916bd91027ad7d17c64645e13439f6007ab588",
+      "referenceModelSha256": "0567e94952b47255da8060fb7eb1780ddc08606a7d866373e8eee868a7a7f956",
+      "hierarchyAndBindTransformsMatch": true
+    },
+    "ang3l": {
+      "acceptedModelSha256": "c33c19e439ad2eeb7cf4fba35423643df6a9362de61524385183d4d4e96041cb",
+      "referenceModelSha256": "4510b935d0b2fbed3bbeceb2ff66848ae8e36fdb0e66831b698cdc22e3933add",
+      "hierarchyAndBindTransformsMatch": true
+    },
+    "jester": {
+      "acceptedModelSha256": "478f68fbb086c59730babb61e0be6785472405ffd7ca21baf1d16f8072e84cb6",
+      "referenceModelSha256": "eb39cf5b4ae5caa109031273e906ab010573f6286e156430ca4868f6e5b0fe25",
+      "hierarchyAndBindTransformsMatch": true
+    }
+  }
+}

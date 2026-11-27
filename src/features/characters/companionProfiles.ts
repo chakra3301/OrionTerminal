@@ -1,8 +1,8 @@
-// The four Orion companions share one Rigify deform skeleton (DEF-*). None of
-// them has hands: oversized closed sleeves cover the DEF-hand joints, so every
-// gesture is built from arm, sleeve, shoulder, spine and head motion.
+// Retained Rigify profiles for the legacy sleeve authoring tools. Shipped
+// companions play full-body Mixamo clips with separate bounded follow-through.
 
-export type CompanionId = "rosie" | "mxshy" | "suki" | "ang3l";
+export type CompanionId = "rosie" | "mxshy" | "suki" | "ang3l" | "jester";
+type LegacyCompanionId = Exclude<CompanionId, "jester">;
 
 export type SwingSpringSpec = {
   bone: string;
@@ -49,7 +49,7 @@ const hairAndSleeves = (
 // handoff (Mushroom / Cream v2 / ANGEL v2). R.O.S.I.E's handoff covers only her
 // soft body; her sleeves reuse the shared sleeve tuning and her ponytails use
 // the Cream v2 hair response.
-export const SWING_SPRINGS: Record<CompanionId, SwingSpringSpec[]> = {
+export const SWING_SPRINGS: Record<LegacyCompanionId, SwingSpringSpec[]> = {
   mxshy: hairAndSleeves([3.1, 0.72, 0.0898, 1.0, 0], [3.3, 0.74, 0.072, 0.8, 0], 0.0958, 0.0928),
   suki: hairAndSleeves([0.9, 0.48, 0.083, 6.0, 0], [1.05, 0.5, 0.057, 4.5, 0], 0.0724, 0.0904),
   ang3l: hairAndSleeves([0.9, 0.48, 0.06, 6.0, 0], [1.05, 0.5, 0.055, 4.5, 0], 0.0751, 0.0762),
@@ -63,7 +63,7 @@ export const SWING_SPRINGS: Record<CompanionId, SwingSpringSpec[]> = {
   ],
 };
 
-export const MOTION_PROFILES: Record<CompanionId, MotionProfile> = {
+export const MOTION_PROFILES: Record<LegacyCompanionId, MotionProfile> = {
   rosie: { energy: 1, armDown: 1.12, armForward: 0.42, headPitch: 0.02, hop: 0.018, fins: false },
   mxshy: { energy: 1.15, armDown: 1.08, armForward: 0.5, headPitch: 0, hop: 0.026, fins: false },
   suki: { energy: 0.72, armDown: 1.16, armForward: 0.46, headPitch: 0.07, hop: 0.01, fins: false },

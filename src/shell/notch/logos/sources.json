@@ -18,11 +18,6 @@
       "sha256": "de77d6a0d316623846278085a9a5ed00c78b51f9f95ec4d468f99be4624f9e5a"
     },
     {
-      "file": "cursor.svg",
-      "source": "windows/codenotch/glyphs/cursor.svg",
-      "sha256": "d17021dc62788bd7d82e73561361645817bda0221faecdc7a68d4c6210dbdd70"
-    },
-    {
       "file": "ollama.svg",
       "source": "Sources/Assets.xcassets/glyph-ollama.imageset/ollama.svg",
       "sha256": "397a6ee071cce1496edd8a86dd1c91ce005712ec161690e411b3dc7f151181f5"

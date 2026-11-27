@@ -33,14 +33,24 @@ export type PlanNode = {
   fill?: string;
   radius?: number;
   text?: string;
+  fontFamily?: string;
   fontSize?: number;
   fontWeight?: number;
   lineHeight?: number;
   textAlign?: "left" | "center" | "right";
+  imagePrompt?: string;
+  imageAsset?: string;
+  imageFit?: "cover" | "contain";
   effects?: PlanEffect[];
   layout?: PlanLayout;
   children?: PlanNode[];
 };
+
+export type PlanImage = {
+  bytes: Uint8Array;
+  dataUrl: string;
+};
+export type PlanImages = ReadonlyMap<PlanNode, PlanImage>;
 export type DesignPlan = {
   tokens: { colors: { name: string; value: string }[] };
   screen: {
@@ -108,6 +118,40 @@ export function parseDesignPlans(text: string): DesignPlan[] {
   return out;
 }
 
+function closeStreamedJson(source: string): string | undefined {
+  // Only complete JSON tokens can be previewed. Leave the last unfinished
+  // property out, and close the open containers without changing their values.
+  const token = /\s+|"(?:\\[\s\S]|[^"\\])*"|[{}\[\]:,]|(?:-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)(?=[\s,}\]])/gy;
+  const closes: string[] = [];
+  const checkpoints: { end: number; suffix: string }[] = [];
+  for (let match = token.exec(source); match; match = token.exec(source)) {
+    const value = match[0]!;
+    if (/^\s/.test(value) || value === ":" || value === ",") continue;
+    if (value === "{" || value === "[") closes.push(value === "{" ? "}" : "]");
+    if ((value === "}" || value === "]") && closes.pop() !== value) return undefined;
+    if (closes.length > 32) break;
+    checkpoints.push({ end: token.lastIndex, suffix: closes.slice().reverse().join("") });
+    if (checkpoints.length > 16) checkpoints.shift();
+  }
+  for (const { end, suffix } of checkpoints.reverse()) {
+    const candidate = source.slice(0, end) + suffix;
+    try { JSON.parse(candidate); return candidate; } catch { /* The last token may be a property key. */ }
+  }
+}
+
+export function previewDesignPlans(text: string): DesignPlan[] {
+  const excerpt = text.slice(0, 128_000);
+  const complete = parseDesignPlans(excerpt).slice(0, 4);
+  if (complete.length === 4) return complete;
+  const header = excerpt.lastIndexOf("```xd-design");
+  const fragment = header < 0 ? "" : excerpt.slice(header).match(/^```xd-design\s*\n([\s\S]*)$/)?.[1];
+  if (!fragment || fragment.includes("```")) return complete;
+  const closed = closeStreamedJson(fragment);
+  const partial = closed ? parsePlanJson(closed) : null;
+  if (partial && (partial.screen.children.length || partial.screen.name !== "Screen")) complete.push(partial);
+  return complete;
+}
+
 /** Remove the fenced design block from a reply for the visible transcript. */
 export function stripDesignPlan(text: string): string {
   return text.replace(/```xd-design\s*\n[\s\S]*?```/g, "").trim();
@@ -133,7 +177,7 @@ function layoutFields(layout: PlanLayout | undefined) {
 
 function baseFields(node: PlanNode): Record<string, unknown> {
   const f: Record<string, unknown> = {
-    fill: node.fill ?? "#d9d9d9",
+    fill: node.fill ?? (node.type === "frame" ? "transparent" : node.type === "text" ? "#171717" : "#d9d9d9"),
     stroke: "transparent",
     strokeWidth: 0,
   };
@@ -143,11 +187,6 @@ function baseFields(node: PlanNode): Record<string, unknown> {
   return f;
 }
 
-/** node "image" has no real source in v1 → a filled rect placeholder. */
-function kindFor(t: PlanNode["type"]): Shape["kind"] {
-  return t === "image" ? "rect" : (t as Shape["kind"]);
-}
-
 /** Walk the plan into a flat Shape[] (+ color seeds). ids are injected so the
  * transform stays pure/deterministic. Children of auto-layout frames get
  * placeholder x/y — computeAutoLayout positions them at render. */
@@ -155,6 +194,7 @@ export function planToShapes(
   plan: DesignPlan,
   newId: () => string,
   origin?: { x: number; y: number },
+  images?: PlanImages,
 ): { shapes: Shape[]; variables: { name: string; value: string }[] } {
   const shapes: Shape[] = [];
   const ox = origin?.x ?? ROOT_X;
@@ -179,7 +219,8 @@ export function planToShapes(
 
   const walk = (node: PlanNode, parentId: string) => {
     const id = newId();
-    const kind = kindFor(node.type);
+    const image = node.type === "image" ? images?.get(node) : undefined;
+    const kind = node.type === "image" ? "rect" : node.type;
     const shape: Record<string, unknown> = {
       id,
       name: node.name ?? kind,
@@ -192,9 +233,11 @@ export function planToShapes(
       ...baseFields(node),
     };
     if (kind === "frame" || kind === "rect") shape.radius = node.radius ?? 0;
+    if (image) shape.fillImage = { filePath: image.dataUrl, assetId: null, fit: node.imageFit === "contain" ? "contain" : "cover" };
     if (kind === "frame") Object.assign(shape, layoutFields(node.layout));
     if (kind === "text") {
       shape.text = node.text ?? "";
+      if (node.fontFamily) shape.fontFamily = node.fontFamily;
       shape.fontSize = node.fontSize ?? 16;
       if (node.fontWeight) shape.fontWeight = node.fontWeight;
       if (node.lineHeight) shape.lineHeight = node.lineHeight;

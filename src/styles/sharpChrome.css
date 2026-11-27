@@ -1,35 +1,111 @@
-/* Subtle refinement: retain each component's original shape at 85% of its
-   former radius. Theme-token radii are calibrated separately; circles and
-   functional pills keep their original geometry. */
-:root body :is(
-  .ot-dock-item .icon-bed, .ot-rosie-input textarea, .ot-rosie-input .send,
-  .or-home-menu, .ar-nav, .ar-collection-color-pop, .ar-note-collection-menu,
-  .ot-settings-input, .ot-mcp-input,
-  .xd-home-menu, .xd-tool, .xd-edit-toolbar, .xd-edit-ai, .xd-artifact-frame,
-  .xd-tool-mode-bar, .xd-fx-add-menu,
-  .xd-fx-perf, .xd-fx-browser-search,
-  .ot-extras-reset, .ot-extras-style, .ot-extras-choices button
-) { border-radius: 6.8px; }
-:root body :is(
+/* EMP / standalone Archives 47 geometry. Circles, switches, artwork and the
+   original R.O.S.I.E. orb retain their own geometry. */
+:root[data-theme] body :is(
+  .ot-rosie-input textarea, .ot-rosie-input .send, .or-home-menu, .ar-nav,
+  .ar-collection-color-pop, .ar-note-collection-menu, .ot-settings-input, .ot-mcp-input,
   .cp-input, .cp-surface .ot-model-select, .cp-surface select,
-  .forge-btn, .pm-install, .cp-surface .ot-settings-radio,
-  .xd-home-start-item, .xd-fx-assist-msg
-) { border-radius: 7.65px; }
-:root body :is(
-  .or-home-btn, .ar-search-results, .ot-mcp-row, .ot-mcp-form,
-  .xd-home-new, .xd-fx-card, .xd-fx-drop-icon, .cp-rail-brand > span, .cp-close
-) { border-radius: 8.5px; }
-:root body :is(
-  .ot-rosie-msg .bubble, .or-home-card-preview,
-  .xd-home-card-preview, .xd-home-start-menu, .xd-home-start-card,
-  .ar-mood-tile.selected, .xd-fx-drop-overlay,
-  .xd-fx-modal, .xd-fx-assist,
-  .cp-form, .cp-surface .ot-theme-card, .cp-surface .ot-wp-overlay-tile,
+  .xd-home-menu, .xd-tool, .xd-edit-toolbar, .xd-edit-ai, .xd-tool-mode-bar,
+  .xd-fx-add-menu, .xd-fx-perf, .xd-fx-browser-search, .xd-home-start-item,
+  .ot-extras-reset, .ot-extras-style, .ot-extras-choices button,
+  .cp-rail-brand > span, .cp-close, .cp-surface .ot-settings-radio,
+  .ar-search, .ar-notes-search, .cc-input, .or-home-card, .cp-chip,
+  .ot-rosie-actions .iconbtn, .or-home-card-menu-btn, .or-home-menu button,
+  .ar-toolbar .icon-btn, .ar-collection-swatch-btn, .ot-settings-header .icon-btn,
+  .icon-btn-sm, .ar-project-tree-actions .icon-btn, .xd-home-card-menu-btn,
+  .xd-home-menu button, .xd-edit-toolbar button, .xd-insp-actions button,
+  .xd-alignbar-btn, .xd-fill-mode-btn, .xd-segment-btn, .xd-brand-btn,
+  .learn-tutor-collapse-btn, .learn-shape-btn, .learn-trophies-btn,
+  .xd-fx-layer-actions button, .xd-fx-add-menu > button, .xd-fx-bind-btn,
+  .xd-fx-modal-head button, .xd-fx-browser-rail button, .pm-resource-row button
+) { border-radius: var(--r-md); }
+:root[data-theme] body :is(
+  .ot-window, .cp-surface, .ot-spotlight, .ot-prompt-card, .ot-ctx-menu,
+  .ot-rosie-panel, .ot-companion-bubble, .ot-rosie-msg .bubble,
+  .or-home-card-preview, .xd-home-card-preview, .or-home-empty-new, .xd-home-empty-new,
+  .xd-home-start-menu, .xd-home-start-card, .xd-artifact-frame,
+  .xd-fx-card, .xd-fx-drop-icon, .xd-fx-drop-overlay, .xd-fx-modal, .xd-fx-assist,
+  .xd-fx-assist-msg, .xd-fx-browser, .ar-search-results, .ar-card, .ar-note-card,
+  .ar-mood-tile.selected, .ot-mcp-row, .ot-mcp-form, .cp-form,
+  .cp-surface .ot-theme-card, .cp-surface .ot-wp-overlay-tile,
+  .cp-surface .ot-wp-preview, .ot-theme-extras, .ot-extras-preview,
   .ot-extras-preview-card, .ot-extras-styles
-) { border-radius: 10.2px; }
-:root body :is(
-  .ot-dock-item, .ot-companion-bubble, .or-home-empty-new, .xd-home-empty-new,
-  .xd-fx-browser, .ot-extras-preview, .cp-surface .ot-wp-preview
-) { border-radius: 11.9px; }
-:root body .ot-theme-extras { border-radius: 13.6px; }
-:root body .note-page .note-editor-body { border-radius: 17px; }
+) { border-radius: var(--r-lg); }
+:root[data-theme] body .ot-dock { border-radius: var(--r-xl); }
+:root[data-theme] body .ot-window.fullscreen { border-radius: 0; }
+
+/* Action recipes are shared by existing aliases and new .ui-button controls.
+   Compact toolbars keep their dimensions; action buttons use one 34px recipe. */
+:root[data-theme] body :is(
+  .ui-button, .or-home-btn, .xd-home-new, .ar-new-btn, .ar-db-newrow, .rl-btn,
+  .hm-btn, .ot-prompt-btn, .cp-btn, .ot-settings-btn, .pm-install, .forge-btn,
+  .cc-btn, .cc-mission-btn, .cc-send, .ot-extras-reset, .xd-artifact-btn,
+  .xd-fx-modal-btn, .xd-fx-assist-actions button, .xd-fx-assist-empty button,
+  .xd-fx-assist-input button, .xd-edit-ai button,
+  .ar-brain-detail-actions .ask, .ot-rosie-input .send,
+  .ot-claude-input .send:not([aria-label="Stop response"]),
+  .ot-claude-input .send[aria-label="Stop response"]
+) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 34px; padding: 8px 12px;
+  border: 1px solid var(--work-line-strong); border-radius: var(--r-md);
+  background: transparent; color: var(--t-primary);
+  font: 500 12px/1.3 var(--f-display); letter-spacing: 0; text-transform: none;
+  box-shadow: none; text-shadow: none; filter: none; transform: none;
+  cursor: pointer; transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  &:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--work-hover); border-color: var(--work-line-strong); color: var(--t-primary); box-shadow: none; filter: none; transform: none; }
+  &:active:not(:disabled):not([aria-disabled="true"]) { background: var(--work-selected); }
+  &:is(:disabled, [aria-disabled="true"]) { opacity: .45; cursor: not-allowed; pointer-events: none; filter: none; transform: none; }
+  &[aria-busy="true"] { cursor: progress; }
+  &:focus-visible { outline: 1px solid color-mix(in srgb, var(--t-primary) 55%, transparent); outline-offset: 2px; }
+}
+:root[data-theme] body :is(
+  .ui-button.primary, .or-home-btn-primary, .xd-home-new, .ar-new-btn,
+  .rl-btn--primary, .hm-btn.primary, .ot-prompt-btn.primary,
+  .cp-btn:not(.ghost):not(.danger), .ot-settings-btn.primary, .pm-install,
+  .forge-btn, .cc-btn.primary, .cc-mission-btn, .cc-send:not(.stop),
+  .xd-fx-modal-btn.primary, .xd-edit-ai button, .xd-fx-assist-input button,
+  .ar-brain-detail-actions .ask, .ot-rosie-input .send:not(.stop),
+  .ot-claude-input .send:not([aria-label="Stop response"])
+) {
+  background: var(--ui-accent); border-color: var(--ui-accent); color: var(--ui-on-accent);
+  &:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--ui-accent-hover); border-color: var(--ui-accent-hover); color: var(--ui-on-accent); }
+  &:active:not(:disabled):not([aria-disabled="true"]) { background: var(--ui-accent-pressed); border-color: var(--ui-accent-pressed); color: var(--ui-on-accent); }
+}
+:root[data-theme] body :is(
+  .ui-button.danger, .ot-settings-btn.danger, .cp-btn.danger, .cc-send.stop,
+  .ot-prompt-btn.danger, .hm-btn.danger, .cc-btn.danger,
+  .ot-rosie-input .send.stop, .ot-claude-input .send[aria-label="Stop response"]
+) {
+  color: var(--neon-magenta); border-color: color-mix(in srgb, var(--neon-magenta) 45%, transparent); background: transparent;
+  &:hover:not(:disabled):not([aria-disabled="true"]) { color: var(--neon-magenta); background: color-mix(in srgb, var(--neon-magenta) 10%, transparent); }
+  &:active:not(:disabled):not([aria-disabled="true"]) { color: var(--neon-magenta); background: color-mix(in srgb, var(--neon-magenta) 18%, transparent); }
+}
+:root[data-theme] body :is(.cc-send, .ot-rosie-input .send, .ot-claude-input .send, .xd-fx-assist-input button, .ot-extras-reset) { width: 34px; height: 34px; flex: 0 0 34px; padding: 0; }
+:root[data-theme] body :is(.xd-artifact-btn.icon) { padding: 5px; }
+:root[data-theme] body :is(.ar-nav, .cp-rail-item, .xd-tool).active { color: var(--ui-accent-ink); background: color-mix(in srgb, var(--ui-accent) 10%, transparent); box-shadow: none; }
+:root[data-theme] body .ot-theme-card.active .ot-theme-selected { color: var(--ui-accent-ink); }
+:root[data-theme="bmw-m"] body .ot-titlebar { border-bottom: 2px solid transparent; border-image: linear-gradient(90deg, var(--ui-accent) 33.33%, var(--ui-stripe-blue) 33.33% 66.66%, var(--ui-stripe-red) 66.66%) 1; }
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-glass-tint]:not(.ot-reduce-glass) {
+    --material-shell: color-mix(in srgb, var(--bg-1) calc(var(--ui-glass-opacity) * 100%), transparent);
+    --material-navigation: color-mix(in srgb, var(--bg-1) calc(var(--ui-glass-opacity) * 75%), transparent);
+    --material-reading: var(--material-shell);
+    --material-raised: color-mix(in srgb, var(--bg-2) calc(min(1, var(--ui-glass-opacity) + .1) * 100%), transparent);
+    --material-control: var(--material-raised);
+    --light-glass-surface: var(--material-shell);
+    --light-glass-rail: var(--material-navigation);
+    --light-glass-control: var(--material-control);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-glass-tint]:not(.ot-reduce-glass) {
+    --material-shell: var(--work-panel); --material-navigation: var(--work-panel); --material-reading: var(--work-panel);
+    --material-raised: var(--work-raised); --material-transient: var(--work-raised); --material-control: var(--work-hover);
+    --light-glass-surface: var(--bg-1); --light-glass-rail: var(--bg-0); --light-glass-control: var(--bg-2);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme] body :is(button, input, select, textarea) { transition: none; }
+}

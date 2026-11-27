@@ -13,13 +13,13 @@ mod process_group;
 mod cli_engine;
 mod cli_auth;
 mod codex_subscription;
-mod cursor_engine;
 pub mod db_backup;
 mod draft_recovery;
 mod quit_guard;
 #[cfg(target_os = "macos")]
 mod quit_guard_macos;
 mod fs_ops;
+mod fx_tool_output;
 mod fs_watch;
 mod git_ops;
 mod hermes;
@@ -51,12 +51,19 @@ mod xdesign_assets;
 mod xdesign_room;
 mod xdesign_state;
 mod xdesign_archive;
+mod rosie_sites;
+mod rosie_web_capture;
+mod rosie_code;
 mod xdesign_preview;
 mod xdesign_project_imports;
 mod xdesign_history;
 mod xdesign_photo;
 mod xdesign_fonts;
 mod xdesign_web;
+#[cfg(xdesign_app)]
+mod xdesign_app;
+#[cfg(xdesign_app)]
+pub use xdesign_app::run;
 
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
@@ -67,6 +74,13 @@ fn open_devtools(window: tauri::WebviewWindow) -> Result<(), String> {
     { window.open_devtools(); Ok(()) }
     #[cfg(not(debug_assertions))]
     { let _ = window; Err("Devtools are disabled in release builds".into()) }
+}
+
+#[tauri::command]
+fn xdesign_fx_capabilities() -> serde_json::Value {
+    let definitions = mcp_server::available_tool_definitions();
+    let tools: Vec<&str> = definitions.as_array().into_iter().flatten().filter_map(|tool| tool.get("name").and_then(serde_json::Value::as_str)).filter(|name| name.starts_with("orion_fx_")).collect();
+    serde_json::json!({"version":1,"tools":tools})
 }
 
 fn database_migrations() -> Vec<Migration> {
@@ -305,18 +319,112 @@ fn database_migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/0039_asset_transcripts.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 40,
+            description: "Orion agent run checkpoints",
+            sql: include_str!("../migrations/0040_agent_run_checkpoints.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 41,
+            description: "Saved agent follow-ups",
+            sql: include_str!("../migrations/0041_agent_follow_ups.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 42,
+            description: "Resumable agent model and tool steps",
+            sql: include_str!("../migrations/0042_agent_resume_state.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 43,
+            description: "Scheduled Rosie Archives research",
+            sql: include_str!("../migrations/0043_rosie_scheduled_research.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 44,
+            description: "Resumable FX Assist turns",
+            sql: include_str!("../migrations/0044_fx_agent_resume.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 45,
+            description: "Saved XDesign generation applications",
+            sql: include_str!("../migrations/0045_xdesign_generation_applications.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 46,
+            description: "Recoverable Codex subscription sessions",
+            sql: include_str!("../migrations/0046_codex_recovery.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 47,
+            description: "Recoverable Claude and Gemini CLI sessions",
+            sql: include_str!("../migrations/0047_cli_recovery.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 48,
+            description: "Retire the Cursor SDK provider",
+            sql: include_str!("../migrations/0048_remove_cursor_sdk.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 49,
+            description: "Durable cross-app agent tasks",
+            sql: include_str!("../migrations/0049_agent_workflow_tasks.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 50,
+            description: "Shared Rosie scheduling",
+            sql: include_str!("../migrations/0050_rosie_shared_schedule.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 51,
+            description: "FX Assist native session recovery",
+            sql: include_str!("../migrations/0051_fx_cli_recovery.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 52,
+            description: "Record rejected Photo edits",
+            sql: include_str!("../migrations/0052_xdesign_photo_plan_rejection.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
+#[cfg(all(xdesign_app, debug_assertions))]
+const KEYCHAIN_SERVICE: &str = "com.lucaorion.xdesign.dev";
+#[cfg(all(xdesign_app, not(debug_assertions)))]
+const KEYCHAIN_SERVICE: &str = "com.lucaorion.xdesign";
+
+#[cfg(all(orion_app, debug_assertions))]
+const KEYCHAIN_SERVICE: &str = "com.lucaorion.orion-editor.dev";
+#[cfg(all(orion_app, not(debug_assertions)))]
+const KEYCHAIN_SERVICE: &str = "com.lucaorion.orion-editor";
+#[cfg(not(any(xdesign_app, orion_app)))]
+const KEYCHAIN_SERVICE: &str = "personal-workstation";
+
+#[cfg(not(xdesign_app))]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let migrations = database_migrations();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .manage(quit_guard::QuitGuard::default())
         .manage(draft_recovery::Recovery::default())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(spotify::global_shortcut_plugin())
+        .plugin(tauri_plugin_dialog::init());
+    #[cfg(not(orion_app))]
+    let builder = builder.plugin(spotify::global_shortcut_plugin());
+
+    builder
         .plugin(
             tauri_plugin_sql::Builder::default()
                 .add_migrations("sqlite:orion.db", migrations)
@@ -327,6 +435,7 @@ pub fn run() {
             // Synchronous on purpose: the snapshot must land before the
             // frontend opens the DB and migrations run.
             db_backup::run(app.handle());
+            #[cfg(not(orion_app))]
             repolens_website::reconcile_on_boot(&app.handle());
             // Make the runtime's in-process tool dispatch self-sufficient:
             // record the app handle so send_ui_action can emit directly, and
@@ -352,6 +461,7 @@ pub fn run() {
             });
             // OS-level media hotkeys for Spotify (work while Orion is
             // unfocused). Non-fatal if a combo is already claimed.
+            #[cfg(not(orion_app))]
             spotify::register_global_shortcuts(app.handle());
             Ok(())
         })
@@ -431,12 +541,10 @@ pub fn run() {
             api_key::github_token_set,
             api_key::github_token_clear,
             api_key::github_token_status,
-            api_key::cursor_api_key_set,
-            api_key::cursor_api_key_clear,
-            api_key::cursor_api_key_status,
             provider_keys::provider_key_set,
             provider_keys::provider_key_clear,
             provider_keys::provider_key_status,
+            runtime::catalog::provider_list_models,
             plugin_runtime::plugin_inspect_directory,
             plugin_runtime::intake::plugin_inspect_intake_directory,
             plugin_runtime::intake::plugin_install_intake_directory,
@@ -454,6 +562,10 @@ pub fn run() {
             plugin_runtime::plugin_workspace_grant,
             plugin_runtime::plugin_workspace_revoke,
             plugin_runtime::plugin_broker_call,
+            plugin_runtime::local_service::plugin_local_service_open,
+            plugin_runtime::local_service::plugin_emp_package,
+            plugin_runtime::local_service::plugin_local_service_send,
+            plugin_runtime::local_service::plugin_local_service_close,
             plugin_runtime::plugin_boot_status,
             plugin_runtime::plugin_runtime_begin,
             plugin_runtime::plugin_runtime_ready,
@@ -477,22 +589,22 @@ pub fn run() {
             messages_chat::messages_chat_run,
             messages_chat::messages_chat_cancel,
             open_devtools,
+            xdesign_fx_capabilities,
             connector_status::claude_status,
             claude_cli::claude_send,
             claude_cli::claude_cancel,
             runtime::runtime_send,
             runtime::runtime_send_reviewed,
+            runtime::runtime_resume,
+            runtime::runtime_steer,
             runtime::runtime_cancel,
             cli_engine::cli_status,
             cli_engine::cli_login,
             cli_auth::cli_auth_scope,
             cli_auth::cli_logout,
             cli_engine::cli_send,
+            cli_engine::cli_subscription_fingerprint,
             cli_engine::cli_cancel,
-            cursor_engine::cursor_status,
-            cursor_engine::install::cursor_install_sdk,
-            cursor_engine::cursor_send,
-            cursor_engine::cursor_cancel,
             pi_engine::pi_status,
             pi_engine::pi_send,
             pi_engine::pi_cancel,
@@ -563,10 +675,25 @@ pub fn run() {
             xdesign_room::xdesign_room_key_clear,
             xdesign_room::xdesign_room_key_status,
             xdesign_image::xdesign_image_gen,
+            xdesign_image::xdesign_generate_canvas_image,
+            xdesign_image::xdesign_recover_canvas_image,
             xdesign_web::xdesign_fetch_url,
             xdesign_web::xdesign_save_bytes,
             xdesign_state::xdesign_state_commit,
             xdesign_archive::xdesign_project_export,
+            rosie_code::rosie_code_begin,
+            rosie_code::rosie_code_end,
+            rosie_code::rosie_code_tool,
+            rosie_code::rosie_code_open_file,
+            rosie_code::rosie_code_open_preview,
+            rosie_sites::rosie_site_save,
+            rosie_web_capture::rosie_website_capture,
+            rosie_web_capture::rosie_website_capture_remove,
+            rosie_sites::rosie_site_preview,
+            rosie_sites::rosie_site_revision_base,
+            rosie_sites::rosie_site_linked_artifacts,
+            rosie_sites::rosie_site_revision_commit,
+            rosie_sites::rosie_site_revision_recover,
             xdesign_archive::xdesign_project_import,
             xdesign_archive::xdesign_project_clone,
             xdesign_project_imports::xdesign_project_import_control,
@@ -581,6 +708,7 @@ pub fn run() {
             xdesign_photo::xdesign_photo_copy_text,
             xdesign_photo::xdesign_photo_import_decision,
             xdesign_photo::xdesign_photo_command,
+            xdesign_photo::xdesign_photo_partner_apply,
             xdesign_photo::xdesign_photo_source_inspect,
             xdesign_photo::xdesign_storage_report,
             xdesign_photo::xdesign_storage_startup,
@@ -641,6 +769,7 @@ pub fn run() {
                 }
                 tauri::RunEvent::Exit => {
                     crate::plugin_runtime::runtime_shutdown(app_handle);
+                    crate::rosie_code::shutdown();
                     crate::terminal::kill_all();
                     crate::lsp::kill_all();
                 }

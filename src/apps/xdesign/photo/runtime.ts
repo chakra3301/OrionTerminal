@@ -1,15 +1,16 @@
 import { create } from "zustand";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { ulid } from "ulid";
 import { useXDProjects } from "../projectsStore";
 import { useXDesign } from "../store";
 import { beginXDesignActivity, trackXDesignActivity } from "../runtimeActivity";
 import { ipc } from "@/lib/ipc";
 import { log } from "@/lib/log";
-import { PSD_PATH, validatePhotoDocuments, type PhotoDocument, type PhotoReply, type PhotoState, type PhotoOpenReply, type PhotoColorDecision, type PhotoPasteDecision, type PhotoClipboardReply, type PhotoTab } from "./types";
+import { PSD_PATH, validatePhotoDocuments, type PhotoDocument, type PhotoPlanStep, type PhotoReply, type PhotoState, type PhotoOpenReply, type PhotoColorDecision, type PhotoPasteDecision, type PhotoClipboardReply, type PhotoTab } from "./types";
 import { usePencilWorkspace } from "../pencil/runtime";
 import { channelWorkspaceRequired } from "./channelSources";
 import { recordActionStep } from "./actions";
+import { beginPhotoBuild, type PhotoBuildStep } from "../buildPreviewStore";
 
 import { validatePhotoDrafts, type SmartContentsFrame } from "./drafts";
 export type { SmartContentsFrame } from "./drafts";
@@ -109,7 +110,7 @@ async function operation<T>(work: (projectId: string) => Promise<T>, quiet = fal
     try {
       return await trackXDesignActivity("photo-operation", "Wait for the image operation to finish before switching projects or disabling XDesign.", () => work(projectId));
     } catch (error) {
-      usePhotoWorkspace.setState({ error: String(error) });
+      if (!(error instanceof PhotoPlanRejected)) usePhotoWorkspace.setState({ error: String(error) });
       throw error;
     } finally {
       usePhotoWorkspace.setState({ busy: false, quiet: false });
@@ -377,7 +378,7 @@ async function createImages(command:string,params:Record<string,unknown>):Promis
   });
 }
 
-export async function runPhotoCommand(command: string, params: Record<string, unknown> = {}): Promise<unknown> {
+export async function runPhotoCommand(command: string, params: Record<string, unknown> = {}, assertTarget?: () => void): Promise<unknown> {
   if(command==="file.newFromClipboard"){await createImageFromClipboard();return {documentId:usePhotoWorkspace.getState().documentId};}
   if(NEW_IMAGE_COMMANDS.includes(command))return createImages(command,params);
   if(command==="layer.smartObjects.editContents") {
@@ -386,7 +387,36 @@ export async function runPhotoCommand(command: string, params: Record<string, un
     await openSmartContents(layer);return {documentId:usePhotoWorkspace.getState().documentId};
   }
   if(command==="layer.smartObjects.saveContents") {await finishSmartContents(true);return {documentId:usePhotoWorkspace.getState().documentId};}
-  return operation(async projectId => {
+  return commitPhotoOperation(command, params, assertTarget);
+}
+
+export function runPhotoPlan(steps: PhotoPlanStep[], assertTarget: () => void): Promise<unknown> {
+  return commitPhotoOperation("Design Partner edit", {}, assertTarget, steps);
+}
+
+export class PhotoPlanRejected extends Error {}
+
+async function applyPartnerPlan(
+  projectId: string, document: PhotoDocument, state: PhotoState | null, steps: PhotoPlanStep[],
+  preview: ReturnType<typeof beginPhotoBuild>,
+) {
+  const progress = new Channel<PhotoBuildStep>(preview.progress);
+  try {
+    return await invoke<PhotoReply | { rejected: string }>("xdesign_photo_partner_apply", {
+      projectId, photoId: document.id, version: document.version,
+      viewKey: state?.viewKey, revision: state?.revision, steps, progress,
+    });
+  } finally {
+    progress.onmessage = () => {};
+  }
+}
+
+function commitPhotoOperation(
+  command: string, params: Record<string, unknown>, assertTarget?: () => void, steps?: PhotoPlanStep[],
+): Promise<unknown> {
+  let preview: ReturnType<typeof beginPhotoBuild> | undefined;
+  const work = operation(async projectId => {
+    assertTarget?.();
     const shapeId = usePhotoWorkspace.getState().shapeId;
     const shape = useXDesign.getState().shapes.find(s => s.id === shapeId);
     const target=usePhotoWorkspace.getState();
@@ -395,7 +425,13 @@ export async function runPhotoCommand(command: string, params: Record<string, un
     const request = {
       projectId, photoId: document.id, version: document.version, command, params,
     };
-    const reply = channelWorkspaceRequired(command, params) ? await (async () => {
+    if (steps) preview = beginPhotoBuild(projectId, document.id, document.version);
+    if (!steps && assertTarget && command === "file.placeEmbedded") {
+      preview = beginPhotoBuild(projectId, document.id, document.version);
+      preview.progress({ step: 1, total: 1, label: "Placing image…", layer: null, setting: null, bounds: null, points: [], png: null });
+    }
+    const reply = steps && preview ? await applyPartnerPlan(projectId, document, target.state, steps, preview)
+    : channelWorkspaceRequired(command, params) ? await (async () => {
       const registry=useXDesign.getState().photoDocuments;
       const maximumOutputs=command==="channel.split"?((target.state?.channels?.colors?.length??4)+(target.state?.channels?.alpha.length??64)):1;
       if(Object.keys(registry).length+maximumOutputs>1024)throw new Error("The project has reached its image-document limit");
@@ -415,9 +451,10 @@ export async function runPhotoCommand(command: string, params: Record<string, un
       // New outputs are placements; keep the reviewed edit target and smart draft open.
       return output.target??{document,state:target.state!,warnings:[],result:output.result};
     })() : CLIPBOARD_COMMANDS.includes(command)?await clipboardCommand({...request,viewKey:target.state?.viewKey??null}):await invoke<PhotoReply>("xdesign_photo_command", request);
+    if ("rejected" in reply) throw new PhotoPlanRejected(reply.rejected);
     if (useXDesign.getState().photoDocuments[document.id]?.version !== document.version) throw new Error("The image changed before the operation completed");
     receive(reply, projectId);
-    recordActionStep(command,params,target.state,reply.state);
+    if (!steps) recordActionStep(command,params,target.state,reply.state);
     if(reply.document.version===document.version) return reply.result;
     if(target.smartTrail.length) {
       useXDesign.setState(s=>({photoDocuments:{...s.photoDocuments,[document.id]:reply.document}}));
@@ -429,6 +466,13 @@ export async function runPhotoCommand(command: string, params: Record<string, un
     usePhotoWorkspace.setState({documentId:reply.document.id});
     return reply.result;
   }, true);
+  return work.then(result => {
+    preview?.finish(true);
+    return result;
+  }, error => {
+    preview?.finish(false);
+    throw error;
+  });
 }
 
 // Pasted images have no source file, so they pass through a temporary asset that the embedded smart object no longer needs.

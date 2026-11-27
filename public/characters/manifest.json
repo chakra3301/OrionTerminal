@@ -6,61 +6,201 @@
       "id": "rosie",
       "name": "R.O.S.I.E",
       "model": "/characters/rosie.glb",
-      "sha256": "d26a12bae081d8ef12c97e7b152314f94395944cf47f8a2e1b6063589eaba8df",
-      "bytes": 3121244,
-      "rig": "Rigify DEF deform skeleton; no hands (oversized closed sleeves)",
-      "motion": "Sleeve gestures baked at load (src/features/characters/sleeveGestures.ts); live hair/sleeve springs",
+      "sha256": "d40ecd035db20e722f4bd8bbf92b04cf157933c9c7880c2239c46705a8ebf520",
+      "bytes": 3064600,
       "source": {
-        "file": "rosie-cybernetic.glb",
-        "sha256": "d3e62f37a8a12fba241bc6e5ee423df0d146708f32d59d67f9c1f5e8b79a7de4",
-        "springHandoff": "Orion-Rosie-Live-Physics"
+        "file": "Rosie_Mixamo_Animations.glb",
+        "sha256": "566243237ce120d262fdef0bb24e385008fe80bf9fce6e5bb0f4dc988c2fa79f"
       },
-      "optimization": "gltf-transform: dedup, prune, WebP 1024px q86, quantize, meshopt. Geometry, skin, rig and source clip unchanged."
+      "optimization": "Retains the previously optimized geometry, skin, materials and WebP textures. Plays the selected full-body Mixamo retargets; see motion-provenance.json. Lossless animation serialization; no motion damping or endpoint reshaping.",
+      "clips": [
+        {
+          "name": "Dwarf Idle",
+          "duration": 7
+        },
+        {
+          "name": "Bored",
+          "duration": 10.666666984558105
+        },
+        {
+          "name": "Bashful",
+          "duration": 11
+        },
+        {
+          "name": "Happy",
+          "duration": 10
+        },
+        {
+          "name": "Talking",
+          "duration": 5.933333396911621
+        }
+      ],
+      "motion": {
+        "type": "full-body-mixamo-retarget",
+        "source": "owner-selected-mixamo-2026-11-11",
+        "fps": 30,
+        "note": "Original full-body timing and bone directions, retargeted in world space with bone-roll conversion and hip-height scaling. No planted-leg adaptation, shoulder fitting or baked secondary-motion overlay."
+      }
     },
     {
       "id": "mxshy",
       "name": "M.X.S.H.Y",
       "model": "/characters/mxshy.glb",
-      "sha256": "c00b7134c26a0cf6e1bf3912c0e35bd895c05d40464ed8f6c656782f56c5783d",
-      "bytes": 3261884,
-      "rig": "Rigify DEF deform skeleton; no hands (oversized closed sleeves)",
-      "motion": "Sleeve gestures baked at load (src/features/characters/sleeveGestures.ts); live hair/sleeve springs",
+      "sha256": "bd1103a37b2b8b2007a7d902be916bd91027ad7d17c64645e13439f6007ab588",
+      "bytes": 3860324,
       "source": {
-        "file": "Detailed_Mushroom_Companion_Orion_Runtime.glb",
-        "sha256": "a2617d3f65a61d4d03b24ae96d1a94288cc315a1c12d3feefc4541e3e5e5acd1",
-        "springHandoff": "Detailed_Mushroom_Live_Spring_Handoff"
+        "file": "Mushroom_Mixamo_Animations.glb",
+        "sha256": "e2398a0a66e47562bae8691325c3325f7519619402657a80bfe35106f338a9d4"
       },
-      "optimization": "gltf-transform: dedup, prune, WebP 1024px q86, quantize, meshopt. Geometry, skin, rig and source clip unchanged."
+      "optimization": "Retains the previously optimized geometry, skin, materials and WebP textures. Plays the selected full-body Mixamo retargets; see motion-provenance.json. Lossless animation serialization; no motion damping or endpoint reshaping.",
+      "clips": [
+        {
+          "name": "Dwarf Idle",
+          "duration": 7
+        },
+        {
+          "name": "Bored",
+          "duration": 10.666666984558105
+        },
+        {
+          "name": "Bashful",
+          "duration": 11
+        },
+        {
+          "name": "Happy",
+          "duration": 10
+        },
+        {
+          "name": "Talking",
+          "duration": 5.933333396911621
+        }
+      ],
+      "motion": {
+        "type": "full-body-mixamo-retarget",
+        "source": "owner-selected-mixamo-2026-11-11",
+        "fps": 30,
+        "note": "Original full-body timing and bone directions, retargeted in world space with bone-roll conversion and hip-height scaling. No planted-leg adaptation, shoulder fitting or baked secondary-motion overlay."
+      }
     },
     {
       "id": "ang3l",
       "name": "A.N.G.3.L",
       "model": "/characters/ang3l.glb",
-      "sha256": "25a039e2ba49574b561c74cef4712c60bf16fabe46a32ccb17ca0a53ba4312f7",
-      "bytes": 3611280,
-      "rig": "Rigify DEF deform skeleton; no hands (oversized closed sleeves)",
-      "motion": "Sleeve gestures baked at load (src/features/characters/sleeveGestures.ts); live hair/sleeve springs",
+      "sha256": "c33c19e439ad2eeb7cf4fba35423643df6a9362de61524385183d4d4e96041cb",
+      "bytes": 4037652,
       "source": {
-        "file": "ANGEL_Detailed_Web_Runtime_v2.glb",
-        "sha256": "75d88371661301aa0840148f73f5baae77d304bd4108039e8ede31cf54333286",
-        "springHandoff": "ANGEL_Detailed_Live_Spring_Handoff_v2"
+        "file": "Angel_Mixamo_Animations.glb",
+        "sha256": "10f1bed8b07c5759914cd53f696ccb869c05ef20faf6d367c207cfd0bd8cb017"
       },
-      "optimization": "gltf-transform: dedup, prune, WebP 1024px q86, quantize, meshopt. Geometry, skin, rig and source clip unchanged."
+      "optimization": "Retains the previously optimized geometry, skin, materials and WebP textures. Plays the selected full-body Mixamo retargets; see motion-provenance.json. Lossless animation serialization; no motion damping or endpoint reshaping.",
+      "clips": [
+        {
+          "name": "Dwarf Idle",
+          "duration": 7
+        },
+        {
+          "name": "Bored",
+          "duration": 10.666666984558105
+        },
+        {
+          "name": "Bashful",
+          "duration": 11
+        },
+        {
+          "name": "Happy",
+          "duration": 10
+        },
+        {
+          "name": "Talking",
+          "duration": 5.933333396911621
+        }
+      ],
+      "motion": {
+        "type": "full-body-mixamo-retarget",
+        "source": "owner-selected-mixamo-2026-11-11",
+        "fps": 30,
+        "note": "Original full-body timing and bone directions, retargeted in world space with bone-roll conversion and hip-height scaling. No planted-leg adaptation, shoulder fitting or baked secondary-motion overlay."
+      }
     },
     {
       "id": "suki",
       "name": "S.U.K.I",
       "model": "/characters/suki.glb",
-      "sha256": "ef3942c843ca89db6c1abdb0e61d12a3a4eb773aa981e06f26274817949a2ba0",
-      "bytes": 3025264,
-      "rig": "Rigify DEF deform skeleton; no hands (oversized closed sleeves)",
-      "motion": "Sleeve gestures baked at load (src/features/characters/sleeveGestures.ts); live hair/sleeve springs",
+      "sha256": "72edd5dd142474ff8965df9535871bdb6d3b011cdc0f39e5a5ed78998c1c7b3f",
+      "bytes": 3753740,
       "source": {
-        "file": "Cream_ORION_Web_Runtime_v2.glb",
-        "sha256": "48685bb179043568fbce8154531f6920b125aa4d7faaed2e8ddff95f98c5ffa4",
-        "springHandoff": "Cream_ORION_Live_Spring_Handoff_v2"
+        "file": "Suki_Mixamo_Animations.glb",
+        "sha256": "be89e149a2ca6b65dc61f1ab898887d90ad436df7d84abaf7e7a4e70df388923"
       },
-      "optimization": "gltf-transform: dedup, prune, WebP 1024px q86, quantize, meshopt. Geometry, skin, rig and source clip unchanged."
+      "optimization": "Retains the previously optimized geometry, skin, materials and WebP textures. Plays the selected full-body Mixamo retargets; see motion-provenance.json. Lossless animation serialization; no motion damping or endpoint reshaping.",
+      "clips": [
+        {
+          "name": "Dwarf Idle",
+          "duration": 7
+        },
+        {
+          "name": "Bored",
+          "duration": 10.666666984558105
+        },
+        {
+          "name": "Bashful",
+          "duration": 11
+        },
+        {
+          "name": "Happy",
+          "duration": 10
+        },
+        {
+          "name": "Talking",
+          "duration": 5.933333396911621
+        }
+      ],
+      "motion": {
+        "type": "full-body-mixamo-retarget",
+        "source": "owner-selected-mixamo-2026-11-11",
+        "fps": 30,
+        "note": "Original full-body timing and bone directions, retargeted in world space with bone-roll conversion and hip-height scaling. No planted-leg adaptation, shoulder fitting or baked secondary-motion overlay."
+      }
+    },
+    {
+      "id": "jester",
+      "name": "Jester",
+      "model": "/characters/jester.glb",
+      "sha256": "478f68fbb086c59730babb61e0be6785472405ffd7ca21baf1d16f8072e84cb6",
+      "bytes": 3778200,
+      "source": {
+        "file": "Jester_Mixamo_Animations.glb",
+        "sha256": "edcfa5e593929c9f13467254dc5b7ffe45d840e6958f78a44492cd0d9cde4691"
+      },
+      "optimization": "Retains the previously optimized geometry, skin, materials and WebP textures. Plays the selected full-body Mixamo retargets; see motion-provenance.json. Lossless animation serialization; no motion damping or endpoint reshaping.",
+      "clips": [
+        {
+          "name": "Dwarf Idle",
+          "duration": 7
+        },
+        {
+          "name": "Bored",
+          "duration": 10.666666984558105
+        },
+        {
+          "name": "Bashful",
+          "duration": 11
+        },
+        {
+          "name": "Happy",
+          "duration": 10
+        },
+        {
+          "name": "Talking",
+          "duration": 5.933333396911621
+        }
+      ],
+      "motion": {
+        "type": "full-body-mixamo-retarget",
+        "source": "owner-selected-mixamo-2026-11-11",
+        "fps": 30,
+        "note": "Original full-body timing and bone directions, retargeted in world space with bone-roll conversion and hip-height scaling. No planted-leg adaptation, shoulder fitting or baked secondary-motion overlay."
+      }
     }
   ]
 }

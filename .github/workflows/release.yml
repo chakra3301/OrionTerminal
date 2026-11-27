@@ -2,12 +2,14 @@ name: Build & Release (macOS)
 
 # Builds the macOS Apple Silicon .dmg and attaches it to a GitHub Release.
 # - Push a tag like `v0.1.0-beta.2` -> builds and publishes to that release.
-# - Or run manually (Actions tab -> Run workflow) and pass a tag name.
+# - Run manually (Actions tab -> Run workflow) and pass a tag name to publish
+#   from an existing tag. The Alpha v1 source checkpoint uses this path.
 
 on:
   push:
     tags:
       - "v*"
+      - "!v0.1.0-alpha.v1"
   workflow_dispatch:
     inputs:
       tag:

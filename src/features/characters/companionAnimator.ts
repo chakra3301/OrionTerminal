@@ -14,6 +14,8 @@ export class CompanionAnimator {
   private clips: Map<string, THREE.AnimationClip>;
   private alias: Readonly<Record<string, string>>;
   private idle: THREE.AnimationAction | null;
+  private talking: THREE.AnimationAction | null;
+  private speaking = false;
   private active: THREE.AnimationAction | null = null;
   private pending: string[] = [];
   private time = 0;
@@ -22,10 +24,11 @@ export class CompanionAnimator {
   private nextFidget = 75;
   private priority = false;
   private testName: string | null = null;
+  private testRun = -1;
+  previewFinished = false;
   private lastFidget = "";
   private fidgets: string[];
-  /** Fires when a one-shot clip starts or ends (spring solvers reset on discontinuities). */
-  onSwitch: (() => void) | null = null;
+  private reducedMotion = false;
 
   constructor(scene: THREE.Object3D, animations: THREE.AnimationClip[], private random = Math.random, roles?: CompanionRoles) {
     this.mixer = new THREE.AnimationMixer(scene);
@@ -49,17 +52,41 @@ export class CompanionAnimator {
     if (!this.fidgets.length && this.greeting) this.fidgets = [this.greeting];
     const idleClip = this.idleName ? this.clips.get(this.idleName) : undefined;
     this.idle = idleClip ? this.mixer.clipAction(idleClip) : null;
+    const talkingClip = roles?.speaking ? this.clips.get(roles.speaking) : undefined;
+    // A queued Talking gesture and the speaking loop need independent actions.
+    this.talking = talkingClip ? this.mixer.clipAction(talkingClip.clone()) : null;
     this.restoreIdle(0);
+    this.mixer.update(0);
+    this.mixer.addEventListener("finished", (event) => {
+      if (event.action.getClip().name === this.testName) this.previewFinished = true;
+    });
+  }
+
+  setReducedMotion(reduced: boolean) {
+    if (reduced === this.reducedMotion) return;
+    this.reducedMotion = reduced;
+    this.speaking = false;
+    this.pending = [];
+    this.active = null;
+    this.testName = null;
+    this.fadeEnd = 0;
+    this.mixer.stopAllAction();
+    this.restoreIdle(0);
+    this.mixer.update(0);
+    this.nextFidget = this.time + 75;
   }
 
   /** Accepts this companion's own clip names or the shared reaction names. */
   queue(name: string | null) {
+    if (this.reducedMotion) return;
     const clip = name ? this.alias[name] ?? name : null;
     if (clip && clip !== this.idleName && this.clips.has(clip) && this.pending.length < 4 && this.pending.at(-1) !== clip) this.pending.push(clip);
   }
 
   private restoreIdle(fade: number) {
-    this.idle?.reset().setLoop(THREE.LoopRepeat, Infinity).setEffectiveWeight(1).fadeIn(fade).play();
+    const base = this.speaking ? this.talking : this.idle;
+    base?.reset().setLoop(THREE.LoopRepeat, Infinity).setEffectiveWeight(1).play();
+    if (fade > 0) base?.fadeIn(fade);
   }
 
   private playOnce(name: string, priority: boolean) {
@@ -69,23 +96,32 @@ export class CompanionAnimator {
     this.active.reset().setLoop(THREE.LoopOnce, 1).setEffectiveWeight(1).fadeIn(0.3).play();
     this.active.clampWhenFinished = true;
     this.idle?.fadeOut(0.3);
+    this.talking?.fadeOut(0.3);
     this.endAt = this.time + clip.duration;
     this.fadeEnd = 0;
     this.priority = priority;
   }
 
-  update(delta: number, idleMode: boolean, testClip: string | null = null) {
+  update(delta: number, idleMode: boolean, testClip: string | null = null, testRun = 0, speaking = false) {
+    if (this.reducedMotion) return;
     this.time += delta;
+    const nextSpeaking = speaking && this.talking !== null && !testClip;
+    if (nextSpeaking !== this.speaking) {
+      (this.speaking ? this.talking : this.idle)?.fadeOut(0.3);
+      this.speaking = nextSpeaking;
+      if (!this.active && !testClip) this.restoreIdle(0.3);
+    }
     if (testClip && this.clips.has(testClip)) {
-      if (testClip !== this.testName) {
+      if (testClip !== this.testName || testRun !== this.testRun) {
         this.mixer.stopAllAction();
         this.active = null;
         this.fadeEnd = 0;
         const action = this.mixer.clipAction(this.clips.get(testClip)!);
-        action.reset().setLoop(THREE.LoopRepeat, Infinity).setEffectiveWeight(1).play();
-        action.clampWhenFinished = false;
+        action.reset().setLoop(THREE.LoopOnce, 1).setEffectiveWeight(1).play();
+        action.clampWhenFinished = true;
         this.testName = testClip;
-        this.onSwitch?.();
+        this.testRun = testRun;
+        this.previewFinished = false;
       }
     } else {
       if (this.testName) {
@@ -95,7 +131,6 @@ export class CompanionAnimator {
         this.pending = [];
         this.restoreIdle(0.3);
         this.nextFidget = this.time + 75;
-        this.onSwitch?.();
       }
       if (this.active && !this.fadeEnd && (this.time >= this.endAt || (this.pending.length && !this.priority) || (!idleMode && !this.priority))) {
         this.active.fadeOut(0.4);

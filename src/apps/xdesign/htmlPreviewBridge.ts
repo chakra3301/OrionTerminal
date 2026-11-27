@@ -37,7 +37,7 @@ export type PreviewEvent =
   | { type: "record-error"; requestId: string; error: string };
 
 export type PreviewCommand =
-  | { type: "set-edit"; enabled: boolean }
+  | { type: "set-edit"; enabled: boolean; accent?: string }
   | { type: "patch-style"; patch: Record<string, string | null> }
   | { type: "delete-selection" }
   | { type: "duplicate-selection" }
@@ -71,6 +71,7 @@ function bridgeRuntime() {
   const CSP_ID = "xd-preview-csp";
   const STYLE_ID = "xd-editor-style";
   const SELECTED_ATTR = "data-xd-selected";
+  const FX_SECTION = "[data-orion-fx-board]";
   const MAX_HTML = 25_000_000;
   const COMPUTED_PROPS = [
     "font-size",
@@ -87,6 +88,7 @@ function bridgeRuntime() {
 
   let editing = false;
   let selected: HTMLElement | null = null;
+  const containsFx = (element: Element) => element.matches(FX_SECTION) || !!element.querySelector(FX_SECTION);
 
   const send = (message: Record<string, unknown>, transfer?: Transferable[]) => {
     const envelope = { channel: CHANNEL, version: VERSION, ...message };
@@ -175,18 +177,18 @@ function bridgeRuntime() {
     publishSelection();
   };
 
-  const ensureStyle = () => {
-    if (document.getElementById(STYLE_ID)) return;
-    const style = document.createElement("style");
+  const ensureStyle = (accent: unknown) => {
+    const color = typeof accent === "string" && /^#[0-9a-f]{6}$/i.test(accent) ? accent : "#87a8c1";
+    const style = document.getElementById(STYLE_ID) ?? document.createElement("style");
     style.id = STYLE_ID;
-    style.textContent = `[${SELECTED_ATTR}]{outline:2px solid #ff3ea5 !important;outline-offset:1px}[${SELECTED_ATTR}][contenteditable]{outline:2px dashed #ff3ea5 !important}*{cursor:default}`;
-    document.head?.appendChild(style);
+    style.textContent = `[${SELECTED_ATTR}]{outline:2px solid ${color} !important;outline-offset:1px}[${SELECTED_ATTR}][contenteditable]{outline:2px dashed ${color} !important}*{cursor:default}`;
+    if (!style.isConnected) document.head?.appendChild(style);
   };
 
-  const setEditing = (enabled: boolean) => {
+  const setEditing = (enabled: boolean, accent?: unknown) => {
     if (!enabled && editing) persist();
     editing = enabled;
-    if (editing) ensureStyle();
+    if (editing) ensureStyle(accent);
     else {
       document.getElementById(STYLE_ID)?.remove();
       document.querySelectorAll("[contenteditable]").forEach((node) =>
@@ -211,7 +213,7 @@ function bridgeRuntime() {
   };
 
   const duplicateSelection = () => {
-    if (!editing || !selected?.isConnected) return;
+    if (!editing || !selected?.isConnected || containsFx(selected)) return;
     const clone = selected.cloneNode(true) as HTMLElement;
     clone.removeAttribute(SELECTED_ATTR);
     selected.after(clone);
@@ -322,7 +324,7 @@ function bridgeRuntime() {
       if (target === document.documentElement || target === document.body) return;
       event.preventDefault();
       event.stopPropagation();
-      select(target as HTMLElement);
+      select((target.closest(FX_SECTION) ?? target) as HTMLElement);
     },
     true,
   );
@@ -335,6 +337,7 @@ function bridgeRuntime() {
       if (target === document.documentElement || target === document.body) return;
       event.preventDefault();
       event.stopPropagation();
+      if (target.closest(FX_SECTION) || containsFx(target)) return;
       select(target);
       target.setAttribute("contenteditable", "true");
       target.focus();
@@ -377,7 +380,7 @@ function bridgeRuntime() {
     if (message.type === "ping") {
       send({ type: "ready" });
     } else if (message.type === "set-edit" && typeof message.enabled === "boolean") {
-      setEditing(message.enabled);
+      setEditing(message.enabled,message.accent);
     } else if (message.type === "patch-style") {
       patchStyle(message.patch);
     } else if (message.type === "delete-selection") {

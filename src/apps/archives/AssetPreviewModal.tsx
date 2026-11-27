@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { ArchivesMediaPlayer } from "./MediaPlayer";
@@ -14,6 +14,9 @@ import { useAssetsStore, type Asset } from "@/store/assetsStore";
 import { useArchives } from "@/apps/archives/useArchives";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { log } from "@/lib/log";
+
+import { isModelAsset } from "./models/modelFormats";
+const ModelViewer = lazy(() => import("./models/ModelViewer"));
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -87,7 +90,7 @@ export function AssetPreviewModal() {
           <div className="title">
             <span>{asset.title}</span>
             <span className="meta">
-              · {asset.kind} · {formatBytes(asset.sizeBytes)}
+              · {isModelAsset(asset) ? "3D model" : asset.kind} · {formatBytes(asset.sizeBytes)}
             </span>
           </div>
           {asset.tags.length > 0 && (
@@ -139,6 +142,10 @@ export function AssetPreviewModal() {
 
 function AssetPreviewSurface({ asset, src, onOpenExternal }: { asset: Asset; src: string; onOpenExternal: () => void }) {
   if (!src) return <NoSourceState />;
+
+  if (isModelAsset(asset)) {
+    return <Suspense fallback={<div className="ar-asset-preview-generic" role="status">Loading 3D viewer…</div>}><ModelViewer asset={asset} src={src} /></Suspense>;
+  }
 
   if (asset.kind === "image") {
     return <img src={src} alt={asset.title} className="ar-asset-preview-image" />;

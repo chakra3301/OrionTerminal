@@ -1,0 +1,37 @@
+.ar-brain[data-brain-mode="light"] { --bg-0: #f4f4f1; --bg-2: #e9ebe6; --t-primary: #273430; --t-secondary: #53615c; --t-tertiary: #68736e; --t-faint: #8b948f; --brain-fill: #f4f4f1ed; --brain-line: #27343024; --brain-line-strong: #27343045; --work-hover: #2734300c; background: var(--bg-0); }
+.ar-brain[data-brain-mode="dark"] { --bg-0: #03060a; --bg-2: #11181c; --t-primary: #e6f4ec; --t-secondary: #a6b6ae; --t-tertiary: #84958d; --t-faint: #5b6b63; --brain-fill: #080d12ed; --brain-line: #e6f4ec24; --brain-line-strong: #e6f4ec45; --work-hover: #e6f4ec0c; background: var(--bg-0); }
+.ar-brain-canvas { touch-action: none; outline-offset: -2px; }
+.ar-brain :is(.ar-brain-topbar, .ar-brain-tools, .ar-brain-appearance, .ar-brain-fallback) {
+  --brain-fill: var(--material-transient);
+  --brain-line: var(--work-line);
+  --brain-line-strong: var(--work-line-strong);
+  --t-primary: var(--work-text);
+  --t-secondary: var(--work-secondary);
+  --t-tertiary: var(--work-muted);
+  --t-faint: color-mix(in srgb, var(--work-secondary) 75%, transparent);
+  --work-hover: color-mix(in srgb, var(--work-text) 6%, transparent);
+}
+.ar-brain-tools { position: absolute; left: 14px; bottom: 38px; display: flex; gap: 5px; }
+.ar-brain-tools button, .ar-brain-appearance button { display: inline-flex; gap: 6px; align-items: center; justify-content: center; background: var(--brain-fill); color: var(--t-secondary); border: 1px solid var(--brain-line-strong); border-radius: var(--r-sm); font: 11px var(--f-mono); padding: 7px 9px; cursor: pointer; white-space: nowrap; }
+.ar-brain-appearance button { background: var(--material-control); }
+.ar-brain-tools button:hover, .ar-brain-appearance button:hover { color: var(--t-primary); background: color-mix(in srgb, var(--work-text) 10%, var(--work-raised)); }
+.ar-brain-tools button[aria-pressed="true"], .ar-brain-appearance button[aria-pressed="true"] { color: var(--t-primary); border-color: var(--t-secondary); }
+.ar-brain-appearance { position: absolute; left: 14px; bottom: 78px; width: min(290px, calc(100% - 28px)); max-height: calc(100% - 140px); overflow-y: auto; padding: 16px; border: 1px solid var(--brain-line-strong); border-radius: var(--r-sm); background: var(--brain-fill); color: var(--t-primary); font: 12px var(--f-ui); }
+.ar-brain-appearance header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; font: 11px var(--f-mono); }
+.ar-brain-appearance header button { padding: 3px 7px; }
+.ar-brain-appearance > label { display: grid; grid-template-columns: 65px 1fr; align-items: center; gap: 8px; margin: 12px 0; color: var(--t-secondary); }
+.ar-brain-appearance select { min-width: 0; width: 100%; background: var(--material-control); color: var(--t-primary); border: 1px solid var(--brain-line-strong); border-radius: var(--r-sm); padding: 7px; font: 11px var(--f-ui); }
+.ar-brain-appearance option { background: var(--material-transient); color: var(--work-text); }
+.ar-brain-palette { display: flex; flex-wrap: wrap; gap: 5px; margin: 16px 0 12px; }
+.ar-brain-palette button { padding: 5px 7px; font-size: 10px; }
+.ar-brain-colours { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.ar-brain-colours label { display: flex; justify-content: space-between; align-items: center; color: var(--t-secondary); }
+.ar-brain-colours input { width: 30px; height: 26px; padding: 2px; border: 1px solid var(--brain-line-strong); border-radius: var(--r-sm); background: var(--material-control); cursor: pointer; }
+.ar-brain-appearance > label.ar-brain-check { display: flex; gap: 8px; font-size: 11px; }
+.ar-brain-check input { accent-color: var(--ui-accent); }
+.ar-brain-appearance small, .ar-brain-appearance p { color: var(--t-tertiary); font-size: 10px; line-height: 1.6; }
+.ar-brain-appearance p { margin: 16px 0 0; border-top: 1px solid var(--brain-line); padding-top: 12px; }
+.ar-brain-fallback { position: absolute; bottom: 16px; right: 14px; max-width: 300px; color: var(--t-secondary); background: var(--brain-fill); font: 10px/1.5 var(--f-mono); padding: 6px 8px; }
+.ar-brain-topbar { flex-wrap: wrap; }
+@media (max-width: 700px) { .ar-brain-chips { max-width: 100%; overflow-x: auto; }.ar-brain-detail { max-width: calc(100% - 28px); }.ar-brain-status { max-width: calc(100% - 28px); font-size: 9px; } }
+.ar-brain-canvas { width: 100%; height: 100%; }

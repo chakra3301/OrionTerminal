@@ -9,7 +9,12 @@ type CompanionDebugState = {
   testMode: boolean;
   index: number;
   names: string[];
-  setNames: (names: string[]) => void;
+  durations: Record<string, number>;
+  replayNonce: number;
+  finished: boolean;
+  setFinished: (finished: boolean) => void;
+  setNames: (names: string[], durations?: Record<string, number>) => void;
+  replay: () => void;
   toggle: () => void;
   next: () => void;
   prev: () => void;
@@ -19,14 +24,21 @@ export const useCompanionDebug = create<CompanionDebugState>((set) => ({
   testMode: false,
   index: 0,
   names: [],
-  setNames: (names) => set({ names, index: 0 }),
-  toggle: () => set((s) => ({ testMode: !s.testMode })),
+  durations: {},
+  replayNonce: 0,
+  finished: false,
+  setFinished: (finished) => set({ finished }),
+  setNames: (names, durations = {}) => set({ names, durations, index: 0, finished: false }),
+  replay: () => set((s) => ({ replayNonce: s.replayNonce + 1, finished: false })),
+  toggle: () => set((s) => ({ testMode: !s.testMode, replayNonce: s.replayNonce + 1, finished: false })),
   next: () =>
     set((s) => ({
       index: s.names.length ? (s.index + 1) % s.names.length : 0,
+      finished: false,
     })),
   prev: () =>
     set((s) => ({
       index: s.names.length ? (s.index - 1 + s.names.length) % s.names.length : 0,
+      finished: false,
     })),
 }));

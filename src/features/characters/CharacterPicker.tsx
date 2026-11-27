@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { Upload, Trash2, Check } from "lucide-react";
 import { useCharacterStore } from "@/store/characterStore";
@@ -7,7 +7,7 @@ import { CharacterCanvas } from "./CharacterCanvas";
 import { log } from "@/lib/log";
 
 type CardRegion = { id: string; type: "type" | "wipe" | "flick"; chars: number; delay: number; dur: number; x: number; y: number; w: number; h: number };
-type CardSpec = { w: number; h: number; regions: CardRegion[]; leds: [number, number][] };
+type CardSpec = { w: number; h: number; regions: CardRegion[]; leds: [number, number][]; cleanPatches?: boolean };
 
 const specs = new Map<string, Promise<CardSpec | null>>();
 function cardSpec(url: string) {
@@ -18,39 +18,54 @@ function cardSpec(url: string) {
 const CHAR_STEP = 0.028;
 
 /** The site's companion card: the clean plate, then each text block revealed from the full art. */
-function CompanionCard({ c, active, signal }: { c: BuiltinCharacter; active: boolean; signal: number }) {
+function CompanionCardArt({ card, active, signal }: { card: NonNullable<BuiltinCharacter["card"]>; active: boolean; signal: number }) {
   const [spec, setSpec] = useState<CardSpec | null>(null);
   useEffect(() => {
+    if (!card.spec || !card.clean) return;
     let live = true;
-    void cardSpec(c.card.spec).then((s) => { if (live) setSpec(s); });
+    void cardSpec(card.spec).then((s) => { if (live) setSpec(s); });
     return () => { live = false; };
-  }, [c.card.spec]);
+  }, [card.spec, card.clean]);
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   return (
-    <div className="ot-ccard" style={{ aspectRatio: spec ? `${spec.w} / ${spec.h}` : "1080 / 1287" }}>
+    <div className="ot-ccard" style={{ aspectRatio: spec ? `${spec.w} / ${spec.h}` : card.aspectRatio ?? "1080 / 1287" }}>
       {/* Remount on select so the type-in replays, like the site does on arrival. */}
       <div className={`ot-ccard-art${reduced || !spec ? " is-still" : ""}`} key={signal}>
-        <img className="ot-ccard-base" src={spec && !reduced ? c.card.clean : c.card.art} alt="" draggable={false} />
+        <img className="ot-ccard-base" src={spec && !reduced && !spec.cleanPatches ? card.clean : card.art} alt="" draggable={false} />
         {spec && !reduced && spec.regions.map((r) => {
           const n = Math.max(1, r.chars || 1);
+          const crop = {
+            left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%`,
+            backgroundSize: `${10000 / r.w}% ${10000 / r.h}%`,
+            backgroundPosition: `${r.w >= 100 ? 0 : (r.x / (100 - r.w)) * 100}% ${r.h >= 100 ? 0 : (r.y / (100 - r.h)) * 100}%`,
+          };
           return (
-            <i
-              key={r.id}
-              className={`ot-ccard-txt is-${r.type}`}
-              style={{
-                left: `${r.x}%`, top: `${r.y}%`, width: `${r.w}%`, height: `${r.h}%`,
-                backgroundImage: `url(${c.card.art})`,
-                backgroundSize: `${10000 / r.w}% ${10000 / r.h}%`,
-                backgroundPosition: `${r.w >= 100 ? 0 : (r.x / (100 - r.w)) * 100}% ${r.h >= 100 ? 0 : (r.y / (100 - r.h)) * 100}%`,
-                "--d": `${r.delay + 0.1}s`, "--n": n, "--t": `${r.type === "wipe" ? r.dur || 0.9 : n * CHAR_STEP}s`,
-              } as React.CSSProperties}
-            />
+            <Fragment key={r.id}>
+              {spec.cleanPatches && <i className="ot-ccard-txt" style={{ ...crop, backgroundImage: `url(${card.clean})` }} />}
+              <i
+                className={`ot-ccard-txt is-${r.type}`}
+                style={{
+                  ...crop,
+                  backgroundImage: `url(${card.art})`,
+                  "--d": `${r.delay + 0.1}s`, "--n": n, "--t": `${r.type === "wipe" ? r.dur || 0.9 : n * CHAR_STEP}s`,
+                } as React.CSSProperties}
+              />
+            </Fragment>
           );
         })}
         {active && spec?.leds.map(([x, y]) => <b key={`${x}-${y}`} className="ot-ccard-led" style={{ left: `${x}%`, top: `${y}%` }} />)}
       </div>
     </div>
   );
+}
+
+function CompanionCard({ c, active, signal }: { c: BuiltinCharacter; active: boolean; signal: number }) {
+  if (c.card) return <CompanionCardArt card={c.card} active={active} signal={signal} />;
+  return <div className="ot-ccard ot-ccard-model">
+    <span className="ot-companion-stage-code">{c.code} · Orion Studio</span>
+    <CharacterCanvas url={c.url} companion={c.id} still className="ot-ccard-model-canvas" />
+    <span className="ot-companion-stage-name">{c.name}</span>
+  </div>;
 }
 
 export function CharacterPicker() {

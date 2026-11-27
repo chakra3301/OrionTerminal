@@ -7,12 +7,20 @@ pub struct ToolCall {
     pub name: String,
     /// Raw JSON string of the arguments object (parsed at dispatch time).
     pub arguments: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gemini: Option<GeminiCall>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct GeminiCall {
+    pub id: Option<String>,
+    pub thought_signature: Option<String>,
 }
 
 /// One conversation turn. `role` is "user" | "assistant" | "tool".
 /// Tool fields are built by the runtime loop within a turn; inbound history
 /// from the frontend carries only role+content (the rest default to None).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 pub struct Msg {
     pub role: String,
     pub content: String,
@@ -22,6 +30,8 @@ pub struct Msg {
     pub tool_call_id: Option<String>,
     #[serde(default)]
     pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub response_output: Vec<serde_json::Value>,
 }
 
 /// A complete chat request, provider-agnostic. The loop builds this per round
@@ -31,6 +41,32 @@ pub struct ChatRequest {
     pub system: String,
     pub messages: Vec<Msg>,
     pub tools: Vec<crate::runtime::tools::ToolDef>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct TokenUsage {
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub total_tokens: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cached_input_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cache_write_tokens: Option<u64>,
+}
+
+impl TokenUsage {
+    pub(super) fn add(self, other: Self) -> Self {
+        fn add_optional(a: Option<u64>, b: Option<u64>) -> Option<u64> {
+            a.or(b).map(|_| a.unwrap_or(0).saturating_add(b.unwrap_or(0)))
+        }
+        Self {
+            input_tokens: self.input_tokens.saturating_add(other.input_tokens),
+            output_tokens: self.output_tokens.saturating_add(other.output_tokens),
+            total_tokens: self.total_tokens.saturating_add(other.total_tokens),
+            cached_input_tokens: add_optional(self.cached_input_tokens, other.cached_input_tokens),
+            cache_write_tokens: add_optional(self.cache_write_tokens, other.cache_write_tokens),
+        }
+    }
 }
 
 /// One parsed unit from a streamed SSE line.
@@ -46,8 +82,11 @@ pub enum StreamItem {
         name: Option<String>,
         args: String,
     },
-    Usage { in_tokens: u64, out_tokens: u64 },
+    GeminiCall { name: String, args: String, metadata: GeminiCall },
+    ResponseOutput(Vec<serde_json::Value>),
+    Usage(TokenUsage),
     Done,
+    Incomplete(String),
 }
 
 /// Each adapter differs only in these four methods; the loop in `mod.rs` is
@@ -66,6 +105,21 @@ pub fn make_provider(kind: &str) -> Box<dyn Provider + Send + Sync> {
         "google" => Box::new(super::gemini::Gemini),
         _ => Box::new(super::openai::OpenAi),
     }
+}
+
+pub(super) fn for_model(kind: &str, url: &reqwest::Url, model: &str) -> Box<dyn Provider + Send + Sync> {
+    let gpt_6 = model.starts_with("gpt-6-") || model.starts_with("gpt-6.");
+    if kind == "openai" && url.host_str() == Some("api.openai.com") && gpt_6 {
+        return Box::new(super::responses::Responses);
+    }
+    make_provider(kind)
+}
+
+pub(super) fn for_endpoint(kind: &str, endpoint: &str) -> Box<dyn Provider + Send + Sync> {
+    if kind == "openai" && endpoint.ends_with("/responses") {
+        return Box::new(super::responses::Responses);
+    }
+    make_provider(kind)
 }
 
 #[cfg(test)]
@@ -97,7 +151,7 @@ mod tests {
 
     #[test]
     fn tool_call_round_trips() {
-        let c = ToolCall { id: "call_0".into(), name: "orion_read_file".into(), arguments: "{}".into() };
+        let c = ToolCall { id: "call_0".into(), name: "orion_read_file".into(), arguments: "{}".into(), gemini: None };
         let s = serde_json::to_string(&c).unwrap();
         let back: ToolCall = serde_json::from_str(&s).unwrap();
         assert_eq!(back, c);

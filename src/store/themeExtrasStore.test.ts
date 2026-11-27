@@ -13,6 +13,32 @@ it("keeps separate finishes for each theme and immediately updates the live stat
   expect(save).toHaveBeenCalledTimes(2);
   expect(save.mock.calls[1]?.[1].themes.liquid.metalPreset).toBe("gold");
 });
+it("previews both custom Beam colours and only saves committed edits to the chosen theme", async () => {
+  const { hydrate, update } = useThemeExtras.getState();
+  hydrate({ version: 1, themes: { liquid: { border: "beam", beamPalette: "custom", beamGlow: "#aabbcc" }, minimal: { beamPalette: "ocean" } } });
+  expect(useThemeExtras.getState().themes.liquid?.beamHighlight).toBe(DEFAULT_THEME_EXTRAS.beamHighlight);
+
+  update("liquid", { beamGlow: "#FF8240" }, false);
+  expect(useThemeExtras.getState().themes.liquid?.beamGlow).toBe("#ff8240");
+  await flush();
+  expect(save).not.toHaveBeenCalled();
+  update("liquid", { beamGlow: "#FF8240", beamHighlight: "#42dece" });
+  update("liquid", { beamPalette: "mono" });
+  await flush();
+  const snapshot = save.mock.calls.at(-1)?.[1];
+  expect(snapshot.themes).toEqual({
+    liquid: { border: "beam", beamPalette: "mono", beamGlow: "#ff8240", beamHighlight: "#42dece" },
+    minimal: { beamPalette: "ocean" },
+  });
+  hydrate(snapshot);
+  update("liquid", { beamPalette: "custom" });
+  expect(useThemeExtras.getState().themes.liquid).toMatchObject({ beamGlow: "#ff8240", beamHighlight: "#42dece" });
+  await flush();
+});
+it("falls back to valid Beam colours for malformed saved values", () => {
+  useThemeExtras.getState().hydrate({ version: 1, themes: { liquid: { beamPalette: "custom", beamGlow: "var(--invalid)", beamHighlight: 123 } } });
+  expect(useThemeExtras.getState().themes.liquid).toMatchObject({ beamPalette: "custom", beamGlow: DEFAULT_THEME_EXTRAS.beamGlow, beamHighlight: DEFAULT_THEME_EXTRAS.beamHighlight });
+});
 it("preserves unknown fields, future themes and unedited legacy values", async () => {
   useThemeExtras.getState().hydrate({ version: 1, futureFlag: "keep", themes: { liquid: { ...DEFAULT_THEME_EXTRAS, futureStyle: 7, beamSize: "future-shape" }, futureTheme: { border: "different" } } });
   useThemeExtras.getState().update("liquid", { strength: .85 }); await flush();

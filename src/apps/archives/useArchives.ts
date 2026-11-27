@@ -18,6 +18,8 @@ export type ArchivesView =
 type ArchivesState = {
   view: ArchivesView;
   setView: (view: ArchivesView) => void;
+  chatOpenRequest: number;
+  revealChat: () => void;
   /** Currently-open note in the Journal view (and the "open this" target
    * from Notes/Today cards). Null until something is opened. */
   selectedNoteId: string | null;
@@ -64,6 +66,8 @@ type ArchivesState = {
 export const useArchives = create<ArchivesState>((set) => ({
   view: "today",
   setView: (view) => set({ view }),
+  chatOpenRequest: 0,
+  revealChat: () => set(state => ({ chatOpenRequest: state.chatOpenRequest + 1 })),
   databaseCollectionId: null,
   openDatabase: (collectionId) => set({ databaseCollectionId: collectionId, view: "database" }),
   selectedNoteId: null,

@@ -1,29 +1,73 @@
 [
   {
     "name": "orion_fx_get_scene",
-    "description": "Read the current scene: size, background, duration, and every layer with its id, effect, params, blend, opacity, bindings, keyframes, mask.",
+    "description": "Read authored and resolved scene, selection, edit context, layer IDs, controls, bindings, events, variables and variations. Large media strings are summarized; use describe_effect for schemas.",
     "inputSchema": {
       "type": "object",
       "properties": {},
-      "required": []
+      "required": [],
+      "additionalProperties": false
     }
   },
   {
-    "name": "orion_fx_add_layer",
-    "description": "Add a registry effect as a new top layer. Returns the new layer id. Layers render bottom→top; effects transform everything below them.",
+    "name": "orion_fx_list_effects",
+    "description": "Discover available effects by name/description or category. Returns registry IDs and saved reusable shaders with libraryId.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "source",
+            "generator",
+            "effect"
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "orion_fx_describe_effect",
+    "description": "Read exact typed controls, defaults, limits and options. Supply effectId for a new layer or layerId for its current version/custom controls. Set pass to a 1-based index to read that custom pass’s full GLSL.",
     "inputSchema": {
       "type": "object",
       "properties": {
         "effectId": {
-          "type": "string",
-          "description": "Registry effect id"
+          "type": "string"
+        },
+        "layerId": {
+          "type": "string"
+        },
+        "pass": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "orion_fx_add_layer",
+    "description": "Add an editable registry layer at the top. Render order is bottom→top. targetLayerId scopes an effect to one source/generator.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "effectId": {
+          "type": "string"
         },
         "name": {
           "type": "string"
         },
         "params": {
           "type": "object",
-          "description": "Param overrides (key → value)"
+          "description": "Exact control keys and typed values from describe_effect. Numbers clamp to the editor range."
         },
         "blend": {
           "type": "string",
@@ -36,21 +80,37 @@
             "softlight",
             "difference",
             "lighten",
-            "darken"
+            "darken",
+            "subtract",
+            "colorDodge",
+            "colorBurn",
+            "linearBurn",
+            "hardlight",
+            "exclusion",
+            "linearLight",
+            "pinLight",
+            "vividLight"
           ]
         },
         "opacity": {
           "type": "number"
+        },
+        "targetLayerId": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "effectId"
-      ]
+      ],
+      "additionalProperties": false
     }
   },
   {
     "name": "orion_fx_add_custom_shader",
-    "description": "Add a layer with YOUR OWN GLSL ES 3.00 body defining `vec4 fxMain(vec2 uv)`. Use for anything the registry can't do. Available: uTex (stack below), uTime, uMouse (0..1), uMouseSpeed (0..1), uAudio (0..1 mic loudness), uResolution, sliders u_a..u_d (0..1), colors u_colorA/u_colorB, helpers fxHash21/fxNoise2/fxFbm/fxSimplex/fxFbmS/fxRidge/fxRotate2. NO #version/precision/main/uniform declarations. The shader is compiled immediately — fix and retry on error.",
+    "description": "Compile and add a custom shader. Prefer preview then commit_preview so you can inspect it before editing the document.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -58,22 +118,71 @@
           "type": "string"
         },
         "glsl": {
-          "type": "string"
+          "type": "string",
+          "description": "GLSL ES 3.00 body defining vec4 fxMain(vec2 uv); no #version, precision, uniforms or main. uTime, uMouse, uResolution, uTex, uSrc, uHistory and fxNoise2/fxFbm/fxSimplex/fxRotate2 are available."
+        },
+        "passes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "description": "Passes in render order. Supply either passes or glsl.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "glsl": {
+                "type": "string",
+                "description": "GLSL ES 3.00 body defining vec4 fxMain(vec2 uv); no #version, precision, uniforms or main. uTime, uMouse, uResolution, uTex, uSrc, uHistory and fxNoise2/fxFbm/fxSimplex/fxRotate2 are available."
+              },
+              "vertex": {
+                "type": "string",
+                "description": "Optional full GLSL ES 3.00 vertex shader with location 0 vec2 aPos and out vec2 vUv."
+              },
+              "resolution": {
+                "type": "number",
+                "enum": [
+                  0.25,
+                  0.5,
+                  0.75,
+                  1
+                ]
+              },
+              "previousFrame": {
+                "type": "boolean",
+                "description": "Store this pass's previous output in uHistory."
+              }
+            },
+            "required": [
+              "name",
+              "glsl"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "controls": {
+          "type": "array",
+          "maxItems": 24,
+          "items": {
+            "type": "object"
+          },
+          "description": "Optional editable FxParamSpec controls: key, label, type (number/color/boolean/vector/select/gradient), default, min/max/step or options. Shader uniforms use u_<key>."
         },
         "params": {
           "type": "object",
-          "description": "Initial a/b/c/d/colorA/colorB values"
+          "description": "Exact control keys and typed values from describe_effect. Numbers clamp to the editor range."
         }
       },
       "required": [
-        "name",
-        "glsl"
-      ]
+        "name"
+      ],
+      "additionalProperties": false
     }
   },
   {
     "name": "orion_fx_set_params",
-    "description": "Set one or more params on a layer (values clamped to range).",
+    "description": "Set typed controls atomically. Shader code/config changes require preview and commit_preview. Respects the current breakpoint/variation.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -81,18 +190,20 @@
           "type": "string"
         },
         "params": {
-          "type": "object"
+          "type": "object",
+          "description": "Exact control keys and typed values from describe_effect. Numbers clamp to the editor range."
         }
       },
       "required": [
         "layerId",
         "params"
-      ]
+      ],
+      "additionalProperties": false
     }
   },
   {
     "name": "orion_fx_patch_layer",
-    "description": "Patch layer meta: name, opacity, blend, hidden, maskLayerId (a SOURCE layer id, or null to clear).",
+    "description": "Adjust layer metadata in one undo step; null clears a mask/target. Masks must be source layers. Locked layers must be unlocked by the user.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -116,7 +227,16 @@
             "softlight",
             "difference",
             "lighten",
-            "darken"
+            "darken",
+            "subtract",
+            "colorDodge",
+            "colorBurn",
+            "linearBurn",
+            "hardlight",
+            "exclusion",
+            "linearLight",
+            "pinLight",
+            "vividLight"
           ]
         },
         "hidden": {
@@ -127,16 +247,26 @@
             "string",
             "null"
           ]
+        },
+        "maskInvert": {
+          "type": "boolean"
+        },
+        "targetLayerId": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "layerId"
-      ]
+      ],
+      "additionalProperties": false
     }
   },
   {
     "name": "orion_fx_set_binding",
-    "description": "Bind a numeric param to an input (mouseX/mouseY/mouseSpeed/hover/appear). amount −1..1 = fraction of the param range the source sweeps. source null removes the binding.",
+    "description": "Bind a numeric control to live input. Amount -1..1, smooth 0..1. source:null removes it.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -158,6 +288,7 @@
             "hover",
             "appear",
             "audio",
+            "scroll",
             null
           ]
         },
@@ -170,13 +301,15 @@
       },
       "required": [
         "layerId",
-        "param"
-      ]
+        "param",
+        "source"
+      ],
+      "additionalProperties": false
     }
   },
   {
     "name": "orion_fx_add_keyframe",
-    "description": "Add a timeline key for a numeric param. t is 0..1 across the scene loop.",
+    "description": "Insert/replace a numeric timeline key. t:0..1 across the loop. v clamps to the control range.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -206,12 +339,182 @@
         "param",
         "t",
         "v"
-      ]
+      ],
+      "additionalProperties": false
     }
   },
   {
-    "name": "orion_fx_remove_layer",
-    "description": "Delete a layer.",
+    "name": "orion_fx_remove_keyframe",
+    "description": "Remove a timeline key by index, or index:-1 to clear this control's keys.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "layerId": {
+          "type": "string"
+        },
+        "param": {
+          "type": "string"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": -1
+        }
+      },
+      "required": [
+        "layerId",
+        "param",
+        "index"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "orion_fx_set_events",
+    "description": "Replace this layer's event clips (read existing events first). Supports hover/click/appear/time, scroll and cursor, typed channels and $opacity. Seconds for time/appear/hover/click; 0..1 for scroll/mouseX/mouseY. Empty array clears.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "layerId": {
+          "type": "string"
+        },
+        "events": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "trigger": {
+                "type": "string",
+                "enum": [
+                  "time",
+                  "appear",
+                  "hover",
+                  "scroll",
+                  "mouseX",
+                  "mouseY",
+                  "click"
+                ]
+              },
+              "start": {
+                "type": "number"
+              },
+              "duration": {
+                "type": "number"
+              },
+              "delay": {
+                "type": "number"
+              },
+              "repeat": {
+                "type": "number",
+                "description": "-1 loops indefinitely"
+              },
+              "alternate": {
+                "type": "boolean"
+              },
+              "reverse": {
+                "type": "boolean"
+              },
+              "disabled": {
+                "type": "boolean"
+              },
+              "smoothing": {
+                "type": "number"
+              },
+              "ease": {
+                "type": "string",
+                "enum": [
+                  "linear",
+                  "inOut",
+                  "out",
+                  "in",
+                  "hold",
+                  "back",
+                  "elastic",
+                  "inQuad",
+                  "outQuad",
+                  "inOutQuad",
+                  "inQuart",
+                  "outQuart",
+                  "inOutQuart",
+                  "inQuint",
+                  "outQuint",
+                  "inOutQuint",
+                  "inSine",
+                  "outSine",
+                  "inOutSine",
+                  "inExpo",
+                  "outExpo",
+                  "inOutExpo",
+                  "inCirc",
+                  "outCirc",
+                  "inOutCirc",
+                  "inBack",
+                  "outBack",
+                  "inOutBack",
+                  "inElastic",
+                  "outElastic",
+                  "inOutElastic",
+                  "inBounce",
+                  "outBounce",
+                  "inOutBounce"
+                ]
+              },
+              "channels": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "from": {},
+                    "to": {},
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "replace",
+                        "add"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "from",
+                    "to"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "name",
+              "trigger",
+              "start",
+              "duration",
+              "channels"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "layerId",
+        "events"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "orion_fx_duplicate_layer",
+    "description": "Duplicate an editable layer/group, including children and event clips.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -221,12 +524,29 @@
       },
       "required": [
         "layerId"
-      ]
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "orion_fx_remove_layer",
+    "description": "Delete a layer and its dependent subtree. Read the scene first.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "layerId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "layerId"
+      ],
+      "additionalProperties": false
     }
   },
   {
     "name": "orion_fx_move_layer",
-    "description": "Move a layer up (toward top of stack) or down.",
+    "description": "Move one sibling position up/toward top or down/toward bottom.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -244,12 +564,263 @@
       "required": [
         "layerId",
         "direction"
-      ]
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "orion_fx_reorder_layer",
+    "description": "Place a layer before/above or after/below a sibling in the visible layer list. Different groups require reparent_layer first.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "layerId": {
+          "type": "string"
+        },
+        "targetId": {
+          "type": "string"
+        },
+        "position": {
+          "type": "string",
+          "enum": [
+            "before",
+            "after"
+          ]
+        }
+      },
+      "required": [
+        "layerId",
+        "targetId",
+        "position"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "orion_fx_group_layers",
+    "description": "Group unlocked source/generator layers sharing a parent; returns group ID. Use ungroupId instead to dissolve a group while preserving placements.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "layerIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "ungroupId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "orion_fx_reparent_layer",
+    "description": "Move a layer into a group, or parentId:null to the root, preserving its world placement.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "layerId": {
+          "type": "string"
+        },
+        "parentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "layerId",
+        "parentId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "orion_fx_transform_layers",
+    "description": "Translate, rotate and scale source/generator objects as a selection. x/y are normalized scene deltas (y increases down); rotation in degrees, scale factors around the selection center.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "layerIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "rotation": {
+          "type": "number"
+        },
+        "scaleX": {
+          "type": "number"
+        },
+        "scaleY": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "layerIds"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "orion_fx_set_variable",
+    "description": "Create/update a reusable scene variable (id optional on create). value is typed; context overrides apply on update. Use link_variable to drive controls.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "number",
+            "color",
+            "text",
+            "vector",
+            "gradient",
+            "image",
+            "video"
+          ]
+        },
+        "value": {}
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "orion_fx_link_variable",
+    "description": "Link a compatible scene variable to a layer control, or variableId:null to unlink.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "layerId": {
+          "type": "string"
+        },
+        "param": {
+          "type": "string"
+        },
+        "variableId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "layerId",
+        "param",
+        "variableId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "orion_fx_breakpoint",
+    "description": "Create/update a responsive breakpoint (id optional); then use edit_context and normal editing tools to author overrides. remove:true deletes it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "maxWidth": {
+          "type": "number"
+        },
+        "remove": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "orion_fx_variation",
+    "description": "Capture a named scene variation, apply a variation to the base, or remove one. Use edit_context to edit a variation without applying it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "capture",
+            "apply",
+            "remove"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "orion_fx_edit_context",
+    "description": "Choose breakpoint/variation for subsequent edits and previews. Null selects base. Always restore the user's context when finished. previewWidth changes only the viewport.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "breakpointId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "variationId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "previewWidth": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false
     }
   },
   {
     "name": "orion_fx_set_scene",
-    "description": "Patch scene: background (#hex), duration (s), width, height.",
+    "description": "Set scene size, background, loop duration and quality.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -264,9 +835,147 @@
         },
         "height": {
           "type": "number"
+        },
+        "dpi": {
+          "enum": [
+            "auto",
+            0.5,
+            1,
+            2
+          ]
+        },
+        "fps": {
+          "enum": [
+            0,
+            30,
+            60
+          ]
         }
       },
-      "required": []
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "orion_fx_preview",
+    "description": "Render a PNG without editing the document. Use shader to write a custom candidate or libraryId to reuse a saved shader. Optional layerId replaces an existing custom layer. Inspect image then commit_preview. Shader edits require base context. Returns previewId and real image content on vision-capable connectors. time seconds and mouse/hover/scroll simulate interaction. A static sample does not prove animation quality.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "shader": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "glsl": {
+              "type": "string",
+              "description": "GLSL ES 3.00 body defining vec4 fxMain(vec2 uv); no #version, precision, uniforms or main. uTime, uMouse, uResolution, uTex, uSrc, uHistory and fxNoise2/fxFbm/fxSimplex/fxRotate2 are available."
+            },
+            "passes": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 8,
+              "description": "Passes in render order. Supply either passes or glsl.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "glsl": {
+                    "type": "string",
+                    "description": "GLSL ES 3.00 body defining vec4 fxMain(vec2 uv); no #version, precision, uniforms or main. uTime, uMouse, uResolution, uTex, uSrc, uHistory and fxNoise2/fxFbm/fxSimplex/fxRotate2 are available."
+                  },
+                  "vertex": {
+                    "type": "string",
+                    "description": "Optional full GLSL ES 3.00 vertex shader with location 0 vec2 aPos and out vec2 vUv."
+                  },
+                  "resolution": {
+                    "type": "number",
+                    "enum": [
+                      0.25,
+                      0.5,
+                      0.75,
+                      1
+                    ]
+                  },
+                  "previousFrame": {
+                    "type": "boolean",
+                    "description": "Store this pass's previous output in uHistory."
+                  }
+                },
+                "required": [
+                  "name",
+                  "glsl"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "controls": {
+              "type": "array",
+              "maxItems": 24,
+              "items": {
+                "type": "object"
+              },
+              "description": "Optional editable FxParamSpec controls: key, label, type (number/color/boolean/vector/select/gradient), default, min/max/step or options. Shader uniforms use u_<key>."
+            },
+            "params": {
+              "type": "object",
+              "description": "Exact control keys and typed values from describe_effect. Numbers clamp to the editor range."
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "libraryId": {
+          "type": "string"
+        },
+        "layerId": {
+          "type": "string"
+        },
+        "time": {
+          "type": "number"
+        },
+        "mouseX": {
+          "type": "number"
+        },
+        "mouseY": {
+          "type": "number"
+        },
+        "hover": {
+          "type": "number"
+        },
+        "scroll": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "orion_fx_commit_preview",
+    "description": "Commit a successfully rendered custom-shader candidate as an editable layer in one undo step. Optional saveAs names a reusable copy in the shader library. Rejects stale previews after any scene/context change. Preview IDs expire on cancel, clear, project change and after ten minutes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "previewId": {
+          "type": "string"
+        },
+        "saveAs": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "previewId"
+      ],
+      "additionalProperties": false
     }
   }
 ]

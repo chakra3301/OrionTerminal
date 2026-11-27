@@ -29,12 +29,16 @@ import { ASSET_DRAG_MIME } from "@/lib/dragMimes";
 import { log } from "@/lib/log";
 import { formatRelative } from "@/lib/time";
 
+import { ModelThumbnail } from "./models/ModelThumbnail";
+import { isModelAsset } from "./models/modelFormats";
+
 const KIND_TABS: Array<{ key: AssetKind | "all"; label: string }> = [
   { key: "all", label: "All" },
   { key: "image", label: "Images" },
   { key: "video", label: "Video" },
   { key: "audio", label: "Audio" },
   { key: "doc", label: "Docs" },
+  { key: "model", label: "3D" },
   { key: "other", label: "Other" },
 ];
 
@@ -71,7 +75,7 @@ export function ArchivesMedia() {
 
   const all = useMemo(() => sortAssetsDesc(assetsMap), [assetsMap]);
   const filtered = useMemo(() => {
-    let out = filter === "all" ? all : all.filter((a) => a.kind === filter);
+    let out = filter === "all" ? all : all.filter((a) => (isModelAsset(a) ? "model" : a.kind) === filter);
     if (selectedTag) {
       out = out.filter((a) => a.tags.includes(selectedTag));
     }
@@ -114,9 +118,10 @@ export function ArchivesMedia() {
       video: 0,
       audio: 0,
       doc: 0,
+      model: 0,
       other: 0,
     };
-    for (const a of all) c[a.kind]++;
+    for (const a of all) c[isModelAsset(a) ? "model" : a.kind]++;
     return c;
   }, [all]);
 
@@ -237,7 +242,7 @@ export function ArchivesMedia() {
           </div>
           <div className="hint">
             {all.length === 0
-              ? "Drop a file anywhere in this window — image, video, audio, or doc."
+              ? "Drop a file anywhere in this window — image, video, audio, document or 3D model."
               : "Switch the filter or drop a file."}
           </div>
         </div>
@@ -322,7 +327,9 @@ function AssetTile({
       }}
     >
       <div className={`ar-media-preview kind-${asset.kind}`}>
-        {asset.kind === "image" && src ? (
+        {isModelAsset(asset) ? (
+          <ModelThumbnail asset={asset} />
+        ) : asset.kind === "image" && src ? (
           <img src={src} alt={asset.title} loading="lazy" />
         ) : asset.posterPath && !posterFailed ? (
           <img src={convertFileSrc(asset.posterPath)} alt={asset.title} loading="lazy" onError={() => setPosterFailed(true)} />
@@ -371,7 +378,7 @@ function AssetTile({
         <div className="name">{asset.title}</div>
         <div className="row">
           <span className={`tag ${kindAccent(asset.kind)}`}>
-            #{asset.kind}
+            #{isModelAsset(asset) ? "3d" : asset.kind}
           </span>
           <span className="size">{formatBytes(asset.sizeBytes)}</span>
           <span className="when">{formatRelative(asset.createdAt, now)}</span>

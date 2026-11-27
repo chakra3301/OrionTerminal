@@ -8,7 +8,7 @@ it("parses plain or fenced JSON and compiles only known CSS tokens", () => {
     expect(parsed).not.toHaveProperty("id");
     const vars = themeVariables(parsed);
     expect(vars["--bg-0"]).toBe(fixture.colors.background);
-    expect(vars["--r-lg"]).toBe("12px");
+    expect(vars["--r-lg"]).toBe("5px");
     expect(vars["--neon-cyan-rgb"]).toMatch(/^\d+,\d+,\d+$/);
     expect(JSON.stringify(vars)).not.toMatch(/url\(|alert\(|@import/);
   }

@@ -1,0 +1,14 @@
+.ot-theme-colors { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--work-line); }
+.ot-theme-colors .cp-setting-heading { gap: 12px; }
+.ot-colors-reset { flex-shrink: 0; white-space: nowrap; }
+.ot-theme-colors fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.ot-colors-description, .ot-colors-help { color: var(--t-secondary); font-size: 12px; line-height: 1.65; }
+.ot-colors-description { margin: 8px 0 18px; }
+.ot-colors-help { margin: 14px 0 0; }
+.ot-color-opacity { display: grid; grid-template-columns: 1fr auto; gap: 12px; margin-top: 20px; color: var(--t-secondary); font-size: 11px; }
+.ot-color-opacity output { font-family: var(--f-mono); }
+.ot-color-opacity input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--ui-accent); }
+.ot-color-preview { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; padding: 16px; border: 1px solid var(--work-line); border-radius: var(--r-lg); background: var(--work-hover); }
+.ot-color-preview-caption { flex-basis: 100%; margin-bottom: 4px; color: var(--t-secondary); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+.ot-color-stripes { display: flex; height: 5px; margin-top: 16px; }
+.ot-color-stripes i { flex: 1; background: var(--ui-accent); }.ot-color-stripes i:nth-child(2) { background: var(--ui-stripe-blue); }.ot-color-stripes i:nth-child(3) { background: var(--ui-stripe-red); }

@@ -4,6 +4,17 @@
 
 import { trackXDesignActivity } from "@/apps/xdesign/runtimeActivity";
 
+const recordingFrames = new WeakMap<HTMLCanvasElement, () => void>();
+
+/** Call after presenting a frame, while the canvas is still available to capture. */
+export function notifyCanvasFrame(canvas: HTMLCanvasElement): void {
+  recordingFrames.get(canvas)?.();
+}
+
+export function isCanvasRecording(canvas: HTMLCanvasElement): boolean {
+  return recordingFrames.has(canvas);
+}
+
 /** Pick the best supported recording mime + file extension, given a tester
  * (defaults to MediaRecorder.isTypeSupported). Pure for testing. */
 export function pickVideoMime(
@@ -27,9 +38,8 @@ export function pickVideoMime(
   return null;
 }
 
-/** Record `canvas` for `durationMs` and resolve the encoded bytes + extension.
- * Rejects when the webview can't record (no MediaRecorder / captureStream / a
- * supported codec). */
+/** Record a live preview for `durationMs`. The renderer must call
+ * notifyCanvasFrame after each presented frame. */
 export async function recordCanvasToFile(
   canvas: HTMLCanvasElement,
   durationMs = 6000,
@@ -37,34 +47,80 @@ export async function recordCanvasToFile(
   return trackXDesignActivity(
     "canvas-recording",
     "Wait for XDesign video recording to finish before disabling the plugin.",
-    async () => {
-  const cap = (canvas as unknown as { captureStream?: (fps?: number) => MediaStream }).captureStream;
-  if (typeof MediaRecorder === "undefined" || typeof cap !== "function") {
-    throw new Error("video recording isn't supported in this webview — export the HTML instead");
+    () => recordLiveCanvas(canvas, durationMs),
+  );
+}
+
+async function recordLiveCanvas(canvas: HTMLCanvasElement, durationMs: number) {
+  const doc = canvas.ownerDocument;
+  const interrupted = "Recording was interrupted. Keep the FX preview visible until export finishes.";
+  if (doc.hidden) throw new Error(interrupted);
+  if (isCanvasRecording(canvas)) throw new Error("This FX preview is already recording.");
+  if (typeof MediaRecorder === "undefined" || typeof canvas.captureStream !== "function") {
+    throw new Error("Video recording isn't supported in this webview. Export the HTML instead.");
   }
   const picked = pickVideoMime();
-  if (!picked) throw new Error("no supported video codec in this webview — export the HTML instead");
+  if (!picked) throw new Error("No supported video codec in this webview. Export the HTML instead.");
 
-  const stream = cap.call(canvas, 30);
-  const recorder = new MediaRecorder(stream, { mimeType: picked.mime, videoBitsPerSecond: 8_000_000 });
-  const chunks: BlobPart[] = [];
+  const stream = canvas.captureStream(30);
+  let recorder: MediaRecorder | undefined;
+  let visibilityChanged: (() => void) | undefined;
+  let checkFrames: ReturnType<typeof setInterval> | undefined;
+  let finish: ReturnType<typeof setTimeout> | undefined;
+  let finalize: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const media = new MediaRecorder(stream, { mimeType: picked.mime, videoBitsPerSecond: 8_000_000 });
+    recorder = media;
+    const chunks: Blob[] = [];
+    let frames = 0;
+    let lastFrame = performance.now();
+    let stopping = false;
 
-  const done = new Promise<Blob>((resolve, reject) => {
-    recorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) chunks.push(e.data);
-    };
-    recorder.onstop = () => resolve(new Blob(chunks, { type: picked.mime }));
-    recorder.onerror = () => reject(new Error("recording failed"));
-  });
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      const fail = () => reject(new Error(interrupted));
+      visibilityChanged = () => { if (doc.hidden) fail(); };
+      doc.addEventListener("visibilitychange", visibilityChanged);
+      recordingFrames.set(canvas, () => { frames++; lastFrame = performance.now(); });
+      const stalled = () => performance.now() - lastFrame >= 1000;
 
-  recorder.start(100);
-  await new Promise((r) => setTimeout(r, durationMs));
-  if (recorder.state !== "inactive") recorder.stop();
-  for (const t of stream.getTracks()) t.stop();
-
-  const blob = await done;
-  const buf = await blob.arrayBuffer();
-  return { bytes: new Uint8Array(buf), ext: picked.ext };
-    },
-  );
+      media.ondataavailable = ({ data }) => { if (data.size) chunks.push(data); };
+      media.onerror = () => reject(new Error("Video recording failed."));
+      media.onstop = () => {
+        if (!stopping || doc.hidden) fail();
+        else if (!chunks.length) reject(new Error("The video encoder returned no data."));
+        else resolve(new Blob(chunks, { type: picked.mime }));
+      };
+      media.start(100);
+      checkFrames = setInterval(() => { if (doc.hidden || stalled()) fail(); }, 250);
+      finish = setTimeout(() => {
+        if (doc.hidden || frames < 2 || stalled() || media.state !== "recording") {
+          fail();
+          return;
+        }
+        stopping = true;
+        clearInterval(checkFrames);
+        try {
+          media.stop();
+          finalize = setTimeout(() => reject(new Error("The video encoder did not finish.")), 5000);
+        } catch (error) {
+          reject(error);
+        }
+      }, durationMs);
+    });
+    return { bytes: new Uint8Array(await blob.arrayBuffer()), ext: picked.ext };
+  } finally {
+    clearInterval(checkFrames);
+    clearTimeout(finish);
+    clearTimeout(finalize);
+    if (visibilityChanged) doc.removeEventListener("visibilitychange", visibilityChanged);
+    recordingFrames.delete(canvas);
+    try {
+      if (recorder) {
+        recorder.ondataavailable = recorder.onerror = recorder.onstop = null;
+        if (recorder.state !== "inactive") recorder.stop();
+      }
+    } finally {
+      for (const track of stream.getTracks()) track.stop();
+    }
+  }
 }

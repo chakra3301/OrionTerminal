@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
-  AnimationClip, AnimationMixer, Bone, Group, Object3D, PropertyBinding,
+  AnimationClip, Bone, Group, PropertyBinding,
   QuaternionKeyframeTrack, Texture, Vector3, VectorKeyframeTrack,
 } from "three";
-import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { ROSIE_BODY_NAMES, RosieBodySprings, withoutBakedRosieBody } from "./RosieBodySprings";
@@ -301,146 +301,18 @@ async function loadActualGlb() {
   return loader.parseAsync(source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength), "");
 }
 
-function trsSnapshot(scene: Object3D) {
-  const result: Record<string, number[][]> = {};
-  scene.traverse((node) => {
-    result[node.name] = [node.position.toArray(), node.quaternion.toArray(), node.scale.toArray()];
-  });
-  return result;
-}
-
-describe("actual cybernetic Rosie GLB", () => {
-  let gltf: GLTF;
-  beforeAll(async () => { gltf = await loadActualGlb(); });
-
-  it("binds all six loaded bones and removes exactly 18 of 111 baked tracks", () => {
-    const scene = cloneSkeleton(gltf.scene);
-    const springs = new RosieBodySprings(scene);
-    expect(gltf.animations).toHaveLength(1);
-    expect(gltf.animations[0]!.duration).toBeCloseTo(143 / 24);
-    expect(gltf.animations[0]!.tracks).toHaveLength(111);
-    expect(springs.bodies).toHaveLength(6);
-    const filtered = withoutBakedRosieBody(gltf.animations);
-    expect(filtered[0]!.tracks).toHaveLength(93);
-    expect(springs.bodies.map((body) => body.bone.userData.name).sort()).toEqual([...ROSIE_BODY_NAMES].sort());
-  });
-
-  it("isolates momentum between simultaneous gallery and companion clones", () => {
-    const gallery = new RosieBodySprings(cloneSkeleton(gltf.scene));
-    const companion = new RosieBodySprings(cloneSkeleton(gltf.scene));
-    prime(gallery);
-    prime(companion);
-    companion.update(1 / 60, { ...DEFAULT_ROSIE_SPRINGS }, new Vector3(0.015, 0, 0));
-    gallery.update(1 / 60);
-    expect(companion.bodies[0]!.offset.length()).toBeGreaterThan(0);
-    expectRest(gallery);
-    gallery.dispose();
-    expect(companion.bodies[0]!.offset.length()).toBeGreaterThan(0);
-  });
-
-  it("keeps cached GLTF immutable across repeated clones, playback, reset and disposal", () => {
-    const originalScene = trsSnapshot(gltf.scene);
-    const originalClips = gltf.animations.map(AnimationClip.toJSON);
-    for (let repeat = 0; repeat < 3; repeat++) {
-      const scene = cloneSkeleton(gltf.scene);
-      const springs = new RosieBodySprings(scene);
-      const mixer = new AnimationMixer(scene);
-      mixer.clipAction(withoutBakedRosieBody(gltf.animations)[0]!).play();
-      let maximum = 0;
-      for (let frame = 0; frame < 360; frame++) {
-        mixer.update(1 / 60);
-        springs.update(1 / 60);
-        expectBounded(springs);
-        maximum = Math.max(maximum, ...springs.bodies.map((body) => body.offset.length()));
-      }
-      expect(maximum).toBeGreaterThan(0.0001);
-      mixer.stopAllAction();
-      springs.dispose();
-      expectRest(springs);
-    }
-    expect(trsSnapshot(gltf.scene)).toEqual(originalScene);
-    expect(gltf.animations.map(AnimationClip.toJSON)).toEqual(originalClips);
-  });
-
-  it("preserves every animated non-soft local TRS throughout actual playback", () => {
-    const controlled = cloneSkeleton(gltf.scene);
-    const baseline = cloneSkeleton(gltf.scene);
-    const springs = new RosieBodySprings(controlled);
-    const filtered = withoutBakedRosieBody(gltf.animations);
-    const liveMixer = new AnimationMixer(controlled);
-    const baselineMixer = new AnimationMixer(baseline);
-    liveMixer.clipAction(filtered[0]!).play();
-    baselineMixer.clipAction(gltf.animations[0]!).play();
-    const softNames = new Set(springs.bodies.map((body) => body.bone.name));
-    for (let frame = 0; frame < 180; frame++) {
-      liveMixer.update(1 / 30);
-      baselineMixer.update(1 / 30);
-      springs.update(1 / 30);
-      controlled.traverse((node) => {
-        if (softNames.has(node.name)) return;
-        const reference = baseline.getObjectByName(node.name)!;
-        expect(node.position.toArray()).toEqual(reference.position.toArray());
-        expect(node.quaternion.toArray()).toEqual(reference.quaternion.toArray());
-        expect(node.scale.toArray()).toEqual(reference.scale.toArray());
-      });
-    }
-  });
-
-  it("measures real-clip response at baseline, default and maximum settings", () => {
-    const report = [];
-    for (const fps of [30, 60, 120]) {
-      for (const level of ["baseline", "default", "maximum"]) {
-        const scene = cloneSkeleton(gltf.scene);
-        const springs = new RosieBodySprings(scene);
-        const mixer = new AnimationMixer(scene);
-        mixer.clipAction(withoutBakedRosieBody(gltf.animations)[0]!).play();
-        const config = level === "baseline" ? { ...DEFAULT_ROSIE_SPRINGS, strength: 1 }
-          : level === "maximum" ? { enabled: true, strength: 1.6, chest: 1.5, glute: 1.5, thigh: 1.5 }
-          : { ...DEFAULT_ROSIE_SPRINGS };
-        const measurements = Object.fromEntries(["chest", "glute", "thigh"].map((region) => [region,
-          { maximum: 0, squares: 0, samples: 0, capped: 0 },
-        ]));
-        for (let frame = 0; frame < 12 * fps; frame++) {
-          mixer.update(1 / fps);
-          springs.update(1 / fps, config);
-          if (frame < 6 * fps) continue;
-          for (const body of springs.bodies) {
-            const measurement = measurements[body.region]!;
-            const length = body.offset.length();
-            const scale = Math.max(...body.parentScale.toArray().map(Math.abs));
-            measurement.maximum = Math.max(measurement.maximum, length);
-            measurement.squares += length * length;
-            measurement.samples++;
-            if (length >= body.maxOffset * scale * (1 - 1e-6)) measurement.capped++;
-          }
-        }
-        const regions = Object.fromEntries(Object.entries(measurements).map(([region, value]) => [region, {
-          maxMm: value.maximum * 1000,
-          rmsMm: Math.sqrt(value.squares / value.samples) * 1000,
-          cappedPercent: value.capped / value.samples * 100,
-        }]));
-        report.push({ fps, level, regions });
-        springs.dispose();
-        mixer.stopAllAction();
-      }
-    }
-    if (process.env.ROSIE_REPORT_METRICS === "1") console.info(JSON.stringify(report, null, 2));
-    for (const fps of [30, 60, 120]) {
-      const baseline = report.find((entry) => entry.fps === fps && entry.level === "baseline")!;
-      const defaults = report.find((entry) => entry.fps === fps && entry.level === "default")!;
-      for (const region of ["chest", "glute", "thigh"]) {
-        expect(defaults.regions[region]!.rmsMm / baseline.regions[region]!.rmsMm).toBeGreaterThan(1.1);
-        expect(defaults.regions[region]!.cappedPercent).toBeLessThan(50);
-      }
-    }
-    // Real authored keyframes contain velocity discontinuities; a smooth sine
-    // fixture alone would miss raw-acceleration clamps losing impulse at 120 Hz.
-    for (const region of ["chest", "glute", "thigh"]) {
-      const rms = report.filter((entry) => entry.level === "default")
-        .map((entry) => entry.regions[region]!.rmsMm);
-      expect(Math.max(...rms) / Math.min(...rms)).toBeLessThan(1.2);
-    }
-  });
+it("leaves the new Rosie export's authored secondary motion intact", async () => {
+  const gltf = await loadActualGlb();
+  expect(gltf.animations).toHaveLength(5);
+  const scene = cloneSkeleton(gltf.scene);
+  const springs = new RosieBodySprings(scene);
+  expect(springs.bodies).toHaveLength(0);
+  const data = (clip: AnimationClip) => ({ ...AnimationClip.toJSON(clip), uuid: undefined });
+  expect(withoutBakedRosieBody(gltf.animations).map(data)).toEqual(gltf.animations.map(data));
+  const pose = scene.toJSON();
+  for (let i = 0; i < 60; i++) springs.update(1 / 60, { ...DEFAULT_ROSIE_SPRINGS }, new Vector3(i / 60, 0, 0));
+  expect(scene.toJSON()).toEqual(pose);
+  springs.dispose();
 });
 
 describe("spring settings validation", () => {

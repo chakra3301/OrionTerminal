@@ -18,6 +18,8 @@ mod memory;
 mod input;
 #[path = "xdesign_photo_place.rs"]
 mod place;
+#[path = "xdesign_photo_partner.rs"]
+mod partner;
 #[path = "xdesign_photo_image_size.rs"]
 mod image_size;
 #[path = "xdesign_photo_exports.rs"]
@@ -1100,6 +1102,19 @@ fn dispatch_view_command(
     Ok(result)
 }
 
+fn validate_document_operation(engine: &Session, command: &str, params: &Value) -> Result<(), String> {
+    preview::validate_geometry_input(engine, command, params)?;
+    if command == "image.crop" {
+        let size = engine.active().ok_or("No image document")?.doc.size;
+        let width = params["width"].as_u64().unwrap_or(u64::from(size.width));
+        let height = params["height"].as_u64().unwrap_or(u64::from(size.height));
+        if width == 0 || height == 0 || width.checked_mul(height).is_none_or(|pixels| pixels > MAX_PIXELS) {
+            return Err("Requested dimensions exceed the 256 megapixel editing limit".into());
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn xdesign_photo_command(
     app: AppHandle,
@@ -1149,18 +1164,13 @@ pub async fn xdesign_photo_command(
         let _clone_source = clone_document::provide(&sessions, clone_source.as_ref())?;
         let session = sessions.get_mut(&cache_key).ok_or("Reopen the image document before editing")?;
         if session.version != version { return Err("The image changed; reopen its current version before editing".into()); }
-        preview::validate_geometry_input(&session.engine, &command, &params)?;
+        validate_document_operation(&session.engine, &command, &params)?;
         color_settings::activate(&tool_dir,session)?;
         let before = session.engine.active().cloned().ok_or("No image document")?;
         if let Some((source_dir, source_version)) = &match_source {
             let source = restore(source_dir, source_version, None)?;
             session.engine.add_document((*source.engine.active().ok_or("The Match Color source image is unavailable")?.doc).clone(), None);
             session.engine.set_active(0);
-        }
-        if command == "image.crop" {
-            let width=params.get("width").and_then(Value::as_u64).unwrap_or(u64::from(before.doc.size.width));
-            let height=params.get("height").and_then(Value::as_u64).unwrap_or(u64::from(before.doc.size.height));
-            if width==0||height==0||width.checked_mul(height).is_none_or(|pixels|pixels>MAX_PIXELS) {return Err("Requested dimensions exceed the 256 megapixel editing limit".into());}
         }
         // Switching channel targets ends mask isolation. Viewing a layer mask
         // starts from the composite so automatic paint routing targets that mask.
@@ -1189,6 +1199,56 @@ pub async fn xdesign_photo_command(
     }).await.map_err(|e| e.to_string())?
 }
 
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum PhotoPartnerReply {
+    Applied(PhotoReply),
+    Rejected { rejected: String },
+}
+
+#[tauri::command]
+pub async fn xdesign_photo_partner_apply(
+    app: AppHandle,
+    webview: tauri::Webview,
+    project_id: String,
+    photo_id: String,
+    version: String,
+    view_key: String,
+    revision: u64,
+    steps: Vec<partner::Step>,
+    progress: Option<tauri::ipc::JavaScriptChannelId>,
+) -> Result<PhotoPartnerReply, String> {
+    id(&version)?;
+    let dir = root(&app, &project_id, &photo_id)?;
+    let tool_dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("xdesign-tools");
+    let progress = progress.map(|id| id.channel_on::<tauri::Wry, partner::Progress>(webview));
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut sessions = sessions().lock().map_err(|_| "Image engine needs to be restarted")?;
+        let cache_key = key(&project_id, &photo_id);
+        let changed = "The Photo document or selection changed. Send your request again from the current image.";
+        let session = sessions.get_mut(&cache_key).ok_or(changed)?;
+        if session.version != version || session.engine.active().is_none_or(|state| state.revision != revision)
+            || color_views::key(&session.engine)? != view_key {
+            return Err(changed.into());
+        }
+        color_settings::activate(&tool_dir, session)?;
+        let mut publish = |event| {
+            if let Some(channel) = &progress {
+                let _ = channel.send(event);
+            }
+        };
+        let observer = progress.is_some().then_some(&mut publish as &mut dyn FnMut(_));
+        match partner::commit(&dir, &photo_id, session, steps, &tool_dir, observer) {
+            Ok(()) => {},
+            Err(partner::PlanError::Rejected(rejected)) => return Ok(PhotoPartnerReply::Rejected { rejected }),
+            Err(partner::PlanError::Save(error)) => return Err(error),
+        }
+        let response = reply(&dir, &photo_id, session, Vec::new())?;
+        sessions.refresh(&cache_key);
+        Ok(PhotoPartnerReply::Applied(response))
+    }).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 pub async fn xdesign_photo_catalog() -> Result<Value, String> {
     let mut commands: Vec<Value> = photocraft_engine::command_specs().iter().map(|command| json!({
@@ -1197,7 +1257,13 @@ pub async fn xdesign_photo_catalog() -> Result<Value, String> {
     })).collect();
     commands.extend(styles::catalog());
     commands.extend(layers::catalog());
-    Ok(json!({"revision":"47f9306fd06d5dee11acb84b108606f4c867222a","commands":commands}))
+    let mut partner_commands: Vec<&Value> = commands.iter().filter(|entry| {
+        partner::supports(entry["id"].as_str().unwrap_or_default(), entry["params"].as_str().unwrap_or_default())
+    }).collect();
+    let marks = partner::marks_catalog();
+    partner_commands.extend(marks.iter());
+    let partner_commands: Vec<Value> = partner_commands.into_iter().map(|entry| json!({"id":entry["id"],"params":entry["params"]})).collect();
+    Ok(json!({"revision":"47f9306fd06d5dee11acb84b108606f4c867222a","commands":commands,"partnerCommands":partner_commands}))
 }
 
 #[tauri::command]
@@ -2534,7 +2600,16 @@ fn render_view_preview(
     render_color_view_preview(doc,channels,None)
 }
 fn render_color_view_preview(doc:&photocraft_engine::doc::Document,channels:&photocraft_engine::channel_cmds::ChannelView,color:Option<&display::View>)->Result<PhotoViewPreview,String>{
-    let factor = doc.size.width.max(doc.size.height).div_ceil(2048).max(1);
+    render_bounded_view_preview(doc, channels, color, 2048)
+}
+
+fn render_bounded_view_preview(
+    doc: &photocraft_engine::doc::Document,
+    channels: &photocraft_engine::channel_cmds::ChannelView,
+    color: Option<&display::View>,
+    max_edge: u32,
+) -> Result<PhotoViewPreview, String> {
+    let factor = doc.size.width.max(doc.size.height).div_ceil(max_edge).max(1);
     let width = doc.size.width.div_ceil(factor);
     let height = doc.size.height.div_ceil(factor);
     let composite = if view::needs_composite(doc, channels) {

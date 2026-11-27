@@ -2,6 +2,7 @@ import { stepParticle, type Point3 } from "@/shell/dock/orbModel";
 import type { OrbCanvas } from "@/shell/dock/orbCanvas";
 import { spatialPose } from "./spatialIdentity";
 import { drawSurfaceLayer, prepareSurface } from "./particleSurface";
+import { drawFusionLayer, prepareFusion } from "./orbFusion";
 
 type Projected = { x: number; y: number; z: number; scale: number };
 type Mark = { kind: "dot" | "line" | "sphere" | "face"; points: Projected[]; z: number; size: number; alpha: number; light: number; specular: number };
@@ -10,12 +11,15 @@ export function drawSpatialOrb(o: OrbCanvas, time: number, reduced: boolean) {
   const glyph = o.glyph;
   if (!glyph) return;
   o.x.clearRect(0, 0, o.P, o.P);
+  if (o.fusion) { prepareFusion(o, reduced ? 0 : time); drawFusionLayer(o, false); }
   if (glyph.showField && glyph.surface) {
     prepareSurface(o, glyph.surface, reduced ? 0 : time);
     drawSurfaceLayer(o, glyph.surface, false);
   }
-  drawSpatialForm(o, time, reduced);
+  if (glyph.showGlyph !== false) drawSpatialForm(o, time, reduced);
+  else o.last = o.m && { ...o.m };
   if (glyph.showField && glyph.surface) drawSurfaceLayer(o, glyph.surface, true);
+  if (o.fusion) drawFusionLayer(o, true);
 }
 
 function drawSpatialForm(o: OrbCanvas, time: number, reduced: boolean) {

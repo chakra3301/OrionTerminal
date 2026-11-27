@@ -3,6 +3,7 @@ import {
   parseDesignPlan,
   parseDesignPlans,
   planToShapes,
+  previewDesignPlans,
   resolveColorRefs,
   stripDesignPlan,
 } from "./designPlan";
@@ -34,6 +35,29 @@ describe("parseDesignPlan", () => {
     const p = parseDesignPlan(block('{"screen":{"name":"L","w":100,"h":100}}'));
     expect(p?.tokens.colors).toEqual([]);
     expect(p?.screen.children).toEqual([]);
+  });
+});
+
+describe("previewDesignPlans", () => {
+  it("shows completed layers before the stream has finished the next token", () => {
+    const opening = '```xd-design\n{"screen":{"name":"Landing","w":800,"h":600,"children":[{"type":"rect","name":"Hero","w":500,"h":200},';
+    const draft = opening + '{"type":"text","text":"Unfinished';
+    expect(parseDesignPlans(draft)).toEqual([]);
+    const [plan] = previewDesignPlans(draft);
+    expect(plan?.screen).toMatchObject({ name: "Landing", w: 800, h: 600 });
+    expect(plan?.screen.children).toEqual([
+      expect.objectContaining({ type: "rect", name: "Hero", w: 500, h: 200 }),
+      { type: "text" },
+    ]);
+    const completed = opening + '{"type":"text","text":"Finished"}]}}\n```';
+    expect(previewDesignPlans(completed)).toEqual(parseDesignPlans(completed));
+  });
+
+  it("preserves completed variations as another design streams", () => {
+    const first = block('{"screen":{"name":"First","w":800,"h":600}}');
+    const draft = first + '\n```xd-design\n{"screen":{"name":"Second","w":600,"h":800,';
+    expect(previewDesignPlans(draft).map(plan => plan.screen.name)).toEqual(["First", "Second"]);
+    expect(previewDesignPlans(first + "\n```xd-design\n{broken\n```")).toEqual(parseDesignPlans(first));
   });
 });
 

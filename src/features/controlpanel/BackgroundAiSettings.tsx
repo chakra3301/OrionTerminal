@@ -5,6 +5,7 @@ const CHOICES: Array<{ kind: BackgroundAiKind; title: string; detail: string }> 
   { kind: "notes", title: "Automatic note tags", detail: "Sends note titles and excerpts to your Archives AI selection after editing settles." },
   { kind: "assets", title: "Automatic media tags", detail: "Sends imported/generated images, or file metadata, to your Archives AI selection." },
   { kind: "companion", title: "Personalized companion check-ins", detail: "Sends recent note titles, open file names and recent chat context to your ROSIE AI selection. Generic local check-ins remain available when off." },
+  { kind: "wiki", title: "Rosie’s Wiki AI enrichment", detail: "Sends short excerpts from regular Archives notes and new completed Rosie conversations to your Archives AI selection. Local chat capture has its own control in Archives Brain." },
 ];
 
 export function BackgroundAiSettings() {

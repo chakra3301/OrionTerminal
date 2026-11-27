@@ -7,18 +7,18 @@ beforeEach(() => {
   db.set.mockReset().mockImplementation(async (_key, value) => { db.saved = structuredClone(value); });
 });
 describe("background upload consent", () => {
-  it("defaults off and does not run an upload", async () => {
+  it("keeps uploads off by default while allowing local Wiki capture", async () => {
     const { withBackgroundConsent, useBackgroundAi } = await import("./backgroundAiStore");
     const task = vi.fn();
     expect(await withBackgroundConsent("assets", task)).toBeNull();
     expect(task).not.toHaveBeenCalled();
-    expect(useBackgroundAi.getState().permissions).toEqual({ assets: false, notes: false, companion: false });
+    expect(useBackgroundAi.getState().permissions).toEqual({ assets: false, notes: false, companion: false, wiki: false, wikiCapture: true });
   });
   it("accepts only versioned literal booleans", async () => {
     db.saved = { version: 1, permissions: { assets: "true", notes: true } };
     const { useBackgroundAi } = await import("./backgroundAiStore");
     await useBackgroundAi.getState().load();
-    expect(useBackgroundAi.getState().permissions).toEqual({ assets: false, notes: true, companion: false });
+    expect(useBackgroundAi.getState().permissions).toEqual({ assets: false, notes: true, companion: false, wiki: false, wikiCapture: true });
   });
   it("persists explicit consent across reloads", async () => {
     let store = await import("./backgroundAiStore");

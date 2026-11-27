@@ -31,10 +31,11 @@ Open **Control Panel → Providers**. Install the desired provider's CLI using i
 - **Claude:** Claude Code CLI + OAuth login (`claude auth login`), not an Anthropic API key.
 - **ChatGPT/Codex:** Codex CLI + ChatGPT login. Shared chat uses the real Codex auth home with isolated per-run configuration, not a copied rotating credential file. Subscription image generation uses native Rust.
 - **Gemini:** Gemini CLI + Google login. The CLI uses its native permission flow; unattended operations may need approval.
-- **Cursor:** Use **Install SDK** to install the pinned optional SDK into the app's own runtime directory, then enter a Cursor SDK API key. Requires Node 22.13+ and model access. Standalone installation and offline import passed without checkout resolution. The proprietary SDK is user-installed, not redistributed in the app; its terms are separate from Apache-2.0. Currently one built-in Cursor account is supported. Setup/key presence is not live-model acceptance.
 - **HTTP/local/Nous:** configure the provider endpoint/model and its required credentials. Tool calls require a tool-capable model and compatible endpoint. Native HTTP runtimes receive enriched app context and Orion tool schemas.
 
-Restricted tool runs currently require reviewed Codex **0.154.x** or Gemini **0.47.x**. Unsupported versions fail before model launch. Earlier inspection (2026-09-11) found Codex ChatGPT login, no Claude OAuth login, and no Gemini OAuth file. The user's private Validation ChatGPT account subsequently passed bounded Terra chat/read/write/review, Stop/retry, and native subscription image-backend tests. Other models, providers, and specialist workflows remain unverified. See [the dated live evidence](aaa-rebuild/2026-09-12-subscription-live.md).
+The Cursor SDK connector has been retired. Chats are preserved. If an app or custom agent previously used Cursor, select a supported model in its AI picker before continuing.
+
+Restricted tool runs require a reviewed CLI version. Alpha v1 accepts Codex **0.154.x** and **0.163.x**, Codex **0.169.0** for FX Assist and tool-free turns, and Gemini **0.47.x**. Unsupported versions fail before model launch. See [the dated live evidence](aaa-rebuild/2026-09-12-subscription-live.md) for the earlier subscription checks.
 
 ## Disconnect and account switching
 
@@ -56,7 +57,7 @@ Shared dispatcher turns reject queued UI callbacks after completion/Stop, includ
 | --- | --- | --- |
 | Orion / Archives / XDesign / ROSIE shared rails | Shared provider/model dispatcher | Transport/model capabilities vary; no silent connector fallback |
 | Learn generation + Tutor; RepoLens diagram analysis | Shared provider/model dispatcher | Verified web-link lookup remains explicitly Claude-only |
-| FX Assist | Shared dispatcher; 10 tools via MCP or HTTP runtime | Bounded Terra read/parameter/name edits and restart passed; advanced shader/provider coverage remains open |
+| FX Assist | Shared dispatcher with scene, layer, animation, breakpoint and preview tools | Bounded Terra edits and restart passed; advanced shader and provider coverage remains open |
 | FX shader generation | Shared selected text model | Generated GLSL still needs validation and visual review |
 | XDesign canvas reference image | Claude / Codex | Other connectors receive structured canvas context, not a fictitious screenshot |
 | XDesign raster generation | Native ChatGPT subscription or configured OpenAI/Google image provider | ChatGPT image → Archives/opt-in tagging → canvas edit/restart → PNG/SVG export tested; not every account/model or exact size |
@@ -66,7 +67,7 @@ Shared dispatcher turns reject queued UI callbacks after completion/Stop, includ
 | Command | Existing pi runtime and its own auth/model format | Shared provider-qualified IDs are not interchangeable with pi model IDs |
 | RepoLens website reconstruction | Native provider-qualified Claude/Codex subscription routing | Real rotating auth home; live reconstruction remains unverified |
 
-Agents with no grants are chat-only; plain model selections retain unrestricted defaults. Native Orion MCP checks grants at listing and execution, and restricted connectors receive explicit tool configuration. Restricted Codex/Cursor turns start fresh with prior text instead of resuming older permission state. Cancelled shared sessions also start fresh with visible text; a thread ID alone does not prove the CLI saved its last prompt. Unix shared CLI Stop terminates the owned process group; this is not complete detached-process or specialist cancellation coverage. Unsupported HTTP tools/external MCP and noncanonical Cursor account references fail explicitly. **These are not universal filesystem/process sandboxes.** Shell access can run programs and modify files. Use trusted projects and disposable data. See [the exact policy and remaining limits](security/2026-09-11-tool-grants.md).
+Agents with no grants are chat-only; plain model selections retain unrestricted defaults. Native Orion MCP checks grants at listing and execution, and restricted connectors receive explicit tool configuration. Restricted Codex turns start fresh with prior text instead of resuming older permission state. Cancelled shared sessions also start fresh with visible text; a thread ID alone does not prove the CLI saved its last prompt. Unix shared CLI Stop terminates the owned process group; this is not complete detached-process or specialist cancellation coverage. Unsupported HTTP tools and external MCP integrations fail explicitly. **These are not universal filesystem/process sandboxes.** Shell access can run programs and modify files. Use trusted projects and disposable data. See [the exact policy and remaining limits](security/2026-09-11-tool-grants.md).
 
 ## Repeatable gates
 

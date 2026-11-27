@@ -6,7 +6,7 @@
 
 import type { FxKeyframe, FxScene } from "./fxModel";
 import type { FxOverrides } from "./fxBindings";
-import { fxEffect } from "./fxRegistry";
+import { fxLayerEffect } from "./fxRegistry";
 
 function clamp01(v: number): number {
   return Math.min(1, Math.max(0, v));
@@ -47,7 +47,7 @@ export function evalSceneKeyframes(scene: FxScene, timeSec: number): FxOverrides
   const t01 = ((timeSec % dur) + dur) % dur / dur;
   for (const layer of scene.layers) {
     if (!layer.keyframes || layer.hidden) continue;
-    const spec = fxEffect(layer.effectId);
+    const spec = fxLayerEffect(layer);
     if (!spec) continue;
     let rec: Record<string, number> | null = null;
     for (const [key, kfs] of Object.entries(layer.keyframes)) {

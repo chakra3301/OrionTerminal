@@ -34,6 +34,8 @@ const CharacterPicker = lazy(() =>
 import { useSettingsStore } from "@/store/settingsStore";
 import { PluginManagerPanel } from "@/features/controlpanel/PluginManagerPanel";
 import { useThemeStore, THEMES, isLightTheme } from "@/store/themeStore";
+import { useBootSound } from "@/shell/boot/preferences";
+import { ThemeColorsSection } from "./ThemeColorsSection";
 import { ThemeExtrasSection } from "./ThemeExtrasSection";
 import { CustomThemeSection } from "./CustomThemeSection";
 import { SettingsSlider } from "./SettingsSlider";
@@ -403,11 +405,14 @@ export function ThemeSection() {
   const setTheme = useThemeStore((s) => s.set);
   const reduceGlass = useThemeStore((s) => s.reduceGlass);
   const setReduceGlass = useThemeStore((s) => s.setReduceGlass);
+  const startupSound = useBootSound((s) => s.enabled);
+  const setStartupSound = useBootSound((s) => s.setEnabled);
+  useEffect(() => { void useBootSound.getState().hydrate(); }, []);
 
   return (
     <>
       <div className="cp-appearance-intro"><h2 className="ot-settings-h2">Your workspace, your way.</h2>
-        <p className="ot-settings-p">Choose a theme, then adjust its surface finish. Your documents and artwork keep their own colors.</p>
+        <p className="ot-settings-p">Choose a theme, then personalize its colours and surface finish. Your documents and artwork keep their own colors.</p>
       </div>
       {reduceGlass && (isLightTheme(theme) || theme === "liquid") && (
         <div className="ot-settings-glass-notice" role="status">
@@ -466,7 +471,21 @@ export function ThemeSection() {
           onClick={() => setReduceGlass(!reduceGlass)}
         />
       </div>
-      </section><ThemeExtrasSection /></div>
+      <div className="ot-settings-toggle">
+        <div className="ot-settings-toggle-meta">
+          <div className="ot-settings-toggle-name">Startup sound</div>
+          <div className="ot-settings-toggle-blurb">Plays the sound with the launch animation.</div>
+        </div>
+        <button
+          type="button"
+          className={`ot-switch${startupSound ? " on" : ""}`}
+          role="switch"
+          aria-checked={startupSound}
+          aria-label="Startup sound"
+          onClick={() => setStartupSound(!startupSound)}
+        />
+      </div>
+      <ThemeColorsSection /></section><ThemeExtrasSection /></div>
       <CustomThemeSection />
     </>
   );
@@ -969,7 +988,7 @@ export function AboutSection() {
       </p>
       <dl className="ot-settings-meta">
         <dt>Version</dt>
-        <dd>{APP_VERSION} · Alpha test</dd>
+        <dd>Alpha v1 · {APP_VERSION}</dd>
         <dt>Bundle</dt>
         <dd>com.lucaorion.orion-terminal</dd>
         <dt>Data dir</dt>
@@ -979,10 +998,6 @@ export function AboutSection() {
         <dt>DB</dt>
         <dd className="mono">↳ /orion.db</dd>
       </dl>
-      <p className="ot-settings-help">
-        This is an alpha test build. Expect rough edges, and keep backups of
-        anything important.
-      </p>
       <p className="ot-settings-help">
         Includes the Website Ripper scaffold © JCodesMore, MIT license
         (github.com/JCodesMore/ai-website-cloner-template).

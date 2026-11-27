@@ -64,13 +64,14 @@ export function surfaceSample(kind: SurfaceKind, p: Point3, t: number, phase: nu
   return { x: x * r, y: y * r, z: z * r, nx, ny, nz, coverage, edge, fold: sa };
 }
 
-function palette(surface: ParticleSurface, color: string, light: boolean) {
-  const key = color + light;
+function palette(surface: ParticleSurface, color: string, light: boolean, ramp?: readonly string[]) {
+  const key = color + light + (ramp?.join("") ?? "");
   if (surface.palette?.key === key) return surface.palette.colors;
-  const base = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)), colors: string[] = [];
+  const colors: string[] = [];
   for (let band = 0; band < 3; band++) for (let level = 0; level < 12; level++) {
+    const base = [1, 3, 5].map((i) => parseInt((ramp?.[band] ?? color).slice(i, i + 2), 16));
     const luminance = level / 11, white = Math.pow(luminance, 2) * (band === 1 ? .83 : .55);
-    const shifted = band === 0 ? base : band === 1 ? [base[1]!, base[2]!, base[0]!] : [base[2]!, base[0]!, base[1]!];
+    const shifted = ramp || band === 0 ? base : band === 1 ? [base[1]!, base[2]!, base[0]!] : [base[2]!, base[0]!, base[1]!];
     colors.push(`rgb(${base.map((v, i) => Math.round(Math.min(255, (v * .76 + shifted[i]! * .24) * (.16 + luminance * .88) + (255 - v * .65) * white) * (light ? .84 : 1))).join(",")})`);
   }
   surface.palette = { key, colors }; return colors;
@@ -92,8 +93,19 @@ export function prepareSurface(o: OrbCanvas, surface: ParticleSurface, time: num
       p.x = Math.cos(a) * radial + spread; p.y = y * Math.cos(tilt) - z * Math.sin(tilt); p.z = y * Math.sin(tilt) + z * Math.cos(tilt);
       p.coverage = Math.pow(.5 + .5 * Math.sin(a * 2 - time * .3 + strand), 2); p.edge = .8;
     }
-    const r = 1 + drift, px = (p.x * cy + p.z * sy) * r, zy = (p.z * cy - p.x * sy) * r;
-    const py = p.y * cp - zy * sp, pz = p.y * sp + zy * cp;
+    const r = 1 + drift, zy = (p.z * cy - p.x * sy) * r;
+    let px = (p.x * cy + p.z * sy) * r, py = p.y * cp - zy * sp;
+    const pz = p.y * sp + zy * cp;
+    if (o.fusion) {
+      const radial = Math.max(.001, Math.hypot(px, py, pz));
+      const ux = px / radial, uy = py / radial;
+      for (const node of o.fusion.nodes) {
+        const distance = Math.max(.001, Math.hypot(node.pose.x, node.pose.y));
+        const dx = node.pose.x / distance, dy = node.pose.y / distance;
+        const pull = Math.exp((ux * dx + uy * dy - 1) / .075) * node.pose.amount * .18;
+        px += dx * pull; py += dy * pull;
+      }
+    }
     const nxx = p.nx * cy + p.nz * sy, nz0 = p.nz * cy - p.nx * sy, ny = p.ny * cp - nz0 * sp, nz = p.ny * sp + nz0 * cp;
     const k = R / (1 - pz * .12), point = { x: P / 2 + px * k, y: P / 2 + py * k, z: pz };
     const near = stepParticle(surface.state, surface.group, i, point, mouse, velocity, R);
@@ -115,11 +127,11 @@ export function prepareSurface(o: OrbCanvas, surface: ParticleSurface, time: num
   }
 }
 
-export function drawSurfaceLayer(o: OrbCanvas, surface: ParticleSurface, front: boolean) {
+export function drawSurfaceLayer(o: OrbCanvas, surface: ParticleSurface, front: boolean, ramp?: readonly string[]) {
   const { x, R, color } = o, ink = o.glyph?.ink ?? "#ffffff";
   const channels = /^#[0-9a-f]{6}$/i.test(ink) ? [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16)) : ink.match(/[\d.]+/g)?.slice(0, 3).map(Number);
   const lightTheme = !!channels && channels.length === 3 && channels[0]! * .2126 + channels[1]! * .7152 + channels[2]! * .0722 < 128;
-  const colors = palette(surface, color, lightTheme), start = front ? LAYER_BUCKETS : 0, frame = surface.frame;
+  const colors = palette(surface, color, lightTheme, ramp), start = front ? LAYER_BUCKETS : 0, frame = surface.frame;
   x.globalCompositeOperation = "source-over";
   for (let b = 0; b < LAYER_BUCKETS; b++) {
     const bucket = surface.buckets[start + b]!;

@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import { Blocks, Download, ArrowUpRight, Pause, Play } from "lucide-react";
-import "@fontsource/space-grotesk/latin-400.css";
-import "@fontsource/space-grotesk/latin-500.css";
-import "@fontsource/space-grotesk/latin-600.css";
 import "@fontsource/jetbrains-mono/latin-400.css";
 import { DockIcon } from "@/shell/dock/DockIcon";
 import { drawOrb, type OrbCanvas } from "@/shell/dock/orbCanvas";

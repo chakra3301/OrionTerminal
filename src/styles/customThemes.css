@@ -5,7 +5,6 @@
 }
 :root[data-custom-surface="solid"][data-color-mode="light"]:not(.ot-reduce-glass) {
   --light-glass-surface: var(--bg-1);
-  --light-glass-popover: var(--bg-2);
   --light-glass-rail: var(--bg-0);
   --light-glass-chrome: var(--bg-1);
   --light-glass-card: var(--bg-2);
@@ -23,12 +22,12 @@
     --custom-glass-body: transparent;
     --custom-glass-backdrop: blur(12px);
   }
-  :root[data-custom-surface="glass"][data-color-mode="dark"]:not(.ot-reduce-glass) body :is(.ot-window, .cp-surface, .ot-menubar, .ot-spotlight, .ot-prompt-card, .ot-welcome-card, .ot-rosie-panel, .ot-companion-bubble) {
+  :root[data-custom-surface="glass"][data-color-mode="dark"]:not(.ot-reduce-glass) body :is(.ot-window, .cp-surface, .ot-menubar, .ot-welcome-card, .ot-rosie-panel, .ot-companion-bubble) {
     background: var(--custom-glass-fill);
     backdrop-filter: var(--custom-glass-backdrop);
     -webkit-backdrop-filter: var(--custom-glass-backdrop);
   }
-  :root[data-custom-surface="glass"][data-color-mode="dark"]:not(.ot-reduce-glass) body :is(.ot-window-body, .or-app, .or-home, .ar-main, .ar-today, .ar-notes, .ot-workspace, .ot-panel, .ot-panel-body, .xd-root-home, .cp-main, .cp-main-body) { background: var(--custom-glass-body); }
+  :root[data-custom-surface="glass"][data-color-mode="dark"]:not(.ot-reduce-glass) body :is(.ot-window-body, .or-home, .ar-main, .ar-today, .ar-notes, .ot-workspace, .ot-panel, .ot-panel-body, .xd-root-home, .cp-main, .cp-main-body) { background: var(--custom-glass-body); }
   @media (prefers-reduced-transparency: reduce) {
     :root[data-custom-surface="glass"][data-color-mode="dark"]:not(.ot-reduce-glass) {
       --custom-glass-fill: var(--bg-1);

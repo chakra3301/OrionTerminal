@@ -85,6 +85,15 @@ describe("image activation in the mounted design canvas", () => {
     editor.graph.updateNode(imageId, { x: 150, width: 100 }); doubleClick(320, 150);
     expect(host.invoke).not.toHaveBeenCalled();
   });
+  it("suspends image input while the shared engine is hidden behind Infinity or FX", async () => {
+    element.dataset.xdesignSuspended = "true";
+    doubleClick();
+    expect(host.invoke).not.toHaveBeenCalled();
+    expect(usePencilWorkspace.getState().editor).toBe(editor);
+    element.dataset.xdesignSuspended = "false";
+    doubleClick();
+    await vi.waitFor(() => expect(usePhotoWorkspace.getState().shapeId).toBe(imageId));
+  });
   it("opens only once during an in-flight image activation", async () => {
     let finish!: (reply: PhotoReply) => void;
     host.invoke.mockReturnValueOnce(new Promise<PhotoReply>(resolve => { finish = resolve; }));

@@ -2,23 +2,27 @@ import { create } from "zustand";
 import { setAppState } from "@/lib/db";
 import { serialQueue } from "@/lib/serialQueue";
 import { log } from "@/lib/log";
+import { isHexColor } from "@/features/settings/themeColors";
 import { allThemes, type ThemeName } from "./themeStore";
 
 export const BORDER_STYLES = ["default", "beam", "metal"] as const;
 export const BEAM_SIZES = ["md", "sm", "line", "pulse-inner", "pulse-outside"] as const;
-export const BEAM_PALETTES = ["colorful", "mono", "ocean", "sunset"] as const;
+export const BEAM_PALETTES = ["colorful", "mono", "ocean", "sunset", "custom"] as const;
 export const METAL_PRESETS = ["chromatic", "silver", "gold"] as const;
 
 export type ThemeExtras = {
   border: typeof BORDER_STYLES[number];
   beamSize: typeof BEAM_SIZES[number];
   beamPalette: typeof BEAM_PALETTES[number];
+  beamGlow: string;
+  beamHighlight: string;
   metalPreset: typeof METAL_PRESETS[number];
   strength: number;
   animate: boolean;
 };
 export const DEFAULT_THEME_EXTRAS: Readonly<ThemeExtras> = {
-  border: "default", beamSize: "md", beamPalette: "colorful", metalPreset: "chromatic", strength: 0.7, animate: true,
+  border: "default", beamSize: "md", beamPalette: "colorful", beamGlow: "#bd91ff", beamHighlight: "#c2f5ff",
+  metalPreset: "chromatic", strength: 0.7, animate: true,
 };
 type SavedExtras = { version: 1; themes: Partial<Record<ThemeName, ThemeExtras>> };
 const inOrder = serialQueue();
@@ -32,6 +36,8 @@ function normalize(value: unknown): ThemeExtras {
     border: choice(v.border, BORDER_STYLES, "default"),
     beamSize: choice(v.beamSize, BEAM_SIZES, "md"),
     beamPalette: choice(v.beamPalette, BEAM_PALETTES, "colorful"),
+    beamGlow: isHexColor(v.beamGlow) ? v.beamGlow.toLowerCase() : DEFAULT_THEME_EXTRAS.beamGlow,
+    beamHighlight: isHexColor(v.beamHighlight) ? v.beamHighlight.toLowerCase() : DEFAULT_THEME_EXTRAS.beamHighlight,
     metalPreset: choice(v.metalPreset, METAL_PRESETS, "chromatic"),
     strength: typeof v.strength === "number" && Number.isFinite(v.strength) ? Math.max(0, Math.min(1, v.strength)) : 0.7,
     animate: typeof v.animate === "boolean" ? v.animate : true,
@@ -41,7 +47,7 @@ function normalize(value: unknown): ThemeExtras {
 export const useThemeExtras = create<{
   themes: SavedExtras["themes"];
   saveError: string | null;
-  update: (theme: ThemeName, patch: Partial<ThemeExtras>) => void;
+  update: (theme: ThemeName, patch: Partial<ThemeExtras>, save?: boolean) => void;
   reset: (theme: ThemeName) => void;
   hydrate: (value: unknown) => void;
 }>((set, get) => {
@@ -63,15 +69,18 @@ export const useThemeExtras = create<{
   };
   return {
     themes: {}, saveError: null,
-    update: (theme, patch) => {
+    update: (theme, patch, save = true) => {
       if (!allThemes().some(t => t.id === theme)) { set({ saveError: "Save this theme before customizing its finish." }); return; }
       const settings = normalize({ ...DEFAULT_THEME_EXTRAS, ...get().themes[theme], ...patch });
-      const changed: Record<string, unknown> = {};
-      for (const key of Object.keys(DEFAULT_THEME_EXTRAS) as (keyof ThemeExtras)[]) {
-        if (Object.hasOwn(patch, key)) changed[key] = settings[key];
+      if (save) {
+        const changed: Record<string, unknown> = {};
+        for (const key of Object.keys(DEFAULT_THEME_EXTRAS) as (keyof ThemeExtras)[]) {
+          if (Object.hasOwn(patch, key)) changed[key] = settings[key];
+        }
+        storedThemes = { ...storedThemes, [theme]: { ...(object(storedThemes[theme]) ? storedThemes[theme] : {}), ...changed } };
       }
-      storedThemes = { ...storedThemes, [theme]: { ...(object(storedThemes[theme]) ? storedThemes[theme] : {}), ...changed } };
-      set({ themes: { ...get().themes, [theme]: settings } }); persist();
+      set({ themes: { ...get().themes, [theme]: settings } });
+      if (save) persist();
     },
     reset: (theme) => {
       if (!allThemes().some(t => t.id === theme)) { set({ saveError: "Save this theme before customizing its finish." }); return; }

@@ -1,14 +1,17 @@
 import { pencilCanvasSnapshot } from "./pencil/legacyCommands";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { exportPencil, placePencilAsset, usePencilWorkspace } from "./pencil/runtime";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Sparkles, X, Wand2, Palette, Eye, Paintbrush, Shuffle, Globe, ImagePlus, Image as ImageIcon, Presentation, Film, Minimize2, Maximize2, PanelRight, PanelRightClose, type LucideIcon } from "lucide-react";
+import { Sparkles, GripHorizontal, X, Minimize2, Maximize2 } from "lucide-react";
 import { ulid } from "ulid";
 import { ClaudeChat, type ClaudeChatMessage } from "@/components/ClaudeChat";
 import { useAppChat, registerStream, forgetStream } from "@/store/appChatStore";
+import { forkAppChat, persistAppChat, persistAppTurn, persistCurrentAppChat, refreshAppRun, resumeAppTurn, steerAppTurn } from "@/features/agents/appChatSessions";
 import { useDraggable } from "@/shell/useDraggable";
+import { WindowOcclusionContext } from "@/shell/WindowOcclusionContext";
+import { useAssistantDrag } from "./useAssistantDrag";
 import { useXDesign } from "@/apps/xdesign/store";
-import { upsertChat } from "@/lib/db";
 import { scheduleReindex } from "@/lib/embeddingIndexer";
 import { ipc } from "@/lib/ipc";
 import { useModelPrefs } from "@/store/modelPrefsStore";
@@ -20,7 +23,6 @@ import {
   resolveImageModelForProvider,
   getImageModelOverride,
   defaultSize,
-  base64ToBytes,
   sizeAspect,
   styleImagePrompt,
 } from "@/apps/xdesign/imageGen";
@@ -53,6 +55,12 @@ import {
 } from "@/apps/xdesign/htmlArtifact";
 import { useHtmlArtifact } from "@/apps/xdesign/htmlArtifactStore";
 import { useRailIntent } from "@/apps/xdesign/railIntentStore";
+import { MenuButton } from "./EditorMenus";
+import { routeDesignPrompt, type GenerationMode, type PartnerContext } from "./designPartnerRouting";
+import { addInfinityFx, editInfinityHere, saveInfinityArtifact, useInfinity } from "./infinity/runtime";
+import { artifactKind } from "./infinity/model";
+import { flushActive, useXDProjects } from "./projectsStore";
+import { useFxAssist } from "./fx/fxAssist";
 import {
   extractSvg,
   stripSvg,
@@ -76,10 +84,27 @@ import {
   stripCanvasCommands,
 } from "@/apps/xdesign/claudeCommands";
 import { parseDesignPlans, stripDesignPlan } from "@/apps/xdesign/designPlan";
-import { ingestDesignPlan, ingestDesignPlans } from "@/apps/xdesign/ingestDesignPlan";
+import { ingestDesignPlans } from "@/apps/xdesign/ingestDesignPlan";
+import { prepareDesignPlanMedia } from "./designPlanMedia";
+import { useBuildPreview, watchDesignEdits } from "./buildPreviewStore";
 import { computeExportBounds, renderPngBytes } from "@/apps/xdesign/exportXD";
-import { clamp } from "@/lib/time";
-import { trackXDesignActivity } from "@/apps/xdesign/runtimeActivity";
+import { trackXDesignActivity, xdesignProjectChangeReason } from "@/apps/xdesign/runtimeActivity";
+import { bindDesignPartnerRun, designPartnerCanvas, type DesignEditEvent } from "./designPartnerRecovery";
+import { capturePhotoPartnerSnapshot, photoPartnerContext, photoPartnerInstructions, photoPartnerMatchesDocument, readPhotoEdit, readPhotoPlan, requirePhotoPartnerContext, stripPhotoEdit, summarizePhotoEdit } from "./photo/designPartnerPhoto";
+import { PhotoPlanRejected, runPhotoCommand, runPhotoPlan, usePhotoWorkspace } from "./photo/runtime";
+import type { MenuEntry } from "./menuModel";
+import {
+  claimGenerationApplication,
+  completedGeneration,
+  decodeGenerationTarget,
+  finishGenerationApplication,
+  generationApplication,
+  generationHtmlDigest,
+  rejectPhotoGenerationApplication,
+  type GenerationApplication,
+  type GenerationTarget,
+} from "./designGenerationRecovery";
+import "./designPartner.css";
 
 // With the vision loop attaching a render every turn, Claude can SEE all the
 // layers — but it still needs each layer's id to target it for update/delete,
@@ -89,61 +114,80 @@ const SHAPE_SUMMARY_LIMIT = 40;
 // session; bumping the chats badge in Archives is Archives' concern, so we
 // keep this local just to avoid duplicate first-writes.
 const knownIds = new Set<string>();
+const NO_PHOTO_EDIT = "No Photo edits were applied.";
+
+function recordEditResult(chatId: string, replyId: string, result: string) {
+  const thread = useAppChat.getState().recordEditResult("xdesign", chatId, replyId, result);
+  if (thread) void persistAppChat("xdesign", thread).catch(error => log.warn("Could not save the Design Partner result to chat", error));
+}
+
+function canvasEditResult(applied: number, failed: number, unconfirmed: boolean) {
+  const finished = applied ? `${applied} canvas edit${applied === 1 ? "" : "s"} applied and saved.`
+    : unconfirmed ? "" : "No canvas edits were applied.";
+  return [
+    finished,
+    failed ? `${failed} edit${failed === 1 ? " failed." : "s failed."}` : "",
+    unconfirmed ? "Could not confirm an edit. Check the canvas before retrying." : "",
+  ].filter(Boolean).join(" ");
+}
 
 type Box = { left: number; top: number; w: number; h: number };
-type Placement = "float" | "dock";
-type RailUi = { placement: Placement; box: Box | null; collapsed: boolean };
+type RailUi = { box: Box | null; collapsed: boolean };
 
-// Brief-based tools. Arming one swaps the composer into that tool's flow: the
-// chip + placeholder below tell the user what to type, and their next message
-// is routed to the matching prompt builder (see TOOL_MODE_RUN in the rail).
-type ToolModeId =
-  | "generate"
-  | "variations"
-  | "webpage"
-  | "deck"
-  | "motion"
-  | "illustrate"
-  | "image";
+// Explicit choices override automatic routing for the next prompt.
+type ToolModeId = GenerationMode;
+type ArtifactTurn = {
+  projectId: string;
+  original: string | null;
+  generation: Extract<GenerationTarget, { kind: "html" }>;
+};
+type GenerationDraft = Exclude<GenerationTarget, { kind: "html" }>
+  | (Omit<Extract<GenerationTarget, { kind: "html" }>, "priorDigest"> & { original: string | null });
+
+const NEW_PHOTO_PROMPT = /^(?:(?:please|can you|could you)\s+)*(?:generate|create|make|render)\s+(?:me\s+)?an?\s+(?:new\s+)?(?:image|photo|portrait)\s+(?:of|showing|featuring)\s/i;
+
+const PARTNER_PLACEHOLDERS: Record<PartnerContext, string> = {
+  design: "Ask for a design, website, image or effect…",
+  website: "Describe what to build or change on this page…",
+  slides: "Describe what to change in the deck…",
+  motion: "Describe what to change in the animation…",
+  image: "Describe the image you want to make…",
+  fx: "Ask about this FX scene…",
+};
 
 const TOOL_MODES: Record<ToolModeId, { label: string; placeholder: string }> = {
   generate: {
     label: "Generate a design",
-    placeholder: "Describe a design — e.g. a pricing page for a dev tool, dark & bold",
+    placeholder: "Describe a design…",
   },
   variations: {
     label: "3 directions",
-    placeholder: "Describe a design — explore 3 distinct directions",
+    placeholder: "Describe a design to explore…",
   },
   webpage: {
     label: "Build a webpage",
-    placeholder: "Describe the page — e.g. a landing page for a privacy-first email app",
+    placeholder: "Describe the page…",
   },
   deck: {
     label: "Build a slide deck",
-    placeholder: "Describe the deck — e.g. a seed pitch deck for an AI design tool",
+    placeholder: "Describe the deck…",
   },
   motion: {
     label: "Generate motion",
-    placeholder: "Describe the motion — e.g. a flowing aurora gradient with drifting particles",
+    placeholder: "Describe the motion…",
   },
   illustrate: {
     label: "Illustrate (vector SVG)",
-    placeholder: "Describe the illustration — e.g. an abstract aurora wave, depth, brand colors",
+    placeholder: "Describe the illustration…",
   },
   image: {
     label: "Generate an image",
-    placeholder: "Describe the image — e.g. a dark moody mountain range at dusk, cinematic",
+    placeholder: "Describe the image…",
   },
 };
 
 const MIN_W = 300;
 const MIN_H = 280;
-// How much of the panel must stay reachable when parked past a viewport edge.
-const GRAB_MARGIN = 120;
-// Below this floating width the Generate label collapses to its icon and the
-// action icons wrap.
-const COMPACT_W = 360;
 const RAIL_UI_KEY = "xd-rail-ui";
 
 function loadRailUi(): RailUi {
@@ -151,28 +195,43 @@ function loadRailUi(): RailUi {
     const raw = localStorage.getItem(RAIL_UI_KEY);
     if (raw) {
       const o = JSON.parse(raw) as RailUi;
-      if (o && (o.placement === "float" || o.placement === "dock"))
-        return { placement: o.placement, box: o.box ?? null, collapsed: !!o.collapsed };
+      if (o) return { box: o.box ?? null, collapsed: !!o.collapsed };
     }
   } catch {
     /* ignore corrupt persisted ui */
   }
-  return { placement: "float", box: null, collapsed: false };
+  return { box: null, collapsed: false };
 }
 
-export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockTarget?: HTMLElement | null; launcher?: "floating" | "hidden" }) {
+export function XDesignClaudeRail({ launcher = "floating", photoActive = false }: {
+  launcher?: "floating" | "hidden";
+  photoActive?: boolean;
+}) {
   const [open, setOpen] = useState(false);
-  // Active tool "mode". Clicking a brief-based tool button arms a mode instead
-  // of popping a modal: the composer placeholder + a chip above the input show
-  // what's armed, and the next chat message is routed through that tool's
-  // prompt builder. Cleared after send or via the chip's ✕.
+  const occluded = useContext(WindowOcclusionContext);
   const [toolMode, setToolMode] = useState<ToolModeId | null>(null);
+  const projectId = useXDProjects(s => s.activeId);
+  const infinityBoardId = useInfinity(s => s.projectId === projectId ? s.editId ?? s.focusId ?? s.selectedId : null);
+  const board = useXDesign(s => s.infinity?.boards.find(b => b.id === infinityBoardId));
+  const activePageId = useXDesign(s => s.activePageId);
+  const pencilPageId = usePencilWorkspace(s => s.editor?.state.currentPageId);
+  const artifactOpen = useHtmlArtifact(s => s.open);
+  const currentHtml = useHtmlArtifact(s => board?.artifact?.html ?? s.html);
+  const webContext = board?.kind === "web" || (!board && artifactOpen);
+  const previewKind = (board?.artifact || webContext) && currentHtml ? artifactKind(currentHtml) : null;
+  const photoDocumentId = usePhotoWorkspace(s => photoActive ? s.documentId : null);
+  const photoName = useXDesign(s => photoDocumentId ? s.photoDocuments[photoDocumentId]?.name : undefined);
+  const activeToolMode = photoActive && toolMode !== "image" ? null : toolMode;
+  const context: PartnerContext = photoActive ? "image" : (board?.kind === "fx" || board?.kind === "image" ? board.kind
+    : previewKind === "Slides" ? "slides" : previewKind === "Motion" ? "motion"
+    : previewKind || webContext ? "website" : "design");
+  useEffect(() => { setToolMode(null); }, [photoActive, photoDocumentId]);
   // Floating placement, size, and collapsed state — persisted so the partner
   // stays where you parked it across close/reopen and app restarts. box is in
   // VIEWPORT coords (the floating rail is portaled to <body> with position:
   // fixed) so it can move anywhere in the terminal, not just over the canvas.
   const [ui, setUiState] = useState<RailUi>(loadRailUi);
-  const { placement, box, collapsed } = ui;
+  const { box, collapsed } = ui;
   const setUi = (patch: Partial<RailUi>) =>
     setUiState((u) => {
       const next = { ...u, ...patch };
@@ -185,24 +244,7 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
     });
   const setBox = (b: Box) => setUi({ box: b });
   const railRef = useRef<HTMLDivElement>(null);
-  const dragOrigin = useRef<Box | null>(null);
-
-  // Keep the panel sane + on-screen-ish: cap its size to the viewport but let
-  // it hang PAST any edge (over the inspector, tool rail, or off the window /
-  // onto the desktop) as long as a grab margin stays reachable. This is what
-  // lets it leave the canvas entirely.
-  const clampBox = (b: Box): Box => {
-    const W = window.innerWidth;
-    const H = window.innerHeight;
-    const w = clamp(b.w, MIN_W, W);
-    const h = clamp(b.h, MIN_H, H);
-    return {
-      w,
-      h,
-      left: clamp(b.left, GRAB_MARGIN - w, W - GRAB_MARGIN),
-      top: clamp(b.top, 0, H - GRAB_MARGIN),
-    };
-  };
+  const resizeOrigin = useRef<Box | null>(null);
 
   // Snapshot the rail's current viewport geometry for the move/resize gestures.
   const captureGeometry = (): Box | null => {
@@ -212,29 +254,21 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
     return { left: r.left, top: r.top, w: r.width, h: r.height };
   };
 
-  const drag = useDraggable({
-    onStart: () => {
-      const g = captureGeometry();
-      dragOrigin.current = g;
-      if (g) setBox(g);
-    },
-    onDrag: (dx, dy) => {
-      const o = dragOrigin.current;
-      if (!o) return;
-      setBox(clampBox({ ...o, left: o.left + dx, top: o.top + dy }));
-    },
+  const drag = useAssistantDrag(railRef, position => {
+    const geometry = collapsed && box ? box : captureGeometry();
+    if (geometry) setBox({ ...geometry, ...position });
   });
 
   const resize = useDraggable({
     onStart: () => {
       const g = captureGeometry();
-      dragOrigin.current = g;
+      resizeOrigin.current = g;
       if (g) setBox(g);
     },
     onDrag: (dx, dy) => {
-      const o = dragOrigin.current;
+      const o = resizeOrigin.current;
       if (!o) return;
-      setBox(clampBox({ ...o, w: o.w + dx, h: o.h + dy }));
+      setBox({ ...o, w: Math.max(MIN_W, o.w + dx), h: Math.max(MIN_H, o.h + dy) });
     },
   });
 
@@ -254,94 +288,98 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
   const setError = useAppChat((s) => s.setError);
   const newThread = useAppChat((s) => s.newThread);
 
-  // Track which assistant messages we've already executed commands for so
-  // streaming snapshot updates don't re-run the same batch.
-  const executedRef = useRef<Set<string>>(new Set());
+  const liveReply = useRef<string | null>(null);
+  const canvasEdits = useRef<{ replyId: string; applied: number; failed: number; unconfirmed: boolean } | null>(null);
+  const [fabricatingReply, setFabricatingReply] = useState<string | null>(null);
   const pencilTurn=useRef<ReturnType<typeof usePencilWorkspace.getState>["editor"]>(null);
-  // When true, the next finished assistant reply is treated as an HTML
-  // artifact (set by Build webpage / Refine) rather than canvas commands.
-  const pendingArtifactRef = useRef(false);
-  // When true, the next finished reply is an SVG illustration to place on the
-  // canvas as an image layer (data: URL).
-  const pendingSvgRef = useRef(false);
-  // True while a 🌐 turn is a REFINE of the current page (vs a fresh build) —
-  // the guard only stub-checks refines. Reset per user action.
-  const refiningRef = useRef(false);
-  // One silent auto-repair budget per user-initiated build/refine.
-  const repairAttemptRef = useRef(0);
+  const applyingGeneration = useRef<AbortController | null>(null);
+  const [designBusy, setDesignBusy] = useState(false);
+  const [savedResult, setSavedResult] = useState<{ replyId: string; state: GenerationApplication | "ready" | "invalid" } | null>(null);
+  const generation = completedGeneration(thread.messages);
+  const generationReplyId = generation?.reply.id;
+  const photoReplyId = generation?.target.kind === "photo" ? generationReplyId : undefined;
+  const preparingResult = !!generationReplyId && liveReply.current === generationReplyId && !thread.error;
+  const generatingImage = thread.running && decodeGenerationTarget(thread.messages.at(-2)?.recoveryGeneration)?.kind === "raster";
+  const editingCanvas = thread.running && !!fabricatingReply && liveReply.current === fabricatingReply;
+  const partnerBusy = thread.running || designBusy || preparingResult;
+
+  const watchCanvasTurn = (replyId: string) => (event: DesignEditEvent) => {
+    if (liveReply.current !== replyId) return;
+    const changes = canvasEdits.current?.replyId === replyId
+      ? canvasEdits.current : { replyId, applied: 0, failed: 0, unconfirmed: false };
+    canvasEdits.current = changes;
+    if (event === "start") setFabricatingReply(replyId);
+    else if (event === "unconfirmed") changes.unconfirmed = true;
+    else {
+      changes.applied += event.applied;
+      changes.failed += event.failed;
+    }
+  };
+
+  useEffect(() => () => applyingGeneration.current?.abort(), []);
 
   // Whenever the latest assistant message in this thread finishes streaming
   // (pending=false), parse any <canvas-command> blocks and run them. Single
   // pushHistory per batch is handled by runCanvasCommands.
   useEffect(() => {
     const last = thread.messages[thread.messages.length - 1];
-    if (!last || last.role !== "assistant" || last.pending) return;
-    if (executedRef.current.has(last.id)) return;
-    executedRef.current.add(last.id);
-    // SVG-illustration turn: place the produced <svg> as a data-URL image.
-    if (pendingSvgRef.current) {
-      pendingSvgRef.current = false;
-      const svg = extractSvg(last.content);
-      if (svg) {
-        const { w, h } = illustrationBox(svg, 420);
-        if(useXDesign.getState().pencilDocument){void placePencilAsset(svgToDataUrl(svg),"Illustration.svg",500-w/2,350-h/2,w,h).catch(error=>toast.error("Illustration could not be placed",{body:String(error)}));}else useXDesign.getState().addShape({
-          kind: "image",
-          x: 500 - w / 2,
-          y: 350 - h / 2,
-          w,
-          h,
-          filePath: svgToDataUrl(svg),
-          assetId: null,
-          fill: "transparent",
-          stroke: "transparent",
-          strokeWidth: 0,
-          name: "Illustration",
-        });
-        log.info("xdesign claude: placed SVG illustration");
-      }
-      return;
-    }
-    // HTML-artifact turn: consume the produced document into the live preview
-    // (resolving any {{IMG: …}} slots into real generated images first).
-    if (pendingArtifactRef.current) {
-      pendingArtifactRef.current = false;
-      const doc = extractHtmlArtifact(last.content);
-      if (doc) void renderArtifact(doc);
+    if (!last || last.role !== "assistant" || last.pending || thread.running) return;
+    if (liveReply.current !== last.id) return;
+    if (thread.messages.at(-2)?.recoveryGeneration) return;
+    liveReply.current = null;
+    const streamed = canvasEdits.current?.replyId === last.id ? canvasEdits.current : null;
+    canvasEdits.current = null;
+    const reportCanvas = (applied = 0, failed = 0, unconfirmed = false) => {
+      recordEditResult(thread.threadId, last.id, canvasEditResult(
+        applied + (streamed?.applied ?? 0), failed + (streamed?.failed ?? 0), unconfirmed || !!streamed?.unconfirmed,
+      ));
+    };
+    if (thread.error) {
+      if (streamed) reportCanvas();
       return;
     }
     // An extract-brand reply (one ```xd-designsystem block) becomes a new,
     // active design system; it must take priority over canvas commands.
     const ds = parseDesignSystemReply(last.content, `ds-${ulid()}`);
     if (ds) {
-      void useDesignSystems.getState().save(ds);
-      void useDesignSystems.getState().setActive(ds.id);
-      toast.success("Brand extracted", { body: `"${ds.name}" is now active` });
-      log.info("xdesign claude: extracted design system");
-      return;
-    }
-    // A composer reply ingests as whole design(s): one block → single design,
-    // several blocks → variations laid side-by-side. Otherwise fall through to
-    // the low-level canvas-command path.
-    const plans = parseDesignPlans(last.content);
-    if (plans.length === 1) {
-      ingestDesignPlan(plans[0]!);
-      log.info("xdesign claude: ingested design plan");
-      return;
-    }
-    if (plans.length > 1) {
-      ingestDesignPlans(plans);
-      log.info(`xdesign claude: ingested ${plans.length} variations`);
+      setDesignBusy(true);
+      const systems = useDesignSystems.getState();
+      void systems.save(ds).then(() => systems.setActive(ds.id)).then(() => {
+        recordEditResult(thread.threadId, last.id, `Saved “${ds.name}” as the active design system.`);
+      }).catch(error => {
+        recordEditResult(thread.threadId, last.id, "Could not save the design system.");
+        toast.error("Design system could not be saved", { body: String(error) });
+      }).finally(() => setDesignBusy(false));
       return;
     }
     const cmds = parseCanvasCommands(last.content);
-    if (cmds.length === 0) return;
-    if(useXDesign.getState().pencilDocument){
-      void import("./pencil/legacyCommands").then(({runPencilCommandsAsync})=>runPencilCommandsAsync(cmds)).then(({applied,results})=>{
-        if(applied>0)log.info(`xdesign claude: applied ${applied} canvas command(s)`);
-        const errors=results.filter(r=>!r.ok).map(r=>r.error).join("; ");if(errors)toast.error("Some design edits could not be applied",{body:errors});
-      }).catch(error=>toast.error("Design edits could not be applied",{body:String(error)}));
-    }else{const {applied}=runCanvasCommands(cmds);if(applied>0)log.info(`xdesign claude: applied ${applied} canvas command(s)`);}
-  }, [thread.messages]);
+    if (cmds.length === 0) {
+      if (streamed) reportCanvas();
+      return;
+    }
+    const opening = thread.messages.at(-2)?.recoveryCanvas;
+    setDesignBusy(true);
+    void trackXDesignActivity("design-generation", "Wait for Design Partner to save the canvas edits.", async () => {
+      const canvas = designPartnerCanvas();
+      if (opening && canvas !== opening) throw new Error("The original Design Partner canvas is no longer active.");
+      const result = await watchDesignEdits(canvas, cmds, async () => {
+        if (!useXDesign.getState().pencilDocument) return runCanvasCommands(cmds);
+        const { runPencilCommandsAsync } = await import("./pencil/legacyCommands");
+        if (designPartnerCanvas() !== canvas) throw new Error("The original Design Partner canvas is no longer active.");
+        return runPencilCommandsAsync(cmds);
+      });
+      await flushActive();
+      return result;
+    }).then(({ applied, results }) => {
+      if (applied) log.info(`xdesign claude: applied ${applied} canvas command(s)`);
+      const errors = results.filter(result => !result.ok);
+      reportCanvas(applied, errors.length);
+      if (errors.length) toast.error("Some design edits could not be applied", { body: errors.map(result => result.error).join("; ") });
+    }).catch(error => {
+      reportCanvas(0, 0, true);
+      toast.error("Design edits could not be confirmed", { body: String(error) });
+    }).finally(() => setDesignBusy(false));
+  }, [thread.messages, thread.error, thread.running, thread.threadId]);
 
   // End history coalescing when the turn finishes (also covers error/cancel,
   // since those flip running off) — manual edits after the reply get normal
@@ -385,24 +423,7 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
     if (thread.messages.length === 0) return;
     const id = setTimeout(() => {
       knownIds.add(thread.threadId);
-      void upsertChat({
-        id: thread.threadId,
-        title:
-          thread.title ||
-          thread.messages[0]?.content.slice(0, 80) ||
-          "XDesign chat",
-        messages_json: JSON.stringify(thread.messages),
-        searchable_text: thread.messages
-          .map((m) => m.content)
-          .filter(Boolean)
-          .join("\n"),
-        session_id: thread.sessionId,
-        project_id: null,
-        total_cost_usd: thread.totalCostUsd,
-        origin: "xdesign",
-        created_at: thread.createdAt,
-        updated_at: thread.updatedAt,
-      });
+      void persistAppChat("xdesign", thread);
       scheduleReindex("chat", thread.threadId, () => {
         const cur = useAppChat.getState().threads.xdesign;
         if (!cur || cur.threadId !== thread.threadId) return null;
@@ -442,30 +463,103 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
     }
   };
 
-  // `visibleText` shows in the transcript; `sentText` is what Claude receives.
-  // They differ for the composer (short brief shown, full prompt sent).
-  // `modelOverride` lets the labelled creative buttons force the strongest
-  // model (Tier 0); plain chat omits it and keeps the user's dropdown choice.
-  const sendTurn = async (visibleText: string, sentText: string, modelOverride?: string) => {
-    appendUser("xdesign", visibleText);
+  const beginCanvasTurn = (replyId: string) => {
+    liveReply.current = replyId;
+    if (useXDesign.getState().pencilDocument) {
+      const editor = usePencilWorkspace.getState().editor;
+      if (editor) {
+        editor.undo.beginBatch("Design partner edits");
+        pencilTurn.current = editor;
+      }
+    } else useXDesign.getState().beginHistoryCoalesce();
+  };
+
+  const resume = async () => {
+    const prompt = thread.messages.find(message => message.id === thread.resumableTurnId);
+    if (!prompt || thread.running || xdesignProjectChangeReason()) return;
+    let unbind: (() => void) | undefined;
+    try {
+      const design = useXDProjects.getState().registry.find(project => project.id === projectId);
+      const target = decodeGenerationTarget(prompt.recoveryGeneration);
+      if (prompt.recoveryGeneration && !target) throw new Error("This generation has an unreadable destination.");
+      if (target?.kind === "raster") return;
+      const photo = target?.kind === "photo";
+      const canvas = photo ? requirePhotoPartnerContext(prompt.recoveryCanvas).key : designPartnerCanvas();
+      if (prompt.recoveryCanvas && prompt.recoveryCanvas !== canvas) throw new Error("Open the original XDesign project and page to resume this run.");
+      if (target?.kind === "html") await artifactDestination(target);
+      const brief = target?.kind === "design" ? target.brief : undefined;
+      const photoRules = photo ? await photoPartnerInstructions() : undefined;
+      await resumeAppTurn("xdesign", thread.threadId, {
+        value: target && !photo ? bestModel() : useModelPrefs.getState().modelFor("xdesign"),
+        freshPreamble: photo || brief !== undefined ? "" : appFirstTurnPreamble("xdesign") + brandBlock(),
+        recoveryScope: target ? JSON.stringify([canvas, prompt.recoveryGeneration]) : canvas,
+        memory: { app: "xdesign", text: `${design?.name ?? ""}\n${brief ?? prompt.content}` },
+        extra: photo ? { toolScope: [], systemAppend: photoRules } : { allowedTools: brief === undefined ? appAllowedTools("xdesign") : [] },
+      }, {
+        begin: replyId => {
+          if (photo) { liveReply.current = replyId; return; }
+          unbind = bindDesignPartnerRun(thread.threadId, canvas, target ? undefined : watchCanvasTurn(replyId));
+          beginCanvasTurn(replyId);
+        },
+        validate: () => {
+          if (photo) requirePhotoPartnerContext(canvas);
+          else if (designPartnerCanvas() !== canvas) throw new Error("The original Design Partner canvas is no longer active.");
+        },
+      });
+    } catch (error) {
+      setError("xdesign", error instanceof Error ? error.message : String(error));
+    } finally {
+      unbind?.();
+    }
+  };
+
+  // The transcript keeps the brief while the saved model step includes the full prompt.
+  const sendTurn = async (visibleText: string, sentText: string, modelOverride?: string, target?: GenerationDraft, canvasChat = false) => {
     const chatId = thread.threadId;
+    const photo = target?.kind === "photo" ? requirePhotoPartnerContext() : null;
+    const canvas = photo?.key ?? ((target || canvasChat && projectId) ? designPartnerCanvas() : null);
+    const validateDestination = () => {
+      if (photo) requirePhotoPartnerContext(photo.key);
+      else if (canvas && designPartnerCanvas() !== canvas) throw new Error("The original Design Partner canvas is no longer active.");
+    };
+    const generation = target?.kind === "html"
+      ? { kind: target.kind, boardId: target.boardId, refine: target.refine, repaired: target.repaired, priorDigest: await generationHtmlDigest(target.original) }
+      : target;
+    const savedTarget = generation ? JSON.stringify(generation) : undefined;
+    const current = useAppChat.getState().threads.xdesign;
+    if (current.threadId !== chatId || current.running || applyingGeneration.current) return false;
+    validateDestination();
+    appendUser("xdesign", visibleText, canvas ?? undefined, savedTarget);
     registerStream(chatId, "xdesign");
-    beginAssistant("xdesign", chatId);
+    const replyId = beginAssistant("xdesign", chatId);
+    const unbind = canvas && !photo ? bindDesignPartnerRun(chatId, canvas, savedTarget ? undefined : watchCanvasTurn(replyId)) : undefined;
+    const turnId = useAppChat.getState().threads.xdesign.messages.at(-2)?.id;
+    const designBrief = generation?.kind === "design" ? generation.brief : undefined;
     // Coalesce every canvas edit this turn makes into one undo step, however
     // many apply calls the agent splits it into. Ended when the turn finishes
     // (see the running-watch effect below).
-    if(useXDesign.getState().pencilDocument){const editor=usePencilWorkspace.getState().editor;if(editor){editor.undo.beginBatch("Design partner edits");pencilTurn.current=editor;}}else useXDesign.getState().beginHistoryCoalesce();
     try {
-      const isFirstTurn = !thread.sessionId;
-      const note = buildCanvasNote();
+      if (photo) liveReply.current = replyId;
+      else beginCanvasTurn(replyId);
+      const design = useXDProjects.getState().registry.find(project => project.id === projectId);
+      const note = photo ? `Current Photo document:\n${photo.note}` : buildCanvasNote();
       const selection = modelOverride ?? useModelPrefs.getState().modelFor("xdesign");
-      const snapshotPath = selectionSupportsImages(selection) ? await captureCanvasSnapshot() : null;
-      const visionNote = snapshotPath
+      const [snapshotPath, photoRules] = await Promise.all([
+        selectionSupportsImages(selection)
+          ? photo ? capturePhotoPartnerSnapshot(photo.document.previewPath) : captureCanvasSnapshot()
+          : null,
+        photo ? photoPartnerInstructions() : undefined,
+      ]);
+      if (useAppChat.getState().threads.xdesign.pendingAssistantId !== replyId) return false;
+      const visionNote = photo
+        ? snapshotPath
+          ? "\n\nThe attachment is the current Photo composite. Use the layer IDs and selection bounds above to ground your answer."
+          : "\n\nThis turn has no Photo attachment. You can still edit an explicitly selected area or layer when the request can be grounded in the metadata. For edits that require seeing the pixels, ask the user to identify the area or retry with an image-capable connector."
+        : snapshotPath
         ? "\n\nThe attached image is a render of the CURRENT canvas. Read it to judge layout, spacing, alignment, color, contrast, and overlap before deciding what to change."
         : "\n\nNo image is attached. Use the structured canvas context below; do not claim to have visually inspected it.";
-      const preamble = isFirstTurn ? appFirstTurnPreamble("xdesign") : "";
-      const prompt = isFirstTurn
-        ? `${preamble}${brandBlock()}\n\n${note}${visionNote}\n\n---\n\n${sentText}`
+      const prompt = designBrief
+        ? `For this turn, compose the editable design plan in the specified format. Existing canvas context is for reference.\n\n${note}${visionNote}\n\n---\n\n${sentText}`
         : `${note}${visionNote}\n\n---\n\n${sentText}`;
       // Pass the snapshot path through to claude_send, which attaches it as a
       // real stream-json image block (NOT an `@path` mention — those get
@@ -476,14 +570,33 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
         prompt,
         history: toRuntimeHistory(useAppChat.getState().threads.xdesign.messages),
         projectRoot: null,
-        sessionId: thread.sessionId,
+        sessionId: photo ? null : thread.sessionId,
         imagePath: snapshotPath,
-        extra: { allowedTools: appAllowedTools("xdesign") },
+        freshPreamble: photo || designBrief ? undefined : appFirstTurnPreamble("xdesign") + brandBlock(),
+        memory: { app: "xdesign", text: `${design?.name ?? ""}\n${designBrief ?? visibleText}` },
+        learnFrom: photo && target?.kind === "photo" && target.repaired ? undefined : visibleText,
+        extra: photo ? { toolScope: [], systemAppend: photoRules } : { allowedTools: designBrief ? [] : appAllowedTools("xdesign") },
+        recoveryScope: savedTarget ? JSON.stringify([canvas, savedTarget]) : canvas,
+        cliCanvasRecovery: !!canvas && canvasChat && !savedTarget,
+        checkpoint: () => {
+          validateDestination();
+          if (target?.kind === "html" && artifactDraft(target.refine, target.boardId).original !== target.original) {
+            throw new Error("The preview changed before sending. Start the request from the updated preview.");
+          }
+          return persistAppTurn("xdesign", chatId, replyId);
+        },
       });
+      return true;
     } catch (e) {
       log.error("xdesign chat send failed", e);
       forgetStream(chatId);
-      setError("xdesign", e instanceof Error ? e.message : String(e));
+      if (useAppChat.getState().threads.xdesign.threadId === chatId) {
+        setError("xdesign", e instanceof Error ? e.message : String(e));
+      }
+      await refreshAppRun("xdesign", chatId, turnId);
+      return false;
+    } finally {
+      unbind?.();
     }
   };
 
@@ -493,22 +606,71 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
     setOpen(true);
     if (collapsed) setUi({ collapsed: false });
     setToolMode(id);
+    requestAnimationFrame(() => railRef.current?.querySelector("textarea")?.focus());
   };
 
-  // A typed message either runs the armed tool (then disarms) or is a plain
-  // chat turn.
-  const handleSend = (text: string) => {
-    if (toolMode) {
-      const id = toolMode;
-      setToolMode(null);
-      void TOOL_MODE_RUN[id](text);
-      return;
+  const handleSend = async (text: string) => {
+    const currentThread = useAppChat.getState().threads.xdesign;
+    if (currentThread.threadId !== thread.threadId || currentThread.running) return false;
+    if (liveReply.current && completedGeneration(currentThread.messages)?.reply.id === liveReply.current && !currentThread.error) return false;
+    if (useXDProjects.getState().activeId !== projectId) return false;
+    const busy = xdesignProjectChangeReason();
+    if (busy) throw new Error("Finish the current XDesign operation before sending another prompt.");
+    if (photoActive) {
+      const sent = activeToolMode === "image" || NEW_PHOTO_PROMPT.test(text)
+        ? await runImage(text)
+        : await sendTurn(text, text, undefined, { kind: "photo" });
+      if (sent) setToolMode(null);
+      return sent;
     }
-    void sendTurn(text, text);
+    const route = activeToolMode ?? routeDesignPrompt(text, context, !!currentHtml, !!useXDesign.getState().infinity);
+    if (route === "fx") {
+      setToolMode(null);
+      return sendToFx(text);
+    }
+    const sent = route === "chat" ? await sendTurn(text, text, undefined, undefined, true)
+      : route === "refine" ? await refineWebpage(text, board?.artifact ? board.id : undefined)
+      : await runGeneration[route](text);
+    setToolMode(null);
+    const latest = useAppChat.getState().threads.xdesign;
+    return sent !== false && latest.threadId === thread.threadId && !latest.error;
   };
 
-  // The strongest model for a labelled creative turn (Tier 0). Plain chat
-  // (handleSend) deliberately stays on the user's dropdown choice.
+  const sendToFx = async (text: string) => {
+    const infinity = useXDesign.getState().infinity;
+    if (!infinity) throw new Error("Open an FX scene or use Infinity to add one to this project.");
+    const scenes = infinity.boards.filter(b => b.kind === "fx");
+    if (board?.kind !== "fx" && scenes.length > 1) throw new Error("Select the FX scene you want to work on, then send your prompt again.");
+    const id = board?.kind === "fx" ? board.id : scenes[0]?.id ?? addInfinityFx();
+    const fx = useInfinity.getState();
+    if (fx.editId !== id || fx.fxBoardId !== id) await editInfinityHere(id);
+    if (useXDProjects.getState().activeId !== projectId || useInfinity.getState().fxBoardId !== id) {
+      throw new Error("The active FX scene changed. Select it and retry your prompt.");
+    }
+    const assist = useFxAssist.getState();
+    if (assist.busy) throw new Error("Let FX Assist finish its current response before sending another prompt.");
+    assist.setOpen(true);
+    setOpen(false);
+    return assist.send(text);
+  };
+
+  const artifactDraft = (refine = false, boardId?: string): Extract<GenerationDraft, { kind: "html" }> => {
+    const store = useHtmlArtifact.getState();
+    const original = boardId ? useXDesign.getState().infinity?.boards.find(b => b.id === boardId)?.artifact?.html : store.html;
+    if (boardId && !original) throw new Error("The selected preview is no longer available.");
+    return { kind: "html", boardId, original: original ?? null, refine, repaired: false };
+  };
+
+  const artifactDestination = async (target: Extract<GenerationTarget, { kind: "html" }>): Promise<ArtifactTurn> => {
+    const draft = artifactDraft(target.refine, target.boardId);
+    const owner = useXDProjects.getState().activeId;
+    if (!owner || owner !== useHtmlArtifact.getState().projectId) throw new Error("Open the original project to apply this result.");
+    if (await generationHtmlDigest(draft.original) !== target.priorDigest) {
+      throw new Error("The preview has changed since the request. This result would replace newer work.");
+    }
+    return { projectId: owner, original: draft.original, generation: target };
+  };
+
   const bestModel = () => designTurnModel(useModelPrefs.getState().modelFor("xdesign"));
 
   // ✦ Generate — compose a full design from a brief. Shows a short brief in the
@@ -518,13 +680,13 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
     const b = brief.trim() || "a clean, modern landing page";
     const brand = brandBlock();
     const brandNote = brand
-      ? `${brand}\nUse the brand contract above as your design system: take its color tokens AS the plan's tokens.colors (same names + hex), honor its fonts, type scale, spacing, radii, voice, and principles. Do not invent an off-brand palette.\n`
+      ? `${brand}\nFollow the active brand for any details the brief leaves open. Keep its token names and values where applicable.\n`
       : "";
-    const craft = `\n\n${composeCraftBrief(lensesForBrief(b))}\n`;
     await sendTurn(
       `✦ Generate a design — ${b}`,
-      `${COMPOSER_PROMPT}${brandNote}${craft}\n\n---\n\nBRIEF: ${b}`,
+      `${COMPOSER_PROMPT}${brandNote}\n\n---\n\nBRIEF: ${b}`,
       bestModel(),
+      { kind: "design", brief: b },
     );
   };
 
@@ -583,6 +745,7 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
       `⧉ Generate 3 directions — ${b}`,
       `${composerVariationsPrompt(3)}${brandNote}${craft}\n\n---\n\nBRIEF: ${b}`,
       bestModel(),
+      { kind: "design", brief: b },
     );
   };
 
@@ -590,9 +753,6 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
   // brief (brand- + craft-aware), rendered live in the sandboxed preview.
   const runWebpage = async (brief: string) => {
     const b = brief.trim() || "a clean, modern landing page";
-    pendingArtifactRef.current = true;
-    refiningRef.current = false;
-    repairAttemptRef.current = 0;
     const imagesAvailable = hasPotentialImageProvider(useProvidersStore.getState().providers);
     // Lever 2: pick the expert blueprint for the brief; the model fills its
     // named slots instead of free-architecting the page. Core craft only — the
@@ -608,6 +768,7 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
         blueprint,
       ),
       bestModel(),
+      artifactDraft(),
     );
   };
 
@@ -615,9 +776,6 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
   // to-PDF CSS) from a brief, via the same artifact pipeline + preview.
   const runDeck = async (brief: string) => {
     const b = brief.trim() || "a concise pitch deck";
-    pendingArtifactRef.current = true;
-    refiningRef.current = false;
-    repairAttemptRef.current = 0;
     const imagesAvailable = hasPotentialImageProvider(useProvidersStore.getState().providers);
     await sendTurn(
       `🖥️ Build deck — ${b}`,
@@ -628,6 +786,7 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
         imagesAvailable,
       ),
       bestModel(),
+      artifactDraft(),
     );
   };
 
@@ -635,13 +794,11 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
   // the preview and can be recorded to video there.
   const runMotion = async (brief: string) => {
     const b = brief.trim() || "an on-brand looping motion graphic";
-    pendingArtifactRef.current = true;
-    refiningRef.current = false;
-    repairAttemptRef.current = 0;
     await sendTurn(
       `🎥 Motion — ${b}`,
       buildMotionPrompt(b, useDesignSystems.getState().active()),
       bestModel(),
+      artifactDraft(),
     );
   };
 
@@ -652,17 +809,16 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
     else enterMode("webpage");
   };
 
-  const refineWebpage = (instruction: string) => {
-    const cur = useHtmlArtifact.getState().html;
-    if (!cur) return;
-    pendingArtifactRef.current = true;
-    refiningRef.current = true;
-    repairAttemptRef.current = 0;
+  const refineWebpage = async (instruction: string, boardId?: string) => {
+    const draft = artifactDraft(true, boardId);
+    const cur = draft.original;
+    if (!cur) return false;
     const imagesAvailable = hasPotentialImageProvider(useProvidersStore.getState().providers);
-    void sendTurn(
-      `Refine webpage — ${instruction}`,
+    return sendTurn(
+      instruction,
       buildRefinePrompt(cur, instruction, useDesignSystems.getState().active(), imagesAvailable),
       bestModel(),
+      draft,
     );
   };
 
@@ -671,11 +827,9 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
   // and return the full document (so it flows back through the render/guard
   // pipeline → the iframe reloads with the surgical fix applied).
   const refineElement = (elementHtml: string, instruction: string) => {
-    const cur = useHtmlArtifact.getState().html;
+    const draft = artifactDraft(true);
+    const cur = draft.original;
     if (!cur) return;
-    pendingArtifactRef.current = true;
-    refiningRef.current = true;
-    repairAttemptRef.current = 0;
     const imagesAvailable = hasPotentialImageProvider(useProvidersStore.getState().providers);
     void sendTurn(
       `Refine element — ${instruction}`,
@@ -687,15 +841,18 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
         imagesAvailable,
       ),
       bestModel(),
-    );
+      draft,
+    ).catch(reportGenerationError);
   };
 
-  // Let the preview overlay drive build/refine without coupling components.
+  // The preview keeps stable callbacks while each call uses the current chat.
+  const previewActions = useRef({ enterMode, refineWebpage, refineElement });
+  previewActions.current = { enterMode, refineWebpage, refineElement };
   useEffect(() => {
     useHtmlArtifact.getState().setActions({
-      builder: () => enterMode("webpage"),
-      refiner: refineWebpage,
-      elementRefiner: refineElement,
+      builder: () => previewActions.current.enterMode("webpage"),
+      refiner: (instruction) => { void previewActions.current.refineWebpage(instruction).catch(reportGenerationError); },
+      elementRefiner: (elementHtml, instruction) => previewActions.current.refineElement(elementHtml, instruction),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -704,11 +861,11 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
   // it on the canvas as an editable image layer.
   const runIllustrate = async (desc: string) => {
     const d = desc.trim() || "an abstract brand-colored hero graphic";
-    pendingSvgRef.current = true;
     await sendTurn(
       `◈ Illustrate — ${d}`,
       buildIllustrationPrompt(d, useDesignSystems.getState().active()),
       bestModel(),
+      { kind: "svg" },
     );
   };
 
@@ -727,79 +884,290 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
   };
 
   const runImage = async (desc: string) => {
+    const d = desc.trim();
+    if (!d) return false;
+    const photo = photoActive ? requirePhotoPartnerContext() : null;
+    const canvas = photo?.key ?? designPartnerCanvas();
+    const validateDestination = () => {
+      if (photo) requirePhotoPartnerContext(canvas);
+      else if (designPartnerCanvas() !== canvas) throw new Error("The original Design Partner canvas is no longer active.");
+    };
+    const chatId = thread.threadId;
     const provider = await resolveImageProvider(useProvidersStore.getState().providers);
     if (!provider) {
-      toast.info("No image provider", {
-        body: "Connect ChatGPT or add an image-capable OpenAI/Google key in Control Panel → Providers.",
-      });
-      return;
+      throw new Error("Connect ChatGPT or add an image-capable provider in Control Panel → Providers.");
     }
-    const d = desc.trim();
-    if (!d) return;
+    const current = useAppChat.getState().threads.xdesign;
+    if (current.threadId !== chatId || current.running || applyingGeneration.current || xdesignProjectChangeReason()) return false;
+    validateDestination();
     const model = resolveImageModelForProvider(provider, getImageModelOverride(provider.id));
     const size = defaultSize();
     const styled = styleImagePrompt(d, useDesignSystems.getState().active());
+    const target: GenerationTarget = { kind: "raster", aspect: sizeAspect(size), ...(photo ? { photo: true } : {}) };
+    appendUser("xdesign", d, canvas, JSON.stringify(target));
+    const replyId = beginAssistant("xdesign", chatId);
+    const turnId = useAppChat.getState().threads.xdesign.messages.at(-2)?.id;
     const loadingId = toast.info("Generating image…", {
       durationMs: 0,
       body: `${provider.name} · ${model}`,
     });
     try {
-      const { b64, mime } = await trackXDesignActivity(
+      const answer = await trackXDesignActivity(
         "image-generation",
         "Wait for XDesign image generation to finish before disabling the plugin.",
-        () => ipc.xdesignImageGen(
-          provider.kind,
-          provider.baseUrl,
-          provider.keyRef,
-          model,
-          styled,
-          size,
-        ),
+        async () => {
+          const savedTurn = await persistAppTurn("xdesign", chatId, replyId);
+          validateDestination();
+          return ipc.xdesignGenerateCanvasImage({
+            chatId, turnId: savedTurn, providerKind: provider.kind, baseUrl: provider.baseUrl,
+            keyRef: provider.keyRef, model, prompt: styled, size,
+          });
+        },
       );
-      const ext = mime.includes("jpeg") ? "jpg" : mime.includes("webp") ? "webp" : "png";
-      const blob = new Blob([base64ToBytes(b64)], { type: mime });
-      const [asset] = await useAssetsStore
-        .getState()
-        .ingestBlobs([{ blob, suggestedName: `generated.${ext}` }]);
-      if (!asset) throw new Error("could not save the generated image");
-      const ratio = sizeAspect(size);
-      const w = 420;
-      const h = Math.round(w / ratio);
-      if(useXDesign.getState().pencilDocument)await placePencilAsset(asset.filePath,`Generated image.${ext}`,500-w/2,350-h/2,w,h);else useXDesign.getState().addShape({
-        kind: "image",
-        x: 500 - w / 2,
-        y: 350 - h / 2,
-        w,
-        h,
-        filePath: asset.filePath,
-        assetId: asset.id,
-        fill: "transparent",
-        stroke: "transparent",
-        strokeWidth: 0,
-        name: "Generated image",
-      });
-      useToasts.getState().dismiss(loadingId);
-      toast.success("Image generated", { body: "Placed on canvas + saved to Archives." });
-      log.info("xdesign: placed generated raster image");
+      if (turnId) void useAssetsStore.getState().acceptDownload(turnId, true)
+        .catch(error => log.warn("Could not refresh the saved image in Archives", error));
+      const state = useAppChat.getState();
+      if (state.threads.xdesign.pendingAssistantId !== replyId) return false;
+      // If the page changed, keep the result in chat until the user returns to it.
+      if (useXDProjects.getState().activeId === projectId && (photo ? photoPartnerContext()?.key : designPartnerCanvas()) === canvas) liveReply.current = replyId;
+      state.appendDelta("xdesign", answer);
+      state.finishAssistant("xdesign", null, false, turnId);
+      return true;
     } catch (e) {
-      useToasts.getState().dismiss(loadingId);
+      if (useAppChat.getState().threads.xdesign.pendingAssistantId === replyId) {
+        setError("xdesign", e instanceof Error ? e.message : String(e));
+      }
+      await refreshAppRun("xdesign", chatId, turnId);
       toast.error("Image generation failed", {
         body: e instanceof Error ? e.message : String(e),
       });
       log.error("xdesign image gen failed", e);
+      return false;
+    } finally {
+      useToasts.getState().dismiss(loadingId);
     }
   };
+
+  const reportGenerationError = (error: unknown) => {
+    toast.error("Design Partner couldn’t apply the result", { body: error instanceof Error ? error.message : String(error) });
+  };
+
+  const retryPhotoEdit = async (result: NonNullable<typeof generation>, rejection?: string) => {
+    const current = useAppChat.getState().threads.xdesign;
+    if (current.threadId !== thread.threadId || current.messages.at(-1)?.id !== result.reply.id || current.running) return false;
+    if (!photoPartnerMatchesDocument(result.prompt.recoveryCanvas, photoPartnerContext())) {
+      throw new Error("Open the original Photo image before retrying this edit.");
+    }
+    const feedback = rejection
+      ? `Photo rejected the previous draft before applying any changes. The tool reported: ${rejection}\nCorrect the complete plan against the tool catalog.`
+      : "Plan the edit again from the current Photo composite and layers. The previous attempt may have been interrupted. Account for any work already present.";
+    return sendTurn(result.prompt.content, `${result.prompt.content}\n\n${feedback}`, undefined, { kind: "photo", repaired: true });
+  };
+
+  const applyGeneration = async (result: NonNullable<typeof generation>) => {
+    if (applyingGeneration.current || useAppChat.getState().threads.xdesign.running) return;
+    const { prompt, reply, target } = result;
+    const photo = target.kind === "photo" || (target.kind === "raster" && target.photo);
+    const chatId = thread.threadId;
+    const controller = new AbortController();
+    applyingGeneration.current = controller;
+    setDesignBusy(true);
+    const assertDestination = () => {
+      controller.signal.throwIfAborted();
+      const current = useAppChat.getState().threads.xdesign;
+      if (current.threadId !== chatId || current.messages.at(-1)?.id !== reply.id || current.running) {
+        throw new Error("Reopen the original Design Partner conversation.");
+      }
+      if (photo) requirePhotoPartnerContext(prompt.recoveryCanvas);
+      else if (designPartnerCanvas() !== prompt.recoveryCanvas) {
+        throw new Error("Open the original XDesign project and page to apply this result.");
+      }
+    };
+    try {
+      const repair = await trackXDesignActivity("design-generation", "Wait for Design Partner to finish applying the result before switching projects.", async () => {
+        assertDestination();
+        const artifact = target.kind === "html" ? await artifactDestination(target) : null;
+        const content = reply.content;
+        // A recovered journal answer may have hit the byte limit mid-artifact.
+        if (reply.id === `recovered-${prompt.id}` && new TextEncoder().encode(content).length >= 127_997) {
+          setSavedResult({ replyId: reply.id, state: "invalid" });
+          throw new Error("The saved reply reached the recovery size limit. Generate a new result to apply it safely.");
+        }
+        const plans = target.kind === "design" ? parseDesignPlans(content) : null;
+        const photoBefore = photo ? requirePhotoPartnerContext(prompt.recoveryCanvas) : null;
+        const photoPlan = target.kind === "photo" ? readPhotoPlan(content) : null;
+        const legacyEdit = target.kind === "photo" && photoBefore && !photoPlan
+          ? readPhotoEdit(content, photoBefore.state) : null;
+        const svg = target.kind === "svg" ? extractSvg(content) : null;
+        const html = target.kind === "html" ? extractHtmlArtifact(content) : null;
+        const image = target.kind === "raster" ? await useAssetsStore.getState().loadAsset(prompt.id) : null;
+        if (target.kind === "photo" && !photoPlan && !legacyEdit) {
+          recordEditResult(chatId, reply.id, NO_PHOTO_EDIT);
+          return;
+        }
+        if (target.kind === "raster" && (!image || image.kind !== "image" || !image.filePath)) {
+          setSavedResult({ replyId: reply.id, state: "invalid" });
+          throw new Error("The generated image is no longer in Archives.");
+        }
+        if (target.kind !== "photo" && !plans?.length && !svg && !html && !image) {
+          setSavedResult({ replyId: reply.id, state: "invalid" });
+          throw new Error("The model did not return a usable result. Try the same brief again.");
+        }
+
+        assertDestination();
+        // Keep the complete reply if the model result is larger than the journal's copy.
+        await persistAppChat("xdesign", useAppChat.getState().threads.xdesign);
+        assertDestination();
+        if (!await claimGenerationApplication(chatId, prompt.id)) {
+          const state = await generationApplication(chatId, prompt.id);
+          setSavedResult({ replyId: reply.id, state: state ?? "invalid" });
+          if (!state) throw new Error("Studio could not confirm that the model finished this turn.");
+          return;
+        }
+        // An interrupted application may already have saved work or requested images.
+        setSavedResult({ replyId: reply.id, state: "applying" });
+        assertDestination();
+        let repair: ReturnType<typeof finishArtifact> = undefined;
+        let outcome: string | undefined;
+        if (photoBefore) {
+          if (photoPlan || legacyEdit) {
+            if (photoPlan) await runPhotoPlan(photoPlan, assertDestination);
+            else if (legacyEdit) await runPhotoCommand(legacyEdit.command, legacyEdit.params, assertDestination);
+            const updated = useXDesign.getState().photoDocuments[photoBefore.document.id];
+            const photoWorkspace = usePhotoWorkspace.getState();
+            const changed = !!updated && updated.version !== photoBefore.document.version;
+            const photoAfter = updated && photoWorkspace.stateVersion === updated.version && photoWorkspace.documentId === updated.id
+              ? photoWorkspace.state : null;
+            await flushActive();
+            outcome = summarizePhotoEdit(photoBefore.state, photoAfter, changed);
+            if (changed) toast.success("Photo updated", { body: "⌘Z to undo" });
+          } else if (image?.filePath) {
+            await runPhotoCommand("file.placeEmbedded", { path: image.filePath, name: "Generated image", fit: true }, assertDestination);
+            await flushActive();
+            outcome = "Generated image added to Photo as an editable layer.";
+            toast.success("Image layer added to Photo");
+          }
+        } else if (target.kind === "design" && plans?.length) {
+          const canvas = prompt.recoveryCanvas!;
+          useBuildPreview.setState({ design: { owner: controller, canvas, plans, label: "Building layout…" } });
+          const { images, warnings } = await prepareDesignPlanMedia(plans, target.brief, controller.signal, undefined, undefined, (draftImages, phase) => {
+            if (controller.signal.aborted || useBuildPreview.getState().design?.owner !== controller) return;
+            useBuildPreview.setState({ design: { owner: controller, canvas, plans, images: draftImages,
+              label: phase === "generating" ? "Generating artwork…" : phase === "loading" ? "Loading artwork…" : "Placing artwork…" } });
+          });
+          assertDestination();
+          ingestDesignPlans(plans, images);
+          useBuildPreview.setState({ design: null });
+          await flushActive();
+          const title = plans.length === 1 ? "Design added to canvas" : `${plans.length} directions added to canvas`;
+          outcome = [`${title}.`, ...warnings].join(" ");
+          if (warnings.length) toast.info(title, { body: warnings.join(" ") });
+          else toast.success(title, { body: "⌘Z to undo" });
+        } else if (svg || (target.kind === "raster" && image)) {
+          const { w, h } = svg ? illustrationBox(svg, 420) : { w: 420, h: Math.round(420 / (target.kind === "raster" ? target.aspect : 1)) };
+          const source = image?.filePath ?? svgToDataUrl(svg!);
+          const name = image ? `Generated image.${image.originalName.split(".").at(-1)}` : "Illustration.svg";
+          const x = 500 - w / 2, y = 350 - h / 2;
+          useBuildPreview.setState({ design: {
+            owner: controller, canvas: prompt.recoveryCanvas!, plans: [],
+            label: image ? "Placing image…" : "Placing illustration…",
+            placement: { image: image ? convertFileSrc(source) : source, name, x, y, width: w, height: h },
+          } });
+          if (useXDesign.getState().pencilDocument) {
+            await placePencilAsset(source, name, x, y, w, h, assertDestination);
+          } else {
+            useXDesign.getState().addShape({
+              kind: "image", x, y, w, h, filePath: source, assetId: image?.id ?? null,
+              fill: "transparent", stroke: "transparent", strokeWidth: 0, name: image ? "Generated image" : "Illustration",
+            });
+          }
+          useBuildPreview.setState({ design: null });
+          await flushActive();
+          outcome = image ? "Generated image added to the canvas." : "Vector illustration added to the canvas.";
+          if (image) toast.success("Image placed on canvas");
+        } else if (html && artifact) {
+          const finalHtml = await renderArtifact(html, controller.signal);
+          assertDestination();
+          repair = finishArtifact(finalHtml, artifact);
+          if (!repair) {
+            await flushActive();
+            outcome = "Preview updated and saved.";
+          }
+        }
+        if (!repair) {
+          await finishGenerationApplication(chatId, prompt.id);
+          setSavedResult({ replyId: reply.id, state: "applied" });
+          if (outcome) recordEditResult(chatId, reply.id, outcome);
+        }
+        return repair;
+      });
+      if (repair) {
+        assertDestination();
+        applyingGeneration.current = null;
+        const started = await sendTurn("Polish & fix the page", repair.prompt, bestModel(), repair.draft);
+        if (started) await finishGenerationApplication(chatId, prompt.id);
+      }
+    } catch (error) {
+      if (target.kind === "photo" && error instanceof PhotoPlanRejected) {
+        setSavedResult({ replyId: reply.id, state: "rejected" });
+        recordEditResult(chatId, reply.id, "Photo rejected the edit. Your image is unchanged.");
+        try {
+          await rejectPhotoGenerationApplication(chatId, prompt.id);
+          if (!target.repaired && !controller.signal.aborted) {
+            assertDestination();
+            applyingGeneration.current = null;
+            if (await retryPhotoEdit(result, error.message)) return;
+          }
+        } catch (retryError) {
+          if (!controller.signal.aborted) reportGenerationError(retryError);
+          return;
+        }
+      }
+      if (!(error instanceof PhotoPlanRejected)) {
+        recordEditResult(chatId, reply.id, controller.signal.aborted
+          ? "Stopped. Check the document for any changes already applied."
+          : `Could not confirm the edit. ${error instanceof Error ? error.message : String(error)}`);
+      }
+      if (!controller.signal.aborted) reportGenerationError(error);
+    } finally {
+      if (useBuildPreview.getState().design?.owner === controller) useBuildPreview.setState({ design: null });
+      if (applyingGeneration.current === controller || !applyingGeneration.current) {
+        applyingGeneration.current = null;
+        setDesignBusy(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (!generation || thread.running) return;
+    let active = true;
+    void generationApplication(thread.threadId, generation.prompt.id).then(state => {
+      if (!active) return;
+      setSavedResult({ replyId: generation.reply.id, state: state ?? "ready" });
+      if (liveReply.current === generation.reply.id) {
+        liveReply.current = null;
+        if (state === null && !thread.error && !generation.reply.editResult) void applyGeneration(generation);
+      }
+    }).catch(error => {
+      if (!active) return;
+      if (liveReply.current === generation.reply.id) liveReply.current = null;
+      setSavedResult({ replyId: generation.reply.id, state: "ready" });
+      reportGenerationError(error);
+    });
+    return () => { active = false; };
+    // Generation identity comes from the journal-backed assistant message.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [generationReplyId, thread.running, thread.threadId, thread.error]);
 
   // Render a produced HTML document into the live preview. When an image
   // provider exists and the page used {{IMG: …}} slots, generate a real raster
   // per slot and inline it as a data: URL (sandboxed srcdoc can't load
   // asset://; data URLs also make the exported file self-contained). Failed /
   // uncovered slots fall back to a gradient so the layout never breaks.
-  const renderArtifact = (doc: string) => trackXDesignActivity(
-    "html-generation", "Wait for webpage preparation before switching projects or disabling XDesign.", async () => {
-    const projectId = useHtmlArtifact.getState().projectId;
-    const title = (doc.match(/<title>([^<]*)<\/title>/i)?.[1] ?? "").trim();
+  const renderArtifact = async (doc: string, signal: AbortSignal) => {
+    signal.throwIfAborted();
     const provider = await resolveImageProvider(useProvidersStore.getState().providers);
+    signal.throwIfAborted();
     const requests = provider ? extractImageRequests(doc) : [];
     if (provider && requests.length > 0) {
       const loadingId = toast.info(
@@ -832,80 +1200,78 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
       );
       useToasts.getState().dismiss(loadingId);
       log.info(`xdesign claude: ${map.size}/${requests.length} slot image(s) generated`);
-      finishArtifact(inlineGeneratedImages(doc, map), title, projectId);
-      return;
+      return inlineGeneratedImages(doc, map);
     }
-    // No provider / no slots — swap any stray tokens for the gradient fallback.
-    const safe = hasImageSlots(doc) ? inlineGeneratedImages(doc, new Map()) : doc;
-    finishArtifact(safe, title, projectId);
-  }).catch((error) => toast.error("Webpage preparation failed", { body: String(error) }));
+    return hasImageSlots(doc) ? inlineGeneratedImages(doc, new Map()) : doc;
+  };
 
-  // Lever 3 — quality guard. Inspect the final document; on issues run ONE
-  // silent auto-repair turn, else publish (warning if still imperfect).
-  const finishArtifact = (finalHtml: string, title: string, projectId: string | null) => {
-    if (!projectId || useHtmlArtifact.getState().projectId !== projectId) throw new Error("The owning project changed. The original response remains in chat.");
-    const prior = useHtmlArtifact.getState().html;
-    const issues = inspectArtifact(finalHtml, { prior, isRefine: refiningRef.current });
-    if (issues.length > 0 && repairAttemptRef.current < 1) {
-      repairAttemptRef.current += 1;
-      pendingArtifactRef.current = true;
+  // Inspect the final document and give the model one chance to fix it.
+  const finishArtifact = (finalHtml: string, target: ArtifactTurn): { prompt: string; draft: GenerationDraft } | undefined => {
+    const { projectId, original, generation: { boardId, refine, repaired } } = target;
+    const artifactStore = useHtmlArtifact.getState();
+    if (artifactStore.projectId !== projectId || useXDProjects.getState().activeId !== projectId) {
+      throw new Error("The owning project changed. The original response remains in chat.");
+    }
+    if (artifactDraft(refine, boardId).original !== original) {
+      throw new Error("The preview has changed since the request. This result would replace newer work.");
+    }
+    const issues = inspectArtifact(finalHtml, { prior: original, isRefine: refine });
+    if (issues.length > 0 && !repaired) {
       toast.info("Polishing the page…", { body: summarizeIssues(issues) });
-      log.info(`xdesign artifact guard: repairing — ${summarizeIssues(issues)}`);
-      void sendTurn("Polish & fix the page", buildRepairPrompt(issues, finalHtml), bestModel());
-      return;
+      return {
+        prompt: buildRepairPrompt(issues, finalHtml),
+        draft: { kind: "html", boardId, original, refine, repaired: true },
+      };
     }
-    if (issues.length > 0) {
-      toast.warning("Page may need a tweak", { body: summarizeIssues(issues) });
-      log.warn(`xdesign artifact guard: shipped with issues — ${summarizeIssues(issues)}`);
-    }
-    if (useHtmlArtifact.getState().setArtifact(finalHtml, title || undefined, projectId)) {
-      log.info("xdesign claude: rendered HTML artifact");
-    }
+    if (issues.length > 0) toast.warning("Page may need a tweak", { body: summarizeIssues(issues) });
+    const title = finalHtml.match(/<title>([^<]*)<\/title>/i)?.[1]?.trim();
+    const saved = boardId ? saveInfinityArtifact(projectId, boardId, finalHtml)
+      : artifactStore.setArtifact(finalHtml, title || undefined, projectId);
+    if (!saved) throw new Error("The preview could not be updated.");
   };
 
   const handleCancel = () => {
+    if (applyingGeneration.current) {
+      applyingGeneration.current.abort();
+      return;
+    }
     void dispatchCancel(thread.threadId, useModelPrefs.getState().modelFor("xdesign"));
   };
 
   const chatMessages: ClaudeChatMessage[] = useMemo(
     () =>
-      thread.messages.map((m) => ({
-        id: m.id,
-        role: m.role,
-        content:
-          m.role === "assistant"
-            ? stripSvg(
-                stripHtmlArtifact(
-                  stripDesignSystemReply(stripDesignPlan(stripCanvasCommands(m.content))),
-                ),
-              )
-            : m.content,
-        pending: m.pending,
-      })),
-    [thread.messages],
+      thread.messages.map((m) => {
+        let content = m.steering ? `Steering · ${m.content}` : m.content;
+        if (m.role === "assistant") {
+          content = stripPhotoEdit(stripSvg(stripHtmlArtifact(
+            stripDesignSystemReply(stripDesignPlan(stripCanvasCommands(m.content))),
+          )));
+        }
+        const legacyPhotoResult = m.id === photoReplyId && savedResult?.replyId === m.id && savedResult.state === "applied"
+          ? /<photo-(?:plan|edit)>/i.test(m.content) ? "Photo edit applied." : NO_PHOTO_EDIT
+          : undefined;
+        const editResult = m.editResult ?? legacyPhotoResult;
+        return { id: m.id, role: m.role, content, pending: m.pending, editResult };
+      }),
+    [thread.messages, savedResult, photoReplyId],
   );
 
-  // Route an armed tool's typed brief to its prompt builder.
-  const TOOL_MODE_RUN: Record<ToolModeId, (brief: string) => void> = {
-    generate: (b) => void runGenerate(b),
-    variations: (b) => void runVariations(b),
-    webpage: (b) => void runWebpage(b),
-    deck: (b) => void runDeck(b),
-    motion: (b) => void runMotion(b),
-    illustrate: (b) => void runIllustrate(b),
-    image: (b) => void runImage(b),
+  const runGeneration: Record<ToolModeId, (brief: string) => Promise<void | boolean>> = {
+    generate: runGenerate, variations: runVariations, webpage: runWebpage,
+    deck: runDeck, motion: runMotion, illustrate: runIllustrate, image: runImage,
   };
 
-  const actions: { icon: LucideIcon; tip: string; onClick: () => void; disabled?: boolean }[] = [
-    { icon: Shuffle, tip: "Variations — 3 distinct directions side-by-side", onClick: () => enterMode("variations"), disabled: thread.running },
-    { icon: Globe, tip: "Build webpage — real, shippable HTML you can preview & export", onClick: handleWebpageButton, disabled: thread.running },
-    { icon: Presentation, tip: "Build deck — a presentable HTML slide deck (export to PDF/HTML)", onClick: () => enterMode("deck"), disabled: thread.running },
-    { icon: Film, tip: "Motion — a looping canvas motion graphic you can record to video", onClick: () => enterMode("motion"), disabled: thread.running },
-    { icon: ImagePlus, tip: "Illustrate — generate a vector SVG illustration", onClick: () => enterMode("illustrate"), disabled: thread.running },
-    { icon: ImageIcon, tip: "Generate image — ChatGPT subscription or an image API provider", onClick: handleImageButton },
-    { icon: Eye, tip: "Critique & refine — self-critique the canvas, then fix it", onClick: handleCritique, disabled: thread.running },
-    { icon: Paintbrush, tip: "Apply brand — restyle the canvas to the active design system", onClick: handleApplyBrand, disabled: thread.running },
-    { icon: Palette, tip: "Extract brand — distill the canvas into a reusable design system", onClick: handleExtractBrand, disabled: thread.running },
+  const actions: MenuEntry[] = photoActive ? [{ label: "Generate an image layer", run: () => enterMode("image") }] : [
+    ...(Object.keys(TOOL_MODES) as ToolModeId[]).map((id) => ({ label: TOOL_MODES[id].label, run: () => enterMode(id) })),
+    ...(currentHtml ? [{ label: "Open preview", run: () => {
+      const target = board?.artifact ? board : useXDesign.getState().infinity?.boards.find(b => b.kind === "web");
+      if (target) void editInfinityHere(target.id).catch(error => toast.error("Preview could not open", { body: String(error) }));
+      else useHtmlArtifact.getState().openPreview();
+    } }] : []),
+    "-",
+    { label: "Critique & refine", run: () => void handleCritique() },
+    { label: "Apply brand", run: () => void handleApplyBrand() },
+    { label: "Extract brand", run: () => void handleExtractBrand() },
   ];
 
   // External triggers (side tool rail, project-start picker) request a flow via
@@ -917,6 +1283,10 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
     consume();
     setOpen(true);
     if (collapsed) setUi({ collapsed: false });
+    if (photoActive) {
+      setToolMode(mode === "image" ? "image" : null);
+      return;
+    }
     switch (mode) {
       case "open":
         break;
@@ -941,12 +1311,13 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intentSeq]);
 
+  if (occluded) return null;
   if (!open) {
     if (launcher === "hidden") return null;
     return (
       <button
         type="button"
-        className="xd-claude-fab"
+        className="xd-claude-fab ui-button"
         onClick={() => setOpen(true)}
         title={`${acfg.name} (⌘L)`}
       >
@@ -956,112 +1327,57 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
     );
   }
 
-  const floating = placement === "float";
-  const isCompact = floating && !collapsed && box != null && box.w < COMPACT_W;
-  const iconsOnly = collapsed || isCompact;
-
-  const cb = floating && box ? clampBox(box) : null;
-  const railStyle =
-    floating && cb
-      ? collapsed
-        ? {
-            left: clamp(cb.left, 0, window.innerWidth - 120),
-            top: clamp(cb.top, 0, window.innerHeight - 40),
-            right: "auto" as const,
-            bottom: "auto" as const,
-          }
-        : {
-            left: cb.left,
-            top: cb.top,
-            width: cb.w,
-            height: cb.h,
-            right: "auto" as const,
-            bottom: "auto" as const,
-            maxHeight: "none" as const,
-          }
-      : undefined;
+  const railStyle = box ? {
+    left: box.left,
+    top: box.top,
+    right: "auto",
+    bottom: "auto",
+    ...(!collapsed && { width: box.w, height: box.h }),
+  } : undefined;
+  const railTitle = photoName ? `${acfg.name} · ${photoName}` : acfg.name;
 
   const rail = (
     <div
-      className={`xd-claude-rail ${floating ? "floating" : "dock"}${collapsed && floating ? " collapsed" : ""}${isCompact ? " compact" : ""}`}
+      className={`xd-claude-rail floating${collapsed ? " collapsed" : ""}`}
       ref={railRef}
       style={railStyle}
     >
-      <header
-        className="xd-claude-rail-head"
-        onMouseDown={floating ? drag.onMouseDown : undefined}
-        style={floating ? undefined : { cursor: "default" }}
-      >
-        <Sparkles size={12} color="var(--xd-accent)" />
-        {!collapsed && <span className="title">{acfg.name}</span>}
-        <div className="xd-rail-actions">
+      <header className="xd-claude-rail-head">
+        <div className="xd-rail-windowbar">
+          <div className="xd-rail-grip xd-assistant-grip" role="group" aria-label={`Move ${acfg.name}`} {...drag}>
+            <GripHorizontal size={15} aria-hidden="true" />
+            <strong title={railTitle}>{railTitle}</strong>
+          </div>
+          {!collapsed && (
+            <div>
+              <MenuButton label="Tools" className="xd-rail-tools" align="end" items={actions} disabled={partnerBusy} />
+            </div>
+          )}
           <button
             type="button"
-            className="xd-rail-generate xd-rail-tip"
-            data-no-drag
-            onClick={() => enterMode("generate")}
-            disabled={thread.running}
-            aria-label="Generate a full design from a brief"
-            data-tip="Generate a full design from a brief"
+            className="xd-rail-button"
+            onClick={() => setUi({ collapsed: !collapsed, box: collapsed ? box : captureGeometry() ?? box })}
+            aria-label={collapsed ? "Expand" : "Collapse"}
+            title={collapsed ? "Expand" : "Collapse"}
           >
-            <Wand2 size={12} />
-            {!iconsOnly && <span>Generate</span>}
+            {collapsed ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
           </button>
-          {actions.map((a, i) => (
-            <button
-              key={i}
-              type="button"
-              className="xd-rail-icon xd-rail-tip"
-              data-no-drag
-              onClick={a.onClick}
-              disabled={a.disabled}
-              aria-label={a.tip}
-              data-tip={a.tip}
-            >
-              <a.icon size={13} />
-            </button>
-          ))}
+          <button
+            type="button"
+            className="xd-rail-button"
+            onClick={() => setOpen(false)}
+            aria-label="Hide design partner"
+            title="Hide design partner"
+          >
+            <X size={14} />
+          </button>
         </div>
-        {floating && (
-          <button
-            type="button"
-            className="icon-btn xd-rail-tip"
-            data-no-drag
-            onClick={() => setUi({ collapsed: !collapsed })}
-            aria-label={collapsed ? "Expand" : "Collapse to icons"}
-            data-tip={collapsed ? "Expand" : "Collapse to icons"}
-          >
-            {collapsed ? <Maximize2 size={13} /> : <Minimize2 size={13} />}
-          </button>
-        )}
-        <button
-          type="button"
-          className="icon-btn xd-rail-tip"
-          data-no-drag
-          onClick={() => setUi({ placement: floating ? "dock" : "float", collapsed: false })}
-          aria-label={floating ? "Dock as a panel" : "Float over the canvas"}
-          data-tip={floating ? "Dock as a panel" : "Float over the canvas"}
-        >
-          {floating ? <PanelRight size={13} /> : <PanelRightClose size={13} />}
-        </button>
-        <button
-          type="button"
-          className="icon-btn xd-rail-tip"
-          data-no-drag
-          onClick={() => setOpen(false)}
-          aria-label="Hide"
-          data-tip="Hide"
-        >
-          <X size={13} />
-        </button>
       </header>
       {!collapsed && (
         <div className="xd-claude-rail-body">
-          {toolMode && (
+          {activeToolMode && (
             <div className="xd-tool-mode-bar">
-              <Sparkles size={11} />
-              <span className="xd-tool-mode-label">{TOOL_MODES[toolMode].label}</span>
-              <span className="xd-tool-mode-hint">— describe it below</span>
+              <span role="status">{photoActive ? "Generate an image layer" : TOOL_MODES[activeToolMode].label}</span>
               <button
                 type="button"
                 className="xd-tool-mode-clear"
@@ -1072,33 +1388,64 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
               </button>
             </div>
           )}
+          {thread.error && <p className="xd-rail-error" role="status">{thread.error}</p>}
+          {!partnerBusy && generation && savedResult && savedResult.state !== "applied" && savedResult.replyId === generation.reply.id &&
+            generation.reply.editResult !== NO_PHOTO_EDIT && (savedResult.state !== "invalid" || !generation.reply.editResult) && (
+            <div className="ot-agent-notice ot-agent-resume">
+              {savedResult.state === "ready" && <button type="button" onClick={() => void applyGeneration(generation)}>Apply saved result</button>}
+              {savedResult.state === "applying" && !generation.reply.editResult && <div role="status">{generation.target.kind === "photo"
+                ? "Photo could not confirm this edit. Review the image before retrying."
+                : "Placement was interrupted. Check the original canvas or preview before generating again."}</div>}
+              {savedResult.state === "rejected" && !generation.reply.editResult && <div role="status">Photo rejected the edit. Your image is unchanged.</div>}
+              {photoActive && generation.target.kind === "photo" && (savedResult.state === "applying" || savedResult.state === "rejected")
+                && photoPartnerMatchesDocument(generation.prompt.recoveryCanvas, photoPartnerContext()) && (
+                  <button type="button" onClick={() => void retryPhotoEdit(generation).catch(reportGenerationError)}>Retry Photo edit</button>
+                )}
+              {savedResult.state === "invalid" && <div role="status">There is no complete result to apply. Generate a new result to continue.</div>}
+            </div>
+          )}
           <ClaudeChat
             appId="xdesign"
+            compactRail
             name={acfg.name}
             subtitle={acfg.subtitle}
             accentColor={acfg.accentColor}
             systemPrompt={acfg.systemPrompt}
             openingLine={
-              thread.messages.length === 0 && acfg.openingLineEnabled
+              !photoActive && !activeToolMode && thread.messages.length === 0 && acfg.openingLineEnabled
                 ? acfg.openingLine
                 : undefined
             }
-            suggestionChips={acfg.chipsEnabled ? acfg.chips : []}
+            suggestionChips={!photoActive && !activeToolMode && acfg.chipsEnabled ? acfg.chips : []}
             placeholder={
-              toolMode
-                ? TOOL_MODES[toolMode].placeholder
-                : thread.error ?? "Talk to your design partner…"
+              activeToolMode
+                ? TOOL_MODES[activeToolMode].placeholder
+                : photoActive ? "Ask about this image or describe an edit…" : PARTNER_PLACEHOLDERS[context]
             }
             messages={chatMessages}
-            running={thread.running}
+            running={partnerBusy}
+            fabricating={designBusy || preparingResult || generatingImage || editingCanvas}
+            sessionScope={JSON.stringify([thread.threadId, projectId, context, infinityBoardId, pencilPageId ?? activePageId, photoDocumentId, activeToolMode])}
+            sessionOwnerId={thread.threadId}
+            persistFollowUpChat={createOnly => persistCurrentAppChat("xdesign", thread.threadId, createOnly)}
+            turnError={thread.error}
+            composerAccessory={() => (thread.error || thread.resumableTurnId) && <div className="ot-agent-notice ot-agent-resume">
+              {thread.error && <div role="status">{thread.error}</div>}
+              {thread.resumableTurnId && <button type="button" onClick={() => void resume()}>Resume saved run</button>}
+            </div>}
             cost={thread.totalCostUsd}
             onSend={handleSend}
-            onCancel={handleCancel}
-            onNewChat={() => newThread("xdesign")}
+            onSteer={thread.steeringReady && !thread.queuedSteering ? text => steerAppTurn("xdesign", thread.threadId, text) : undefined}
+            queuedSteering={thread.queuedSteering}
+            unsentSteering={thread.unsentSteering}
+            clearUnsentSteering={() => useAppChat.getState().clearUnsentSteering("xdesign", thread.threadId)}
+            onCancel={generatingImage || (designBusy && !applyingGeneration.current) ? undefined : handleCancel}
+            onNewChat={() => { if (!partnerBusy) newThread("xdesign"); }}
+            onFork={messageId => forkAppChat("xdesign", messageId)}
           />
         </div>
       )}
-      {floating && !collapsed && (
+      {!collapsed && (
         <div
           className="xd-claude-resize"
           onMouseDown={resize.onMouseDown}
@@ -1108,11 +1455,5 @@ export function XDesignClaudeRail({ dockTarget, launcher = "floating" }: { dockT
     </div>
   );
 
-  // Floating → portal to <body> so it escapes the canvas-stage clip and can
-  // move anywhere in the terminal. Docked → portal up to the XDesign shell so
-  // it sits as a real flex column beside the editor. The workspace places it
-  // at the right edge when docked. Falls back to nothing for the
-  // one frame before the shell element is captured (placement persisted as dock).
-  if (floating) return createPortal(rail, document.body);
-  return dockTarget ? createPortal(rail, dockTarget) : null;
+  return createPortal(rail, document.body);
 }

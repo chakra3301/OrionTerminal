@@ -1,0 +1,55 @@
+@import "@/features/controlpanel/controlpanel.css";
+@import "@/features/controlpanel/settingsExperience.css";
+
+.standalone-settings-overlay,
+dialog.standalone-settings::backdrop {
+  background: rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+dialog.standalone-settings {
+  position: fixed;
+  inset: 0;
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+}
+
+dialog.standalone-settings:not([open]) {
+  display: none;
+}
+
+.standalone-settings,
+.standalone-settings * {
+  --neon-cyan: var(--ui-accent);
+  --neon-violet: var(--ui-accent);
+  --acc-rgb: var(--standalone-accent-rgb);
+}
+
+:root[data-theme]:is([data-orion-frosted], [data-xds-frosted]) body .cp-surface.standalone-settings {
+  background: var(--bg-1);
+  border: 1px solid var(--glass-border-bright);
+  border-radius: var(--r-lg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 2px 4px -2px rgba(0, 0, 0, 0.07), 0 8px 12px -6px rgba(0, 0, 0, 0.06), 0 20px 28px -14px rgba(0, 0, 0, 0.12);
+
+  & .cp-rail {
+    background: var(--bg-0);
+  }
+
+  & .cp-rail-item.active {
+    background: var(--work-selected);
+    box-shadow: none;
+  }
+
+  & .cp-rail-item.active svg {
+    color: var(--ui-accent);
+  }
+
+  & :is(.cp-main, .cp-main-head) {
+    background: var(--bg-1-solid);
+  }
+}

@@ -13,10 +13,14 @@ const ROW = 22;
 // Fixed positioning is relative to .xd-root (container-type) or a transformed window, so measure the real offset and correct for it.
 export function positionPopup(el: HTMLElement, place: PopupPlace) {
   el.style.maxHeight = ""; el.style.left = "0px"; el.style.top = "0px";
-  const host = el.closest(".xd-root")?.getBoundingClientRect() ?? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+  const host = el.closest(".xd-claude-rail, .xd-root")?.getBoundingClientRect() ?? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
   // The shell's dock floats over every window and magnifies as the pointer nears it, so like the macOS Dock it ends the room a menu has.
   const dock = document.querySelector(".ot-dock-wrap")?.getBoundingClientRect(), dockReach = dock?.height ? dock.top - DOCK_REACH : Infinity;
-  const bounds = { left: host.left, top: host.top, right: host.right, bottom: dockReach < host.bottom ? Math.max(host.top, dockReach) : host.bottom };
+  const top = Math.max(0, host.top);
+  const bounds = {
+    left: Math.max(0, host.left), top, right: Math.min(window.innerWidth, host.right),
+    bottom: Math.max(top, Math.min(host.bottom, window.innerHeight, dockReach)),
+  };
   const { width } = el.getBoundingClientRect();
   let { height } = el.getBoundingClientRect();
   let x: number, y: number, space = bounds.bottom - bounds.top;

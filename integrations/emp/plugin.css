@@ -1,0 +1,32 @@
+html, body, #emp { height: 100%; width: 100%; margin: 0; overflow: hidden; }
+:root[data-orion-style="orion"],
+:root[data-orion-style="orion"] body { background: transparent; }
+[data-orion-style="orion"] .emp-root {
+  /* EMP's saved local colours are inline; Studio owns these roles in Orion mode. */
+  --emp-color-background: var(--orion-surface-reading, var(--orion-background)) !important;
+  --emp-color-accent: var(--orion-accent) !important;
+  background: transparent;
+  color-scheme: inherit;
+  font-family: var(--emp-type-family);
+}
+[data-orion-style="orion"] .emp-root button,
+[data-orion-style="orion"] .emp-root input,
+[data-orion-style="orion"] .emp-root select,
+[data-orion-style="orion"] .emp-root textarea { font-family: inherit; }
+[data-orion-style="orion"] .emp-root :is(.emp-input, .emp-select, .emp-sb-search, .emp-composer__card) {
+  background: var(--emp-orion-control);
+}
+[data-orion-style="orion"] .emp-root .emp-button { min-height: 34px; border-radius: var(--emp-radius-medium); }
+[data-orion-style="orion"] .emp-root .emp-send {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--emp-radius-medium);
+}
+[data-orion-style="orion"] .emp-root :is(.emp-menu, .emp-rowmenu__panel, .emp-slash) {
+  background: var(--orion-raised);
+  border: 1px solid var(--emp-color-line-strong);
+}
+[data-orion-style="orion"] .emp-root select option {
+  background: var(--orion-raised);
+  color: var(--orion-text);
+}

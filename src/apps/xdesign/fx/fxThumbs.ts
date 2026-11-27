@@ -1,121 +1,79 @@
-/**
- * Live-rendered effect thumbnails for the effect browser — every card shows
- * the actual shader, not a stock image. One shared offscreen compositor
- * renders a small demo scene per effect; results are cached as data URLs
- * for the session (the registry is static, so once is enough).
- */
-
-import { emptyScene, defaultParams, type FxLayer, type FxScene, type FxEffectSpec } from "./fxModel";
-import { FX_EFFECTS, fxEffect } from "./fxRegistry";
+import type { FxScene } from "./fxModel";
+import { FX_LIBRARY_EFFECTS, fxLayerEffect } from "./fxRegistry";
 import { createCompositor } from "./compositor";
 import { rasterizeSource } from "./fxRaster";
+import { isFxVideoLayer } from "./fxMediaClock";
+import { renderVideoStill } from "./fxVideo";
+import { FxPlayback } from "./fxPlayback";
+import { demoSceneFor, PREVIEW_TIME, previewNeedsHistory, previewPointer, THUMB_H, THUMB_W } from "./fxDemoScene";
 
-export const THUMB_W = 432; // 2x for retina cards
-export const THUMB_H = 280;
+export { demoSceneFor, THUMB_H, THUMB_W } from "./fxDemoScene";
+type Thumbs = Record<string, string>;
+type Update = (thumbs: Thumbs) => void;
 
-function demoLayer(spec: FxEffectSpec, id: string): FxLayer {
-  return {
-    id,
-    effectId: spec.id,
-    name: spec.label,
-    opacity: 1,
-    params: defaultParams(spec),
-  };
-}
-
-/** A tiny scene that shows the effect off well: generators render alone
- * over deep space; effects and sources sit on a demo gradient so there's
- * something to transform. Exported for tests. */
-export function demoSceneFor(spec: FxEffectSpec): FxScene {
-  const scene = emptyScene();
-  scene.width = THUMB_W;
-  scene.height = THUMB_H;
-  scene.background = "#06070d";
-
-  const needsBase = spec.category !== "generator";
-  if (needsBase && spec.id !== "srcText") {
-    const grad = fxEffect("gradient")!;
-    const base = demoLayer(grad, "demo-base");
-    base.params.colorA = "#131a3a";
-    base.params.colorB = "#00b3cc";
-    base.params.warp = 0.5;
-    scene.layers.push(base);
-  }
-  const layer = demoLayer(spec, "demo-fx");
-  // Per-effect demo tweaks so small cards read instantly.
-  if (spec.id === "srcText") {
-    layer.params.content = "Aa";
-    layer.params.size = 0.42;
-  }
-  if (spec.id === "srcShape") layer.params.width = 0.34;
-  if (spec.id === "ascii") layer.params.cells = 48;
-  if (spec.id === "pixelate") layer.params.cells = 24;
-  if (spec.id === "blur") layer.params.radius = 0.6;
-  if (spec.id === "ripple") layer.params.amplitude = 0.8;
-  scene.layers.push(layer);
-  return scene;
-}
-
-/** Render arbitrary scenes to thumbnail data URLs on one shared GL context
- * (per-card canvases would exhaust WebGL contexts past ~16 cards). */
-async function renderThumbs(
-  entries: { id: string; scene: FxScene }[],
-): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
+/** One GL context per batch; per-card contexts exceed the browser's limit. */
+async function renderThumbs(entries: { id: string; scene: FxScene }[], update: Update): Promise<Thumbs> {
+  const out: Thumbs = {};
   const canvas = document.createElement("canvas");
   const comp = createCompositor(canvas, { preserveDrawingBuffer: true });
   if (!comp) return out;
   try {
     for (const { id, scene } of entries) {
-      const srcIds: string[] = [];
-      for (const l of scene.layers) {
-        if (!fxEffect(l.effectId)?.source) continue;
-        const cnv = await rasterizeSource(l, THUMB_W, THUMB_H);
-        if (cnv) {
-          comp.updateSource(l.id, cnv);
-          srcIds.push(l.id);
+      const sources: string[] = [];
+      try {
+        for (const l of scene.layers) {
+          if (!fxLayerEffect(l)?.source) continue;
+          const image = isFxVideoLayer(l)
+            ? await renderVideoStill(l, PREVIEW_TIME, THUMB_W, THUMB_H)
+            : await rasterizeSource(l, THUMB_W, THUMB_H);
+          if (image) { comp.updateSource(l.id, image); sources.push(l.id); }
         }
+        const playback = new FxPlayback();
+        const steps = previewNeedsHistory(scene) ? 36 : 1;
+        let previous = previewPointer(0);
+        for (let f = 0; f < steps; f++) {
+          const time = steps === 1 ? PREVIEW_TIME : f * PREVIEW_TIME / (steps - 1);
+          const mouse = previewPointer(time), delta = f ? PREVIEW_TIME / (steps - 1) : 0;
+          const mouseSpeed = delta ? Math.hypot(mouse[0] - previous[0], mouse[1] - previous[1]) / delta : 0;
+          const overrides = playback.tick(scene, time, { mouseX: mouse[0], mouseY: mouse[1], mouseSpeed, hover: 1, appear: 1, audio: 0, scroll: .5 }, delta);
+          comp.render(scene, { time, mouse, delta }, THUMB_W, THUMB_H, overrides);
+          previous = mouse;
+        }
+        out[id] = canvas.toDataURL("image/webp", .88);
+      } catch (error) {
+        console.warn(`FX thumbnail unavailable: ${id}`, error);
+      } finally {
+        for (const source of sources) comp.dropSource(source);
       }
-      // A time with visible motion phase + a mouse offset so
-      // mouse-reactive effects (metaballs, distortion) don't look dead.
-      comp.render(scene, { time: 2.3, mouse: [0.62, 0.58] }, THUMB_W, THUMB_H);
-      out[id] = canvas.toDataURL("image/png");
-      for (const sid of srcIds) comp.dropSource(sid);
+      update({ ...out });
+      // Publish cards progressively and return control between shader compiles.
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
     }
   } finally {
     comp.dispose();
+    canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
   }
   return out;
 }
 
-let cache: Record<string, string> | null = null;
-let pending: Promise<Record<string, string>> | null = null;
-
-/** Render (or return cached) thumbnails for every registry effect. */
-export function getEffectThumbs(): Promise<Record<string, string>> {
-  if (cache) return Promise.resolve(cache);
-  if (pending) return pending;
-  pending = renderThumbs(
-    FX_EFFECTS.map((spec) => ({ id: spec.id, scene: demoSceneFor(spec) })),
-  ).then((out) => {
-    cache = out;
-    return out;
-  });
-  return pending;
+function thumbnailCache() {
+  let cache: Thumbs = {}, complete = false, pending: Promise<Thumbs> | null = null;
+  const listeners = new Set<Update>();
+  return (entries: () => { id: string; scene: FxScene }[], update?: Update): Promise<Thumbs> => {
+    if (update) { update(cache); listeners.add(update); }
+    if (!complete && !pending) {
+      pending = renderThumbs(entries(), value => { cache = value; for (const notify of listeners) notify(value); })
+        .then(value => { cache = value; complete = Object.keys(value).length > 0; return value; })
+        .finally(() => { pending = null; });
+    }
+    return (pending ?? Promise.resolve(cache)).finally(() => { if (update) listeners.delete(update); });
+  };
 }
 
-let presetCache: Record<string, string> | null = null;
-let presetPending: Promise<Record<string, string>> | null = null;
-
-/** Render (or return cached) thumbnails for preset scenes. */
-export function getPresetThumbs(
-  presets: { id: string; scene: FxScene }[],
-): Promise<Record<string, string>> {
-  if (presetCache) return Promise.resolve(presetCache);
-  if (presetPending) return presetPending;
-  presetPending = renderThumbs(presets).then((out) => {
-    presetCache = out;
-    return out;
-  });
-  return presetPending;
+const effects = thumbnailCache(), presets = thumbnailCache();
+export function getEffectThumbs(update?: Update): Promise<Thumbs> {
+  return effects(() => FX_LIBRARY_EFFECTS.map(spec => ({ id: spec.id, scene: demoSceneFor(spec) })), update);
+}
+export function getPresetThumbs(entries: { id: string; scene: FxScene }[], update?: Update): Promise<Thumbs> {
+  return presets(() => entries, update);
 }

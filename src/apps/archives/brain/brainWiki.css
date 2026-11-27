@@ -1,0 +1,78 @@
+.ar-brain-workspace { position: relative; flex: 1; min-height: 0; display: flex; }
+.ar-brain-topbar .ar-brain-wiki-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--brain-line-strong);
+  border-radius: var(--r-sm);
+  background: var(--brain-fill);
+  color: var(--t-secondary);
+  font: 12px var(--f-display);
+}
+.ar-brain-topbar .ar-brain-wiki-button:hover { color: var(--t-primary); }
+.ar-brain-wiki {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  background: var(--material-transient);
+  color: var(--work-text);
+  font: 13px/1.55 var(--f-display);
+  container-type: inline-size;
+}
+.ar-brain-wiki > header {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px;
+  border-bottom: 1px solid var(--work-line);
+}
+.ar-brain-wiki h2 { display: flex; gap: 8px; align-items: center; margin: 0; font-size: 17px; }
+.ar-brain-wiki h3 { margin: 0 0 12px; font-size: 22px; overflow-wrap: anywhere; }
+.ar-brain-wiki h4 { margin: 24px 0 8px; font-size: 13px; }
+.ar-brain-wiki p { margin: 4px 0 0; color: var(--work-secondary); }
+.ar-brain-wiki .ui-button { display: inline-flex; gap: 6px; align-items: center; height: auto; min-height: 34px; overflow-wrap: anywhere; }
+.ar-brain-wiki .ui-button svg { flex-shrink: 0; }
+.ar-brain-wiki .ar-wiki-status { padding: 18px; }
+.ar-wiki-body { display: grid; grid-template-columns: minmax(150px, 28%) minmax(0, 1fr); flex: 1; min-height: 0; }
+.ar-wiki-body nav { display: flex; flex-direction: column; min-height: 0; padding: 12px; border-right: 1px solid var(--work-line); }
+.ar-wiki-search { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 8px; border: 1px solid var(--work-line-strong); border-radius: var(--r-md); color: var(--work-secondary); background: var(--material-control); }
+.ar-wiki-search:focus-within { border-color: var(--work-secondary); }
+.ar-wiki-search input { width: 100%; min-width: 0; border: 0; padding: 0; background: transparent; color: var(--work-text); outline: none; }
+.ar-wiki-index { overflow: auto; margin-top: 8px; }
+.ar-wiki-index > button { width: 100%; padding: 8px; border: 1px solid transparent; border-radius: var(--r-md); color: var(--work-secondary); text-align: left; overflow-wrap: anywhere; }
+.ar-wiki-index > button:hover, .ar-wiki-index > button[aria-current] { background: var(--work-selected); color: var(--work-text); }
+.ar-wiki-index > button[aria-current] { border-color: var(--work-line); }
+.ar-wiki-body article { min-width: 0; overflow: auto; padding: 18px clamp(16px, 4cqi, 36px); }
+.ar-wiki-body ul { margin: 0; padding-left: 18px; max-width: 70ch; color: var(--work-secondary); overflow-wrap: anywhere; }
+.ar-wiki-body li + li { margin-top: 7px; }
+.ar-wiki-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ar-wiki-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--work-line);
+}
+.ar-wiki-controls .ui-button[aria-pressed="true"] {
+  background: var(--work-selected);
+  border-color: var(--work-line-strong);
+  color: var(--work-text);
+}
+.ar-brain-wiki .ar-wiki-build-status {
+  margin: 0;
+  padding: 10px 18px;
+  background: var(--material-control);
+  border-bottom: 1px solid var(--work-line);
+}
+.ar-wiki-sources { display: grid; gap: 6px; }
+.ar-wiki-source { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+@container (max-width: 480px) {
+  .ar-wiki-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .ar-wiki-body nav { max-height: 140px; border-right: 0; border-bottom: 1px solid var(--work-line); }
+}

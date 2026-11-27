@@ -1,9 +1,9 @@
 {
   "target": "aarch64-apple-darwin",
   "scope": "Selected native normal/build graph; build-only crates conservatively included",
-  "cargoLockSha256": "b32ed6ed0d26b8a9deb0dbb3c42ccf68eab0fe9bd6bfb9f7509d83570cc44dab",
-  "cargoManifestSha256": "819ddf6e7c22b6e14f67f589b4f91df5fb977c734a06db3279010307b6f8cb9b",
-  "npmLockSha256": "e1a6c475217116ce45cc26b505110364b71b834e94de862115d1e289c2d4f922",
+  "cargoLockSha256": "7ad559675f31f3b13edb019ee4ca91251799a02e89240ed176f4fc8bbfd61b57",
+  "cargoManifestSha256": "7d97f055830813fa4e731b9f6e180dc2c5b17fe867522a9331b1aff23c0aceca",
+  "npmLockSha256": "afefdeb9d0bd58b281c0646943914b9a7b6463e6e6aa9ea48f4bcc94aff30169",
   "native": [
     {
       "name": "adler2",
@@ -383,11 +383,11 @@
     },
     {
       "name": "cookie",
-      "version": "0.18.2",
+      "version": "0.18.3",
       "license": "MIT OR Apache-2.0",
-      "crateSha256": "1a373e3602691c3cdea496d2f0ee5935151e6168fe87739483c463db1b2f2f87",
-      "notice": "THIRD_PARTY_LICENSES/native/cookie-0.18.2.md",
-      "noticeSha256": "38c18764e5c018b7f73a66358e2001ef8a359bf0bfb6751beec92666c7614cf4"
+      "crateSha256": "d55f2d6c30eeec7d5c6f98bd4395d4abb1895629eab97ee6522d340623615f8a",
+      "notice": "THIRD_PARTY_LICENSES/native/cookie-0.18.3.md",
+      "noticeSha256": "5f5eb0351fcf95d1a13f29956ac6687ed8b4650ce90e32143507c3e963069c2a"
     },
     {
       "name": "core-foundation",
@@ -903,11 +903,11 @@
     },
     {
       "name": "form_urlencoded",
-      "version": "1.2.2",
+      "version": "1.2.3",
       "license": "MIT OR Apache-2.0",
-      "crateSha256": "cb4cb245038516f5f85277875cdaa4f7d2c9a0fa0468de06ed190163b1581fcf",
-      "notice": "THIRD_PARTY_LICENSES/native/form_urlencoded-1.2.2.md",
-      "noticeSha256": "c0919dd30598e19ba55b93cda1d4198e3b09aa89dd2c8dea4e341c5c22ed0487"
+      "crateSha256": "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e",
+      "notice": "THIRD_PARTY_LICENSES/native/form_urlencoded-1.2.3.md",
+      "noticeSha256": "2ae93c803d212778b87543d084cdc8ece9e2e51da7132124d25b696633083b2d"
     },
     {
       "name": "fsevent-sys",
@@ -2458,6 +2458,22 @@
       "noticeSha256": "7aa13309fb5dbfd913c1821eeba9d798688045e8ba0b9e94fa3d235e3110973e"
     },
     {
+      "name": "security-framework",
+      "version": "3.7.0",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "b7f4bc775c73d9a02cde8bf7b2ec4c9d12743edf609006c7facc23998404cd1d",
+      "notice": "THIRD_PARTY_LICENSES/native/security-framework-3.7.0.md",
+      "noticeSha256": "e8695e39917a506355431e635f72bc941bd247e4b26f9b28e5d6f24108c14b8a"
+    },
+    {
+      "name": "security-framework-sys",
+      "version": "2.17.0",
+      "license": "MIT OR Apache-2.0",
+      "crateSha256": "6ce2691df843ecc5d231c0b14ece2acc3efb62c0a398c7e1d875f3983ce020e3",
+      "notice": "THIRD_PARTY_LICENSES/native/security-framework-sys-2.17.0.md",
+      "noticeSha256": "a7c685a8f22adee27300ffbaf922d5c6a33345fe11299796bdce106bc7621ffe"
+    },
+    {
       "name": "selectors",
       "version": "0.36.1",
       "license": "MPL-2.0",
@@ -3271,11 +3287,11 @@
     },
     {
       "name": "url",
-      "version": "2.5.8",
+      "version": "2.5.9",
       "license": "MIT OR Apache-2.0",
-      "crateSha256": "ff67a8a4397373c3ef660812acab3268222035010ab8680ec4215f38ba3d0eed",
-      "notice": "THIRD_PARTY_LICENSES/native/url-2.5.8.md",
-      "noticeSha256": "65a427216f8b574bf08dd1717d00ffa50b606ad24df65a0a02a80382ea140dd1"
+      "crateSha256": "f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a",
+      "notice": "THIRD_PARTY_LICENSES/native/url-2.5.9.md",
+      "noticeSha256": "0500b7516336b8c3b4016913e7eac46e97e1125d72a2aa48f6595678325723dd"
     },
     {
       "name": "urlpattern",
@@ -3343,35 +3359,35 @@
     },
     {
       "name": "wasmi",
-      "version": "2.0.0",
+      "version": "2.0.3",
       "license": "MIT/Apache-2.0",
-      "crateSha256": "78693fcdd618e0fc34af59c6b8efa9ac5d58c68df940beff4bedddb6acfe7c27",
-      "notice": "THIRD_PARTY_LICENSES/native/wasmi-2.0.0.md",
-      "noticeSha256": "a34356eb3ab72c61414b91538b5d37c75b38f171e1890413b800b7fb75157597"
+      "crateSha256": "36dcb6cbd722c1575daf8c3063dd7ba1883fcd35b51fcbd377ae4f3371ac4dba",
+      "notice": "THIRD_PARTY_LICENSES/native/wasmi-2.0.3.md",
+      "noticeSha256": "8c09255959f210d73833593fce8eb9b44e1308298030daed6505b1e239f1d542"
     },
     {
       "name": "wasmi_collections",
-      "version": "2.0.0",
+      "version": "2.0.3",
       "license": "MIT/Apache-2.0",
-      "crateSha256": "8a8be2aa467cf2d29e96ff759472c36eeb44a3c81c67fc9cb76c9a24c519c557",
-      "notice": "THIRD_PARTY_LICENSES/native/wasmi_collections-2.0.0.md",
-      "noticeSha256": "4fd78d88d3858550b031bc531ec1b8dea4d3e14dc4d6aa25126eb481f61122c4"
+      "crateSha256": "b62dc4c1a17f3294aa2b23ac39979e3b38f3ee6afe5673eea76b76902d11103b",
+      "notice": "THIRD_PARTY_LICENSES/native/wasmi_collections-2.0.3.md",
+      "noticeSha256": "86fc9aac8046863b617977bf304b2b0f0c56996b2f24764b4c2c0301822dc149"
     },
     {
       "name": "wasmi_core",
-      "version": "2.0.0",
+      "version": "2.0.3",
       "license": "MIT/Apache-2.0",
-      "crateSha256": "69372d5fda3ea3d1e0aa6603c7888110e0187e88ea17cd8fc2e2df0a0e1f37fa",
-      "notice": "THIRD_PARTY_LICENSES/native/wasmi_core-2.0.0.md",
-      "noticeSha256": "8ad46facef0c22ab55ed9a7a990176cea994ed53825b648ac3fc19412bddc80d"
+      "crateSha256": "c19f6f7fcf32b9e12cebc8fec606fefac71af3d386bae1472e35d620b5471754",
+      "notice": "THIRD_PARTY_LICENSES/native/wasmi_core-2.0.3.md",
+      "noticeSha256": "8867745f5b47586b617db285cabb93c8f77f45f69377bb41268503be9594cf5b"
     },
     {
       "name": "wasmi_ir",
-      "version": "2.0.0",
+      "version": "2.0.3",
       "license": "MIT/Apache-2.0",
-      "crateSha256": "8f17b774caa13c618c7244f1ee51fe23c5e7b8538a471fa46d9949779758aed6",
-      "notice": "THIRD_PARTY_LICENSES/native/wasmi_ir-2.0.0.md",
-      "noticeSha256": "dff99a8b5b9205d02e0a571df1a1a32c9188e57cb1cfd4a123fa1ca0746d2900"
+      "crateSha256": "14f9c115dfd2397700880a64d14161db3a4da0a11059fac39c6a7935eb8f6b36",
+      "notice": "THIRD_PARTY_LICENSES/native/wasmi_ir-2.0.3.md",
+      "noticeSha256": "69fa49960e57bc074db3c4042f25db56233f10c62be855852f3fb2c2d925e3ba"
     },
     {
       "name": "wasmparser",
@@ -3684,6 +3700,19 @@
         "src/features/repoAnalysis/sourceText.ts"
       ],
       "originalPortRevisionKnown": false
+    },
+    {
+      "name": "WebGL Fluid Simulation",
+      "repository": "https://github.com/PavelDoGreat/WebGL-Fluid-Simulation",
+      "inspectedRevision": "a2d292931f19d9b3b9f564e23e6c32729d2121c3",
+      "license": "MIT",
+      "notice": "THIRD_PARTY_LICENSES/WebGL-Fluid-Simulation-MIT.txt",
+      "noticeSha256": "1be448ae1212de2bee77b4cf851ab0acea0a7f7f32d21cd73095dd94dc173f66",
+      "scope": [
+        "src/apps/xdesign/fx/fxFluidSimulation.ts",
+        "src/apps/xdesign/fx/fxFluidWake.ts"
+      ],
+      "originalPortRevisionKnown": true
     },
     {
       "name": "webgl-noise",

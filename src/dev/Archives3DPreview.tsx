@@ -1,0 +1,32 @@
+import { createRoot } from 'react-dom/client';
+import { mockIPC } from '@tauri-apps/api/mocks';
+import { ArchivesMedia } from '@/apps/archives/Media';
+import { ArchivesMood } from '@/apps/archives/Mood';
+import { AssetPreviewModal } from '@/apps/archives/AssetPreviewModal';
+import { useAssetsStore, type Asset } from '@/store/assetsStore';
+import { useMoodBoardsStore } from '@/store/moodBoardsStore';
+import { useArchives } from '@/apps/archives/useArchives';
+import { useThemeStore } from '@/store/themeStore';
+import '@fontsource/jetbrains-mono/400.css';
+import '@/styles/tokens.css';
+import '@/styles/themes.css';
+import '@/styles/lightThemes.css';
+import '@/styles/sharpChrome.css';
+import '@/styles.css';
+if (!import.meta.env.DEV) throw new Error('Archives review is development-only.');
+mockIPC(command => {
+ if(command==='plugin:sql|load')return 'archives-3d-fixture';
+ if(command==='plugin:sql|select')return [];
+ if(command==='plugin:sql|execute')return [1,0];
+ throw new Error(`Native action unavailable in this review: ${command}`);
+},{shouldMockEvents:true});
+(window as unknown as {__TAURI_INTERNALS__:{convertFileSrc:(path:string)=>string}}).__TAURI_INTERNALS__.convertFileSrc=path=>new URL(path,location.href).href;
+useThemeStore.getState().hydrate('minimal');
+const fixtures = ['glb','gltf','obj','stl','ply'].map((ext,i):Asset=>({id:ext,kind:'model',title:`Sculpture · ${ext.toUpperCase()}`,filePath:`/src/dev/fixtures/models/sculpture.${ext}`,mimeType:'',sizeBytes:50000,originalName:`sculpture.${ext}`,createdAt:10-i,tags:['3d','sculpture'],favorite:false}));
+fixtures.push({id:'rosie',kind:'model',title:'Rosie · animated character',filePath:'/characters/rosie.glb',mimeType:'model/gltf-binary',sizeBytes:5000000,originalName:'rosie.glb',createdAt:3,tags:['3d','character'],favorite:false});
+fixtures.push({id:'broken',kind:'other',title:'Invalid model · error check',filePath:'/src/dev/fixtures/models/broken.glb',mimeType:'',sizeBytes:10,originalName:'broken.glb',createdAt:1,tags:[],favorite:false});
+useAssetsStore.setState({assets:new Map(fixtures.map(a=>[a.id,a])),loaded:true});
+useMoodBoardsStore.setState({boards:new Map([['review',{id:'review',title:'3D materials & characters',coverAssetId:'rosie',favorite:false,createdAt:1,updatedAt:1}],['empty',{id:'empty',title:'Empty board',coverAssetId:null,favorite:false,createdAt:1,updatedAt:1}]]),members:new Map([['review',['glb','rosie']]]),loaded:true});
+useArchives.setState({view:'media',previewingAssetId:null});
+function Review(){const view=useArchives(s=>s.view);return <main style={{display:'flex',flexDirection:'column',height:'100%'}}><header style={{display:'flex',gap:14,alignItems:'center',padding:14,borderBottom:'1px solid var(--work-line)',fontSize:12}}><strong>Orion Studio · Archives 3D</strong><span>Isolated review archive</span><button onClick={()=>useArchives.getState().setView('media')}>Media</button><button onClick={()=>{useArchives.getState().setOpenBoardId(null);useArchives.getState().setView('mood');}}>Mood boards</button><button onClick={()=>useThemeStore.getState().hydrate(document.documentElement.dataset.colorMode==='light'?'minimal':'ivory-keep')}>Light / dark</button></header><div style={{display:'flex',flexDirection:'column',flex:1,minHeight:0}}>{view==='media'?<ArchivesMedia/>:<ArchivesMood/>}</div><AssetPreviewModal/></main>}
+createRoot(document.getElementById('root')!).render(<Review/>);

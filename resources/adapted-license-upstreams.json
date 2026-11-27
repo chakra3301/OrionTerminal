@@ -41,6 +41,19 @@
     "originalPortRevisionKnown": false
   },
   {
+    "name": "WebGL Fluid Simulation",
+    "repository": "https://github.com/PavelDoGreat/WebGL-Fluid-Simulation",
+    "inspectedRevision": "a2d292931f19d9b3b9f564e23e6c32729d2121c3",
+    "license": "MIT",
+    "notice": "THIRD_PARTY_LICENSES/WebGL-Fluid-Simulation-MIT.txt",
+    "noticeSha256": "1be448ae1212de2bee77b4cf851ab0acea0a7f7f32d21cd73095dd94dc173f66",
+    "scope": [
+      "src/apps/xdesign/fx/fxFluidSimulation.ts",
+      "src/apps/xdesign/fx/fxFluidWake.ts"
+    ],
+    "originalPortRevisionKnown": true
+  },
+  {
     "name": "webgl-noise",
     "repository": "https://github.com/ashima/webgl-noise",
     "inspectedRevision": "6abed1e77ed1e18b181627c35f688eb30c9fe75e",

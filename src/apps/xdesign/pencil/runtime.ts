@@ -372,7 +372,7 @@ export function pencilCanvasPoint(client?:{x:number;y:number}):{x:number;y:numbe
   const rect=host.getBoundingClientRect(),inside=!!client&&client.x>=rect.left&&client.x<=rect.right&&client.y>=rect.top&&client.y<=rect.bottom;
   return editor.screenToCanvas(inside?client!.x-rect.left:rect.width/2,inside?client!.y-rect.top:rect.height/2);
 }
-export async function placePencilAsset(source:string,name:string,x:number,y:number,width?:number,height?:number):Promise<void> {
+export async function placePencilAsset(source:string,name:string,x:number,y:number,width?:number,height?:number,assertDestination?:()=>void):Promise<void> {
   assertPencilEditable();
   return withPencilTask(()=>trackXDesignActivity("canvas-image-import","Wait for image import to finish before changing projects.",async()=>{
     const editor=usePencilWorkspace.getState().editor;const project=useXDProjects.getState().activeId;
@@ -381,9 +381,10 @@ export async function placePencilAsset(source:string,name:string,x:number,y:numb
     const blob=await response.blob();const type=name.toLowerCase().endsWith(".svg")?"image/svg+xml":blob.type||"image/png";
     const file=new File([blob],name,{type});
     assertPencilEditable();if(usePencilWorkspace.getState().editor!==editor||project!==useXDProjects.getState().activeId||useXDProjects.getState().transitioning)throw new Error("The destination changed during image import");
+    assertDestination?.();
     editor.undo.beginBatch("Place image");
     const beforeIds=new Set(editor.graph.nodes.keys());
-    try{await editor.placeFiles([file],x+(width??0)/2,y+(height??0)/2);if(project!==useXDProjects.getState().activeId)throw new Error("The project changed during image import");assertPencilEditable();const nodes=editor.getSelectedNodes().filter(node=>!beforeIds.has(node.id));if(!nodes.length)throw new Error("This image format could not be placed");if(width&&height&&nodes.length===1)editor.updateNodeWithUndo(nodes[0]!.id,{width,height});persistPencil();editor.undo.commitBatch();}catch(error){editor.undo.rollbackBatch();throw error;}
+    try{await editor.placeFiles([file],x+(width??0)/2,y+(height??0)/2);if(project!==useXDProjects.getState().activeId)throw new Error("The project changed during image import");assertDestination?.();assertPencilEditable();const nodes=editor.getSelectedNodes().filter(node=>!beforeIds.has(node.id));if(!nodes.length)throw new Error("This image format could not be placed");if(width&&height&&nodes.length===1)editor.updateNodeWithUndo(nodes[0]!.id,{width,height});persistPencil();editor.undo.commitBatch();}catch(error){editor.undo.rollbackBatch();throw error;}
   }));
 }
 export function executeDesignTool(name:string,input:Record<string,unknown>):unknown {

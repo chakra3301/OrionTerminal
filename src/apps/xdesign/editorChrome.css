@@ -7,7 +7,6 @@
 .xd-legacy-editor .xd-tool { width:36px;height:36px; }
 .xd-legacy-editor .xd-toolrail-divider { margin-top:auto; }
 .xd-root .xd-editor-body { overflow:hidden; }
-.xd-root :is(.xd-editor-shell,.xd-legacy-editor) .xd-claude-rail.dock { order:1;width:clamp(280px,25%,360px);border-right:0;border-left:1px solid var(--xd-border);background:var(--xd-panel);box-shadow:none; }
 .xd-root .xd-tabs { height:40px;gap:6px; }
 .xd-tabs-actions { display:flex;align-items:center;gap:8px;flex-shrink:0; }
 .xd-workspace-kind { display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--t-tertiary);padding:0 8px;border-left:1px solid var(--xd-border); }

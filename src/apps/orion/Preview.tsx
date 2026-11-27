@@ -10,8 +10,11 @@ import {
   ExternalLink,
   Pin,
   PinOff,
+  Monitor,
+  Smartphone,
 } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { invoke } from "@tauri-apps/api/core";
 import { usePreviewStore } from "@/store/previewStore";
 import { useTabsStore } from "@/store/tabsStore";
 import { useWorkspace, activeFilePathInFocused } from "@/components/workspace/workspaceStore";
@@ -33,6 +36,7 @@ function useActiveMarkdownPath(): string | null {
 }
 
 export function OrionPreview() {
+  const [phone, setPhone] = useState(false);
   const mode = usePreviewStore((s) => s.mode);
   const setMode = usePreviewStore((s) => s.setMode);
 
@@ -40,7 +44,7 @@ export function OrionPreview() {
     <div className="or-preview">
       <PreviewHeader />
       <div className="or-preview-body">
-        {mode === "markdown" ? <MarkdownPreview /> : <WebPreview />}
+        {mode === "markdown" ? <MarkdownPreview /> : <WebPreview phone={phone} />}
       </div>
     </div>
   );
@@ -67,7 +71,7 @@ export function OrionPreview() {
           </button>
         </div>
         <div className="or-preview-bar-spacer" />
-        {mode === "markdown" ? <MarkdownToolbar /> : <WebToolbar />}
+        {mode === "markdown" ? <MarkdownToolbar /> : <WebToolbar phone={phone} setPhone={setPhone} />}
       </div>
     );
   }
@@ -189,7 +193,7 @@ function MarkdownPreview() {
 // Web (iframe)
 // ─────────────────────────────────────────────────────────────
 
-function WebToolbar() {
+function WebToolbar({ phone, setPhone }: { phone: boolean; setPhone: (phone: boolean) => void }) {
   const url = usePreviewStore((s) => s.url);
   const setUrl = usePreviewStore((s) => s.setUrl);
   const reload = usePreviewStore((s) => s.reload);
@@ -226,6 +230,15 @@ function WebToolbar() {
       <button
         type="button"
         className="or-preview-icon-btn"
+        title={phone ? "Switch to desktop viewport" : "Switch to phone viewport"}
+        aria-label={phone ? "Switch to desktop viewport" : "Switch to phone viewport"}
+        onClick={() => setPhone(!phone)}
+      >
+        {phone ? <Monitor size={13} /> : <Smartphone size={13} />}
+      </button>
+      <button
+        type="button"
+        className="or-preview-icon-btn"
         title="Reload"
         onClick={() => reload()}
       >
@@ -245,14 +258,31 @@ function WebToolbar() {
   );
 }
 
-function WebPreview() {
+function WebPreview({ phone }: { phone: boolean }) {
   const url = usePreviewStore((s) => s.url);
+  const rosieSiteId = usePreviewStore((s) => s.rosieSiteId);
   const reloadNonce = usePreviewStore((s) => s.reloadNonce);
   const reload = usePreviewStore((s) => s.reload);
+  const [siteError, setSiteError] = useState("");
   const ref = useRef<HTMLIFrameElement>(null);
   // Remount on URL change OR on an explicit reload — Zustand's value-equality
   // short-circuits a `setUrl(url)` re-trigger, so we use the bumpable nonce.
   const key = useMemo(() => `${url}#${reloadNonce}`, [url, reloadNonce]);
+
+  useEffect(() => {
+    if (!rosieSiteId || url) return;
+    let cancelled = false;
+    setSiteError("");
+    void invoke<{ url: string }>("rosie_site_preview", { id: rosieSiteId })
+      .then(result => {
+        const preview = usePreviewStore.getState();
+        if (!cancelled && preview.rosieSiteId === rosieSiteId && !preview.url) {
+          preview.setRosieSite(rosieSiteId, result.url);
+        }
+      })
+      .catch(error => { if (!cancelled) setSiteError(String(error)); });
+    return () => { cancelled = true; };
+  }, [rosieSiteId, url, reloadNonce]);
 
   // Track whether the iframe actually navigated. `onLoad` fires for any HTTP
   // response (200/404/500 — anything that returns a document), so it's a
@@ -271,6 +301,15 @@ function WebPreview() {
   }, [url, reloadNonce]);
 
   if (!url.trim()) {
+    if (rosieSiteId) {
+      return (
+        <div className="or-preview-empty">
+          <Globe size={28} />
+          <div className="or-preview-empty-title">{siteError ? "Couldn’t reopen the site preview" : "Starting the site preview…"}</div>
+          {siteError && <div className="or-preview-empty-hint">{siteError}</div>}
+        </div>
+      );
+    }
     return (
       <div className="or-preview-empty">
         <Globe size={28} />
@@ -286,7 +325,7 @@ function WebPreview() {
   }
 
   return (
-    <div className="or-preview-web">
+    <div className="or-preview-web" data-phone={phone || undefined}>
       <iframe
         key={key}
         ref={ref}

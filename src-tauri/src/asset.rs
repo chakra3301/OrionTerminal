@@ -1,10 +1,13 @@
 // File-ingest pipeline for Archives media.
 //
 // `asset_store_file` copies a host-side file into the app data dir under
-// `assets/<ulid>.<ext>` and returns metadata back to the frontend, which is
+// `assets/<ulid>.<ext>` (models own an assets/<ulid>/ bundle) and returns metadata to the frontend, which is
 // responsible for inserting the corresponding DB row via the SQL plugin.
 // The file is content-addressed by a fresh ulid (not a hash) so the same
 // file dropped twice creates two assets — Phase B doesn't dedupe.
+
+#[path = "asset_model.rs"]
+mod model_bundle;
 
 use serde::Serialize;
 use std::fs;
@@ -14,7 +17,7 @@ use tauri::{AppHandle, Manager};
 #[derive(Serialize)]
 pub struct StoredAsset {
     pub id: String,
-    pub kind: String,           // "image" | "video" | "audio" | "doc" | "other"
+    pub kind: String, // "image" | "video" | "audio" | "doc" | "model" | "other"
     #[serde(rename = "mimeType")]
     pub mime_type: String,
     #[serde(rename = "sizeBytes")]
@@ -22,10 +25,10 @@ pub struct StoredAsset {
     #[serde(rename = "originalName")]
     pub original_name: String,
     #[serde(rename = "filePath")]
-    pub file_path: String,      // absolute path, used by convertFileSrc on the FE
+    pub file_path: String, // absolute path, used by convertFileSrc on the FE
 }
 
-fn asset_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn asset_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let base = app
         .path()
         .app_data_dir()
@@ -47,7 +50,15 @@ fn ext_of(path: &Path) -> String {
 }
 
 fn classify_kind(ext: &str, mime: &str) -> &'static str {
-    if mime.starts_with("image/") || matches!(ext, "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "heic" | "bmp" | "avif") {
+    if model_bundle::is_model(ext) || mime.starts_with("model/") {
+        return "model";
+    }
+    if mime.starts_with("image/")
+        || matches!(
+            ext,
+            "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "heic" | "bmp" | "avif"
+        )
+    {
         return "image";
     }
     if mime.starts_with("video/") || matches!(ext, "mp4" | "mov" | "webm" | "mkv" | "m4v") {
@@ -64,6 +75,12 @@ fn classify_kind(ext: &str, mime: &str) -> &'static str {
 
 fn guess_mime(ext: &str) -> &'static str {
     match ext {
+        "glb" => "model/gltf-binary",
+        "gltf" => "model/gltf+json",
+        "obj" => "model/obj",
+        "stl" => "model/stl",
+        "ply" => "model/ply",
+        "fbx" => "application/vnd.autodesk.fbx",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
         "gif" => "image/gif",
@@ -93,10 +110,7 @@ fn guess_mime(ext: &str) -> &'static str {
 }
 
 #[tauri::command]
-pub async fn asset_store_file(
-    app: AppHandle,
-    source_path: String,
-) -> Result<StoredAsset, String> {
+pub async fn asset_store_file(app: AppHandle, source_path: String) -> Result<StoredAsset, String> {
     let src = PathBuf::from(&source_path);
     if !src.exists() {
         return Err(format!("source path not found: {source_path}"));
@@ -120,7 +134,12 @@ pub async fn asset_store_file(
     };
     let target = dir.join(&target_name);
 
-    let size_bytes = crate::fs_ops::copy_regular_file(&src, &target, 512 * 1024 * 1024)?;
+    let (target, size_bytes) = if model_bundle::is_model(&ext) {
+        model_bundle::copy_bundle(&src, &dir.join(&id))?
+    } else {
+        let size = crate::fs_ops::copy_regular_file(&src, &target, 512 * 1024 * 1024)?;
+        (target, size)
+    };
 
     let file_path = target
         .to_str()
@@ -148,7 +167,9 @@ pub async fn asset_store_bytes(
     suggested_name: String,
     mime_type_hint: String,
 ) -> Result<StoredAsset, String> {
-    if bytes.len() > 64 * 1024 * 1024 { return Err("Pasted assets must be smaller than 64 MB".into()); }
+    if bytes.len() > 64 * 1024 * 1024 {
+        return Err("Pasted assets must be smaller than 64 MB".into());
+    }
     let original_name = if suggested_name.trim().is_empty() {
         format!("pasted-{}", chrono_like_now())
     } else {
@@ -203,6 +224,12 @@ pub async fn asset_store_bytes(
 
 fn ext_from_mime(mime: &str) -> &'static str {
     match mime {
+        "model/gltf-binary" => "glb",
+        "model/gltf+json" => "gltf",
+        "model/obj" => "obj",
+        "model/stl" => "stl",
+        "model/ply" => "ply",
+        "application/vnd.autodesk.fbx" => "fbx",
         "image/png" => "png",
         "image/jpeg" => "jpg",
         "image/gif" => "gif",
@@ -234,6 +261,20 @@ pub async fn asset_delete_file(app: AppHandle, file_path: String) -> Result<(), 
     // file is fine. Scoped to the assets dir so a bad path can't delete
     // anything else.
     let dir = asset_dir(&app)?;
+    let path = PathBuf::from(&file_path);
+    if let Some(parent) = path.parent() {
+        let owned = parent
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.parse::<ulid::Ulid>().ok())
+            .is_some();
+        if owned && parent.parent() == Some(dir.as_path()) && !parent.is_symlink() {
+            if parent.exists() {
+                fs::remove_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            return Ok(());
+        }
+    }
     crate::fs_ops::remove_file_within(&dir, &file_path)
 }
 
@@ -241,7 +282,11 @@ pub async fn asset_delete_file(app: AppHandle, file_path: String) -> Result<(), 
 /// another connector is still reading them.
 #[tauri::command]
 pub fn xdesign_snapshot_write(app: AppHandle, bytes: Vec<u8>) -> Result<String, String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?.join("snapshots");
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| e.to_string())?
+        .join("snapshots");
     write_snapshot(&dir, &bytes)
 }
 

@@ -6,6 +6,7 @@ export type ModelDef = { id: string; label: string; short: string };
 
 export const MODELS: ModelDef[] = [
   { id: "claude-opus-5-5", label: "Opus 5.5", short: "opus-5.5" },
+  { id: "claude-fable-5-2", label: "Fable 5.2", short: "fable-5.2" },
   { id: "claude-sonnet-5-5", label: "Sonnet 5.5", short: "sonnet-5.5" },
   { id: "claude-fable-5-1", label: "Fable 5.1", short: "fable-5.1" },
   { id: "claude-haiku-5-5", label: "Haiku 5.5", short: "haiku-5.5" },

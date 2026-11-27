@@ -1,10 +1,14 @@
 import { ulid } from "ulid";
 
 const runs = new Map<string, string>();
-const active = new Set<string>();
+const active = new Map<string, string>();
 
 export function currentUiRun(chatId: string): string | null {
   return runs.get(chatId) ?? null;
+}
+
+export function chatForUiRun(runId: string | null | undefined): string | undefined {
+  return runId ? active.get(runId) : undefined;
 }
 
 export function revokeUiRun(chatId: string): void {
@@ -17,7 +21,7 @@ export function beginUiRun(chatId: string): () => void {
   revokeUiRun(chatId);
   const id = ulid();
   runs.set(chatId, id);
-  active.add(id);
+  active.set(id, chatId);
   return () => {
     active.delete(id);
     if (runs.get(chatId) === id) runs.delete(chatId);

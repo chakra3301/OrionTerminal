@@ -9,6 +9,7 @@ import { useCommunityPlugins } from "@/store/communityPluginStore";
 import { capturePluginAppearance, pluginSkin, type PluginAppearance, type PluginSkin } from "./pluginAppearance";
 import { appearanceClientScript } from "./pluginAppearanceClient";
 import { PluginAppearanceControls } from "./PluginAppearanceControls";
+import { LocalServiceSession } from "./localServiceSession";
 
 export const PLUGIN_RPC_CHANNEL = "orion-plugin-rpc";
 export const PLUGIN_RPC_VERSION = 1;
@@ -28,6 +29,9 @@ const BROKER_METHODS = new Set([
   "workspace.writeText",
   "workspace.revoke",
   "notifications.show",
+  "localService.open",
+  "localService.send",
+  "localService.close",
 ]);
 
 type PluginRequest = {
@@ -65,6 +69,7 @@ function bootstrapScript(sessionId: string, gestureToken: string, appearance: Pl
   const sessionId = ${scriptJson(sessionId)};
   const gestureToken = ${scriptJson(gestureToken)};
   const pending = new Map();
+  const serviceMessages = new Map(), serviceCloses = new Map(), earlyMessages = new Map(), closedServices = new Map();
   let sequence = 0;
   for (const name of ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "WebTransport", "Worker", "SharedWorker", "RTCPeerConnection", "webkitRTCPeerConnection", "open"]) {
     try { Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false }); } catch {}
@@ -89,6 +94,22 @@ function bootstrapScript(sessionId: string, gestureToken: string, appearance: Pl
     apiVersion: "1",
     ...(appearance ? { appearance } : {}),
     request,
+    localService: Object.freeze({
+      open: (service) => request("localService.open", { service }),
+      send: (channel, message) => request("localService.send", { channel, message }),
+      close: (channel) => { serviceMessages.delete(channel); serviceCloses.delete(channel); earlyMessages.delete(channel); closedServices.delete(channel); return request("localService.close", { channel }); },
+      onMessage: (channel, callback) => {
+        const callbacks = serviceMessages.get(channel) || new Set(); callbacks.add(callback); serviceMessages.set(channel, callbacks);
+        const early = earlyMessages.get(channel); earlyMessages.delete(channel);
+        if (early) queueMicrotask(() => { for (const message of early) if (callbacks.has(callback)) callback(message); });
+        return () => { callbacks.delete(callback); if (!callbacks.size) serviceMessages.delete(channel); };
+      },
+      onClose: (channel, callback) => {
+        const callbacks = serviceCloses.get(channel) || new Set(); callbacks.add(callback); serviceCloses.set(channel, callbacks);
+        if (closedServices.has(channel)) queueMicrotask(() => { if (callbacks.has(callback)) callback(closedServices.get(channel)); });
+        return () => { callbacks.delete(callback); if (!callbacks.size) serviceCloses.delete(channel); };
+      },
+    }),
     storage: Object.freeze({
       get: (key) => request("storage.get", { key }),
       set: (key, value) => request("storage.set", { key, value }),
@@ -110,7 +131,22 @@ function bootstrapScript(sessionId: string, gestureToken: string, appearance: Pl
   addEventListener("message", (event) => {
     if (event.source !== parent) return;
     const message = event.data;
-    if (!message || message.channel !== channel || message.version !== version || message.sessionId !== sessionId || message.type !== "response") return;
+    if (!message || message.channel !== channel || message.version !== version || message.sessionId !== sessionId) return;
+    if (message.type === "localService-event") {
+      const event = message.event;
+      if (!event || typeof event.channel !== "string") return;
+      if (event.type === "message") {
+        const callbacks = serviceMessages.get(event.channel);
+        if (callbacks?.size) { for (const callback of callbacks) callback(event.message); }
+        else { const queue = earlyMessages.get(event.channel) || []; if (queue.length < 128) { queue.push(event.message); earlyMessages.set(event.channel, queue); } }
+      } else if (event.type === "closed") {
+        closedServices.set(event.channel, event.reason); earlyMessages.delete(event.channel);
+        for (const callback of serviceCloses.get(event.channel) || []) callback(event.reason);
+        serviceMessages.delete(event.channel); serviceCloses.delete(event.channel);
+      }
+      return;
+    }
+    if (message.type !== "response") return;
     const item = pending.get(message.requestId);
     if (!item) return;
     pending.delete(message.requestId);
@@ -136,7 +172,7 @@ export function buildPluginDocument(
   gestureToken = `${sessionId}-gesture`,
 ): string {
   const initial = pluginSkin(content, kind) ? capturePluginAppearance() : null;
-  return preparePluginDocuments(content, kind, bootstrapScript(sessionId, gestureToken, initial), sessionId).guard;
+  return preparePluginDocuments(content, kind, bootstrapScript(sessionId, gestureToken, initial), sessionId, initial?.colorScheme).guard;
 }
 
 export function isPluginRequest(value: unknown, sessionId: string): value is PluginRequest {
@@ -155,7 +191,7 @@ export function isPluginRequest(value: unknown, sessionId: string): value is Plu
     return false;
   }
   try {
-    return JSON.stringify(request.params ?? null).length <= MAX_MESSAGE_BYTES;
+    return JSON.stringify(request.params ?? null).length <= (request.method === "localService.send" ? 256 * 1024 + 256 : MAX_MESSAGE_BYTES);
   } catch {
     return false;
   }
@@ -272,6 +308,10 @@ export function SandboxPluginFrame({
     let disposed = false;
     const inFlight = new Set<string>();
     const requestTimes: number[] = [];
+    const services = new LocalServiceSession(pluginId, ipc, () => {
+      const active = useCommunityPlugins.getState().installed.find(p => p.manifest.id === pluginId);
+      return !disposed && !disposingRef.current && !!active?.enabled && !active.quarantined && currentPluginVersion(pluginId) === version && !isCommunityPluginChanging(pluginId);
+    }, event => iframeRef.current?.contentWindow?.postMessage({ channel: PLUGIN_RPC_CHANNEL, version: PLUGIN_RPC_VERSION, sessionId, type: "localService-event", event }, "*"), kind === "ui");
     let violations = 0;
     const fail = (reason: string) => {
       violations += 1;
@@ -330,19 +370,20 @@ export function SandboxPluginFrame({
         return;
       }
       const request = event.data;
+      const localService = request.method.startsWith("localService.");
       const now = Date.now();
       while (requestTimes.length > 0 && requestTimes[0]! < now - 60_000) requestTimes.shift();
-      if (requestTimes.length >= MAX_REQUESTS_PER_MINUTE) {
+      if (!localService && requestTimes.length >= MAX_REQUESTS_PER_MINUTE) {
         respond(request.requestId, false, null, "plugin request rate limit exceeded");
         fail("Plugin exceeded its RPC rate limit.");
         return;
       }
-      if (inFlight.size >= MAX_IN_FLIGHT || inFlight.has(request.requestId)) {
+      if (inFlight.size >= (localService ? 64 : MAX_IN_FLIGHT) || inFlight.has(request.requestId)) {
         respond(request.requestId, false, null, "too many in-flight plugin requests");
         fail("Plugin exceeded its concurrent RPC limit.");
         return;
       }
-      requestTimes.push(now);
+      if (!localService) requestTimes.push(now);
       inFlight.add(request.requestId);
       let endActivity: () => void;
       try { endActivity = beginCommunityPluginCall(pluginId); }
@@ -352,6 +393,7 @@ export function SandboxPluginFrame({
         return;
       }
       const execute = async (): Promise<unknown> => {
+        if (localService) return services.call(request.method, request.params);
         if (request.method !== "workspace.requestAccess") {
           return ipc.pluginBrokerCall(pluginId, request.method, request.params ?? {});
         }
@@ -402,7 +444,7 @@ export function SandboxPluginFrame({
         });
     };
     window.addEventListener("message", onMessage);
-    return () => { disposed = true; window.removeEventListener("message", onMessage); };
+    return () => { disposed = true; services.dispose(); window.removeEventListener("message", onMessage); };
   }, [gestureToken, kind, pluginId, reportRuntimeFailure, sessionId, version]);
 
   if (kind === "background") {
@@ -439,7 +481,7 @@ export function SandboxPluginFrame({
     );
   }
   return (
-    <div className="plugin-frame-shell">
+    <div className="plugin-frame-shell" data-orion-appearance={appearance?.session === sessionId ? "v1" : undefined}>
       <div className="plugin-frame-trust"><Shield size={10} /> Opaque sandbox · brokered access</div>
       {appearance?.session === sessionId && <PluginAppearanceControls key={sessionId} pluginId={pluginId} skin={appearance.skin} publish={publishAppearance} register={registerAppearance} />}
       <iframe

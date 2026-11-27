@@ -11,7 +11,7 @@ use keyring::Entry;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-const SERVICE: &str = "personal-workstation";
+use crate::KEYCHAIN_SERVICE as SERVICE;
 pub const PORTAL: &str = "https://portal.nousresearch.com";
 pub const CLIENT_ID: &str = "hermes-cli";
 pub const SCOPE: &str = "inference:invoke";

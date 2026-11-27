@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 import { useShell, type WindowState } from "@/shell/store/useShell";
 import { useDraggable } from "@/shell/useDraggable";
 import { WindowTitleStatusContext } from "@/shell/WindowTitleStatusContext";
+import { WindowOcclusionContext } from "@/shell/WindowOcclusionContext";
 import { ThemeBorder } from "@/components/effects/ThemeBorder";
 
 type WindowFrameProps = {
@@ -129,6 +130,7 @@ export function WindowFrame({
   return (
     <div
       className={`ot-window${focused ? "" : " unfocused"}${w.fullscreen ? " fullscreen" : ""}`}
+      data-window-id={w.id}
       style={style}
       onMouseDown={() => focusWindow(w.id)}
     >
@@ -195,7 +197,9 @@ export function WindowFrame({
         style={occluded ? { contentVisibility: "hidden" } : undefined}
       >
         <WindowTitleStatusContext.Provider value={statusInTitle ? statusTarget : null}>
-          {children}
+          <WindowOcclusionContext.Provider value={!!occluded}>
+            {children}
+          </WindowOcclusionContext.Provider>
         </WindowTitleStatusContext.Provider>
       </div>
 

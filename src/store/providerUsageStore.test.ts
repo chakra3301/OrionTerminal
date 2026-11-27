@@ -32,14 +32,6 @@ describe("run-scoped usage tracking", () => {
     m.observeProviderUsage(snapshot("a", 1000));
     expect(m.useProviderUsage.getState().records.find(r => r.id === "a")?.tokens?.total).toBe(210);
   });
-  it("deduplicates Cursor event replays without losing independent equal-sized turns", async () => {
-    const m = await import("./providerUsageStore");
-    const finish = m.beginProviderUsage("cursor", provider("cursor", "cursor_sdk"), "composer");
-    const event = { usage_run_id: "cursor", usage_sequence: 1, usage: { inputTokens: 20, outputTokens: 10, cacheReadTokens: 40, cacheWriteTokens: 5, totalTokens: 75, reasoningTokens: 8 } };
-    m.observeProviderUsage(event); m.observeProviderUsage(event);
-    m.observeProviderUsage({ ...event, usage_sequence: 2 }); finish();
-    expect(m.useProviderUsage.getState().records[0]?.tokens).toMatchObject({ total: 150, input: 130, output: 20 });
-  });
   it("preserves turns arriving while history is loading", async () => {
     let resolve!: (v: unknown) => void;
     mocks.get.mockReturnValue(new Promise(r => { resolve = r; }));

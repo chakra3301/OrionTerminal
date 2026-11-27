@@ -10,6 +10,8 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+dist-xdesign
+dist-orion
 *.local
 
 # Secrets & local runtime data
@@ -28,6 +30,7 @@ __pycache__/
 # Local tool state
 .claude/
 .cursor/
+.remember/
 # but keep the vendored website-cloner scaffold's bundled agent files
 !resources/website-cloner-scaffold/.claude/
 !resources/website-cloner-scaffold/.cursor/

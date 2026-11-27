@@ -4,23 +4,26 @@ vi.mock("@/lib/ipc", () => ({
   ipc: {
     claudeSend: vi.fn().mockResolvedValue(undefined),
     runtimeSend: vi.fn().mockResolvedValue(undefined),
+    runtimeResume: vi.fn().mockResolvedValue(undefined),
     claudeCancel: vi.fn().mockResolvedValue(undefined),
     runtimeCancel: vi.fn().mockResolvedValue(undefined),
     cliSend: vi.fn().mockResolvedValue(undefined),
     cliCancel: vi.fn().mockResolvedValue(undefined),
-    cursorSend: vi.fn().mockResolvedValue(undefined),
-    cursorCancel: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
-vi.mock("@/lib/db", () => ({ getAppState: vi.fn(async () => null), setAppState: vi.fn(async () => {}) }));
+vi.mock("@/lib/db", () => ({ getAppState: vi.fn(async () => null), setAppState: vi.fn(async () => {}), readMemoryNotes: vi.fn(async () => []) }));
 
 import { ipc } from "@/lib/ipc";
-import { dispatchSend, dispatchResolved, dispatchCancel, providerSessionIdentity } from "./dispatchSend";
+import { getAppState, setAppState } from "@/lib/db";
+import { inspectMemory } from "@/features/memory/sharedMemory";
+import { dispatchSend, dispatchResolved, dispatchCancel, dispatchOrionResume, providerSessionIdentity, recordDispatchedSession } from "./dispatchSend";
 import { rememberSessionOwner } from "./sessionOwnership";
 import { useProvidersStore } from "@/store/providersStore";
-import { BUILTIN_PROVIDER, CODEX_CLI_PROVIDER, CURSOR_SDK_PROVIDER, GEMINI_CLI_PROVIDER } from "./seedData";
-import type { Provider } from "./agentTypes";
+import { BUILTIN_PROVIDER, CODEX_CLI_PROVIDER, GEMINI_CLI_PROVIDER } from "./seedData";
+import { useAgentsStore } from "@/store/agentsStore";
+import { useSkillsStore } from "@/store/skillsStore";
+import type { Agent, Provider, Skill } from "./agentTypes";
 
 const openai: Provider = {
   id: "p1",
@@ -36,15 +39,57 @@ const openai: Provider = {
 beforeEach(async () => {
   vi.clearAllMocks();
   useProvidersStore.setState({
-    providers: [BUILTIN_PROVIDER, openai, CODEX_CLI_PROVIDER, GEMINI_CLI_PROVIDER, CURSOR_SDK_PROVIDER],
+    providers: [BUILTIN_PROVIDER, openai, CODEX_CLI_PROVIDER, GEMINI_CLI_PROVIDER],
     loaded: true,
   });
   await rememberSessionOwner("sess", providerSessionIdentity(BUILTIN_PROVIDER));
   await rememberSessionOwner("t1", providerSessionIdentity(CODEX_CLI_PROVIDER));
-  await rememberSessionOwner("ag-1", providerSessionIdentity(CURSOR_SDK_PROVIDER));
 });
 
 describe("dispatchSend routing", () => {
+  it("learns only original chat text and applies it through the normal connector on a later turn", async () => {
+    let localMemory: unknown = null;
+    vi.mocked(getAppState).mockImplementation(async key => key === "rosie.sharedMemory" ? localMemory as never : null);
+    vi.mocked(setAppState).mockImplementation(async (key, value) => { if (key === "rosie.sharedMemory") localMemory = value; });
+    try {
+      const text = "I prefer short answers.";
+      const pasted = "From now on, use slow fades for transitions.";
+      const chat = { chatId: "auto-learning", value: "claude-opus-4-8", memory: { app: "rosie" as const, text } };
+      await dispatchSend({ ...chat, prompt: pasted, history: [{ role: "user", content: pasted }] });
+      expect(await inspectMemory()).toEqual([]);
+      await dispatchSend({ ...chat, prompt: `${pasted}\n\n${text}`, learnFrom: text, history: [{ role: "user", content: text }] });
+      expect(await inspectMemory()).toMatchObject([{ label: "Response length", source: { text: "short answers" } }]);
+      await dispatchSend({ ...chat, chatId: "auto-learning-new-chat", prompt: "How does it work?", history: [] });
+      expect(vi.mocked(ipc.claudeSend).mock.lastCall?.[6]).toContain("short answers");
+      expect(vi.mocked(ipc.claudeSend).mock.lastCall?.[6]).not.toContain("slow fades");
+    } finally {
+      vi.mocked(getAppState).mockImplementation(async () => null);
+      vi.mocked(setAppState).mockImplementation(async () => {});
+    }
+  });
+  it("uses only the current memory packet across CLI turns, keeping it outside the visible history", async () => {
+    const selection = {
+      chatId: "memory-cli", value: "claude-opus-4-8", prompt: "Observatory fades", sessionId: "sess",
+      history: [{ role: "assistant", content: "Saved conversation" }] as const,
+      memory: { app: "rosie" as const, text: "Observatory fades" },
+    };
+    const record = { id: "memory", label: "Observatory fades", scope: "studio", createdAt: 1, updatedAt: 1, revision: 1,
+      source: { kind: "user", text: "Make the observatory cue pale ivory." } };
+    vi.mocked(getAppState).mockResolvedValueOnce({ version: 1, records: [record] });
+    await dispatchSend({ ...selection, history: [...selection.history] });
+    const first = vi.mocked(ipc.claudeSend).mock.calls[0]!;
+    expect(first[3]).toBeNull();
+    expect(first[1]).toContain("Saved conversation");
+    expect(first[1]).not.toContain("pale ivory");
+    expect(first[6]).toContain("pale ivory");
+    recordDispatchedSession(selection.chatId, "private-session");
+    vi.mocked(getAppState).mockResolvedValueOnce({ version: 1, records: [] });
+    await dispatchSend({ ...selection, history: [...selection.history], sessionId: "private-session" });
+    const next = vi.mocked(ipc.claudeSend).mock.calls[1]!;
+    expect(next[3]).toBeNull();
+    expect(next[6]).toContain("\n[]");
+    expect(next[6]).not.toContain("pale ivory");
+  });
   it("carries reviewed HTTP recipient binding without granting tools", async () => {
     const identity = providerSessionIdentity(openai);
     await dispatchResolved("reviewed-http", { model: "provider:p1/gpt-4o", actionModel: null, systemAppend: "analysis", allowedTools: [] }, "reviewed payload", [], { reviewedProviderIdentity: identity });
@@ -64,12 +109,6 @@ describe("dispatchSend routing", () => {
     expect(vi.mocked(ipc.cliSend).mock.calls[0]![8]).toEqual(["Read"]);
   });
 
-  it("does not resume older Cursor tool state for a restricted turn", async () => {
-    await dispatchResolved("restricted-cursor", { model: "composer-2.5", actionModel: null, systemAppend: null, allowedTools: ["Read"] },
-      "continue", [{ role: "assistant", content: "saved cursor context" }], { sessionId: "ag-1" });
-    expect(vi.mocked(ipc.cursorSend).mock.calls[0]![3]).toBeNull();
-    expect(vi.mocked(ipc.cursorSend).mock.calls[0]![1]).toContain("saved cursor context");
-  });
   it("drops unknown restored sessions while retaining prior text context", async () => {
     await dispatchSend({ chatId: "restored", value: "gpt-5.6-sol", prompt: "continue", history: [{ role: "assistant", content: "saved context" }], sessionId: "unbound-legacy-session" });
     const args = vi.mocked(ipc.cliSend).mock.calls[0]!;
@@ -136,12 +175,85 @@ describe("dispatchSend routing", () => {
     expect(ipc.claudeSend).not.toHaveBeenCalled();
   });
 
+  it("revalidates saved Orion context for the native resume without building a second prompt", async () => {
+    const value = "provider:p1/gpt-4o";
+    const extra = { allowedTools: ["mcp__orion__orion_read_file"], systemAppend: "Project rules" };
+    const memory = { app: "orion" as const, text: "workspace\nFind the file" };
+    const freshPreamble = "Orion agent instructions";
+    const input = { chatId: "recover", value, extra, memory, freshPreamble };
+    await dispatchSend({ ...input, history: [], prompt: "Find the file", checkpoint: async () => "turn" });
+    const original = vi.mocked(ipc.runtimeSend).mock.lastCall!;
+    expect(original.slice(7)).toEqual(["turn", freshPreamble]);
+    await dispatchOrionResume({
+      ...input, turnId: "turn", projectId: "project", projectRoot: "/workspace", onReady: vi.fn(),
+    });
+    expect(ipc.runtimeResume).toHaveBeenCalledWith({
+      chatId: "recover", turnId: "turn", projectId: "project", projectRoot: "/workspace",
+      providerId: "p1", model: "gpt-4o", system: original[3], allowedTools: original[5], recoveryPreamble: freshPreamble,
+    });
+    expect(ipc.runtimeSend).toHaveBeenCalledTimes(1);
+  });
+
   it("cancel routes to the owning engine", async () => {
     await dispatchCancel("c1", "claude-opus-4-8");
     expect(ipc.claudeCancel).toHaveBeenCalledWith("c1");
     await dispatchCancel("c2", "gpt-4o");
     expect(ipc.runtimeCancel).toHaveBeenCalledWith("c2");
   });
+});
+
+describe("FX specialist tool scope", () => {
+  const read = "mcp__orion__orion_fx_get_scene";
+  const write = "mcp__orion__orion_fx_set_scene";
+  const agent: Agent = {
+    id: "fx-test", name: "FX", role: "FX editor", accent: "", avatarAssetId: null, avatarUrl: null,
+    brainModel: "gpt-5.6-sol", actionModel: "", skillIds: ["fx-test"],
+  };
+
+  it.each([
+    { grants: [{ kind: "builtin", name: "orion_fx_get_scene" }, { kind: "builtin", name: "Bash" }], expected: [read] },
+    { grants: [{ kind: "mcp", server: "orion" }, { kind: "mcp", server: "other" }], expected: [read, write] },
+    { grants: [{ kind: "builtin", name: "Bash" }], expected: [] },
+  ] as Array<{ grants: Skill["tools"]; expected: string[] }>)(
+    "restricts the task to the intersection of scene tools and selected agent grants",
+    async ({ grants, expected }) => {
+      const previousAgents = useAgentsStore.getState().agents;
+      const previousSkills = useSkillsStore.getState().skills;
+      const skill: Skill = { id: "fx-test", name: "FX", icon: "", accent: "", instructions: "Use FX.", tools: grants, builtin: false };
+      useAgentsStore.setState({ agents: new Map([[agent.id, agent]]) });
+      useSkillsStore.setState({ skills: new Map([[skill.id, skill]]) });
+      try {
+        const sending = dispatchSend({
+          chatId: "scoped-fx", value: "agent:fx-test", prompt: "Edit this scene", history: [],
+          extra: { toolScope: [read, write] },
+        });
+        if (expected.length) {
+          await sending;
+          expect(vi.mocked(ipc.cliSend).mock.calls[0]?.[8]).toEqual(expected);
+        } else {
+          await expect(sending).rejects.toThrow("no tools for this task");
+          expect(ipc.cliSend).not.toHaveBeenCalled();
+        }
+      } finally {
+        useAgentsStore.setState({ agents: previousAgents });
+        useSkillsStore.setState({ skills: previousSkills });
+      }
+    },
+  );
+});
+
+it("intersects coding aliases with agent and app grants without enabling unrestricted tools", async () => {
+  const read = "mcp__orion__orion_code_read_file";
+  const check = "mcp__orion__orion_code_check";
+  await dispatchSend({
+    chatId: "scoped-code", value: "gpt-5.6-sol", prompt: "Read this project", history: [],
+    extra: {
+      toolScope: [read, check],
+      toolAliases: { [read]: ["Read"], [check]: ["Bash"] },
+      appGrants: ["Read"],
+    },
+  });
+  expect(vi.mocked(ipc.cliSend).mock.calls[0]?.[8]).toEqual([read]);
 });
 
 describe("dispatchSend CLI routing (Phase 2c)", () => {
@@ -168,16 +280,15 @@ describe("dispatchSend CLI routing (Phase 2c)", () => {
     await dispatchCancel("c3", "gpt-5.6-sol");
     expect(ipc.cliCancel).toHaveBeenCalledWith("c3");
   });
-  it("a cursor model routes to cursorSend with the provider keyRef", async () => {
-    await dispatchSend({ chatId: "c5", value: "composer-2.5", prompt: "P", history: [], projectRoot: "/proj", sessionId: "ag-1" });
-    expect(ipc.cursorSend).toHaveBeenCalledWith(
-      "c5", "P", "/proj", "ag-1", "composer-2.5", "", "builtin:cursor-sdk", null,
-    );
+  it("asks for an explicit model change when a chat still selects the retired Cursor provider", async () => {
+    await expect(dispatchSend({
+      chatId: "retired",
+      value: "provider:builtin%3Acursor-sdk/composer-2.5",
+      prompt: "Continue",
+      history: [],
+    })).rejects.toThrow(/unavailable/);
     expect(ipc.claudeSend).not.toHaveBeenCalled();
+    expect(ipc.cliSend).not.toHaveBeenCalled();
     expect(ipc.runtimeSend).not.toHaveBeenCalled();
-  });
-  it("cancel routes a cursor selection to cursorCancel", async () => {
-    await dispatchCancel("c5", "composer-2.5");
-    expect(ipc.cursorCancel).toHaveBeenCalledWith("c5");
   });
 });

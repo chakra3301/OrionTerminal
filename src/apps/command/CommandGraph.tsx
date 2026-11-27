@@ -167,7 +167,7 @@ export function CommandGraph({
                     y={4}
                     fontSize={11}
                     fill={active ? "#e6f4ec" : "#9ab0a8"}
-                    style={{ pointerEvents: "none", fontFamily: "Space Grotesk, sans-serif" }}
+                    style={{ pointerEvents: "none", fontFamily: "var(--f-display)" }}
                   >
                     {(g?.title ?? n.id).slice(0, 42)}
                   </text>

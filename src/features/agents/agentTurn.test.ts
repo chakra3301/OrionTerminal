@@ -71,9 +71,17 @@ describe("shared agent turn lifecycle", () => {
     mocks.send.mockImplementation(async () => exit(9));
     await expect(runAgentTurn(args)).rejects.toThrow("code 9");
   });
-  it("includes preceding history when starting a new CLI session", async () => {
+  it("rejects an unconfirmed reply when a saved scene needs a confirmed result", async () => {
+    mocks.send.mockImplementation(async () => {
+      mocks.listeners.get("claude:event")?.({ payload: { chatId: args.chatId, event: { type: "assistant", message: { content: [{ type: "text", text: "Partial text" }] } } } });
+      exit();
+    });
+    await expect(runAgentTurn(args, { requireResult: true })).rejects.toThrow("before confirming the reply");
+  });
+  it("passes history once to the dispatcher, which owns CLI transcript formatting", async () => {
     mocks.send.mockImplementation(async () => exit());
     await runAgentTurn({ ...args, history: [{ role: "user", content: "original request" }, { role: "assistant", content: "original answer" }, ...args.history] });
-    expect(mocks.send.mock.calls[0]![0].prompt).toContain("original answer");
+    expect(mocks.send.mock.calls[0]![0].prompt).toBe("build it");
+    expect(mocks.send.mock.calls[0]![0].history[1].content).toBe("original answer");
   });
 });

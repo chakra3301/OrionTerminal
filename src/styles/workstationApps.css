@@ -102,21 +102,7 @@
 :root body .xd-layer-row { line-height: 1.5; }
 :root body .xd-tool.active { background: var(--work-selected); }
 
-:root body .hm-shell {
-  --bg-0: var(--work-panel);
-  --bg-1: var(--work-panel);
-  --bg-2: var(--work-raised);
-  --bg-3: color-mix(in srgb, var(--work-text) 4%, var(--work-panel));
-  --bg-4: color-mix(in srgb, var(--work-text) 7%, var(--work-panel));
-  --bg-5: color-mix(in srgb, var(--work-text) 10%, var(--work-panel));
-  --line: var(--work-line);
-  --txt: var(--work-text);
-  --txt-2: var(--work-secondary);
-  --txt-3: var(--work-muted);
-  --txt-4: var(--work-secondary);
-  background: var(--bg-0);
-}
-:root body .hm-bar { clip-path: none; background: var(--bg-1); gap: 12px; height: auto; min-height: 50px; flex-wrap: wrap; padding: 10px 16px; }
+:root body .hm-bar { clip-path: none; gap: 12px; height: auto; min-height: 50px; flex-wrap: wrap; padding: 10px 16px; }
 :root body .hm-brand h1, :root body .hm-brand h1 b { font-weight: 500; letter-spacing: .01em; }
 :root body .hm-brand h1 { color: var(--txt); }
 :root body .hm-stat .sl { font-family: var(--f-display); font-size: 11px; text-transform: none; letter-spacing: 0; }
@@ -127,7 +113,6 @@
 :root body .hm-acard.s-working::after { content: none; }
 :root body .hm-floor-empty { color: var(--txt-2); }
 
-:root body .cc-root { --cc-line: var(--work-line); }
 :root body :is(.cc-rail, .cc-main-head, .cc-aside, .cc-composer) { border-color: var(--work-line); }
 :root body :is(.cc-node.active, .cc-chan.active) { background: var(--work-selected); }
 :root body .cc-main-head .title { font-size: 15px; font-weight: 500; }

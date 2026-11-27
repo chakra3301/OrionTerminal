@@ -8,10 +8,5 @@ export const archivesClaude = {
     "suggest tags. Warm, concise (1–3 sentences).",
   openingLine:
     "Ready when you are. Ask about your notes, journal, or media.",
-  suggestionChips: [
-    "Summarize today's notes",
-    "Find linked ideas",
-    "Suggest tags",
-    "What did I journal last week?",
-  ],
+  suggestionChips: [],
 };

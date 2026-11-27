@@ -49,6 +49,22 @@ beforeEach(() => {
   useXDesign.getState().hydrate(emptyDoc());
 });
 
+it("reuses an already-committed design ID when a task loses the save acknowledgement", async () => {
+  const id = interruptedReceipt.projectId;
+  const draft = emptyDoc();
+  vi.mocked(db.setXDesignStateAtomic).mockImplementationOnce(async writes => {
+    for (const { key, value } of writes) mem.set(key, value);
+    throw new Error("Lost commit acknowledgement");
+  });
+  await expect(useXDProjects.getState().saveNewDesign("Website", draft, id)).rejects.toThrow("Lost commit acknowledgement");
+  const edited = { ...draft, htmlArtifact: { version: 1 as const, title: "Newer page", html: "<h1>Edited</h1>", open: false } };
+  mem.set(`xdesign.project.${id}`, edited);
+  expect(await useXDProjects.getState().saveNewDesign("Website", draft, id)).toBe(id);
+  expect(useXDProjects.getState().registry).toMatchObject([{ id, name: "Website" }]);
+  expect(await loadDoc(id)).toEqual(edited);
+  expect(db.setXDesignStateAtomic).toHaveBeenCalledTimes(1);
+});
+
 describe('interrupted project recovery', () => {
   beforeEach(() => { useXDProjects.setState({ ready: true }); });
   it('reopens the existing staged identity using the current database registry without copying or losing another window’s project', async () => {
@@ -481,11 +497,11 @@ describe("xdesign projectsStore", () => {
     await useXDProjects.getState().openProject(old);
     const snapshot = useXDesign.getState().shapes;
     const invalid = { pages: "broken" }; mem.set(`xdesign.project.${bad}`, invalid);
-    const clear = vi.spyOn(useFxAssist.getState(), "clear");
+    const selectThread = vi.spyOn(useFxAssist.getState(), "selectThread");
     try {
       await expect(useXDProjects.getState().openProject(bad)).rejects.toThrow(/invalid or unsupported/);
-      expect(clear).not.toHaveBeenCalled();
-    } finally { clear.mockRestore(); }
+      expect(selectThread).not.toHaveBeenCalled();
+    } finally { selectThread.mockRestore(); }
     expect(useXDProjects.getState().activeId).toBe(old); expect(useXDesign.getState().shapes).toBe(snapshot);
     expect(mem.get(`xdesign.project.${bad}`)).toBe(invalid);
   });

@@ -1,0 +1,9 @@
+{
+  "source": "sword-chakra.glb",
+  "sha256": "856b8e0035821f174fa4b2e0c587452b76d2a60b01adc5da115b62fd9b4e3acd",
+  "sourceTriangles": 1960733,
+  "triangles": 19999,
+  "vertices": 12634,
+  "normalizedAttributeError": 0.0004867259704042226,
+  "algorithm": "installed meshoptimizer simplifyWithAttributes, normal weight .02, target 20k triangles / .004 error, Prune/Permissive"
+}

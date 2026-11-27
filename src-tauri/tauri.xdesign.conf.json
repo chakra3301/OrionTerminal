@@ -1,0 +1,113 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "XDesign",
+  "mainBinaryName": "xdesign",
+  "identifier": "com.lucaorion.xdesign",
+  "build": {
+    "beforeDevCommand": "npm run xdesign:web",
+    "devUrl": "http://127.0.0.1:1451/xdesign.html",
+    "beforeBuildCommand": "npm run xdesign:build-web",
+    "frontendDist": "../dist-xdesign"
+  },
+  "app": {
+    "macOSPrivateApi": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "XDesign",
+        "url": "xdesign.html",
+        "width": 1320,
+        "height": 860,
+        "minWidth": 900,
+        "minHeight": 600,
+        "center": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": {
+          "x": 14,
+          "y": 15
+        },
+        "transparent": true,
+        "windowEffects": {
+          "effects": [
+            "sidebar"
+          ],
+          "state": "active"
+        }
+      }
+    ],
+    "security": {
+      "capabilities": [
+        {
+          "$schema": "../gen/schemas/desktop-schema.json",
+          "identifier": "xdesign",
+          "description": "XDesign standalone main window",
+          "windows": [
+            "main"
+          ],
+          "permissions": [
+            "core:default",
+            "core:window:default",
+            "core:window:allow-set-size",
+            "core:window:allow-inner-size",
+            "core:event:default",
+            "core:event:allow-listen",
+            "core:event:allow-unlisten",
+            "opener:default",
+            "opener:allow-open-path",
+            "dialog:default",
+            "dialog:allow-open",
+            "dialog:allow-save",
+            "dialog:allow-confirm",
+            "dialog:allow-message",
+            "sql:default",
+            "sql:allow-load",
+            "sql:allow-execute",
+            "sql:allow-select",
+            "sql:allow-close",
+            "core:window:allow-start-dragging",
+            "core:window:allow-toggle-maximize",
+            "core:window:allow-set-theme",
+            "core:menu:default",
+            "opener:allow-reveal-item-in-dir"
+          ]
+        }
+      ],
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$APPDATA/assets/**",
+          "$APPDATA/com.lucaorion.xdesign/assets/**"
+        ]
+      }
+    }
+  },
+  "bundle": {
+    "targets": [
+      "app"
+    ],
+    "category": "Graphics and Design",
+    "shortDescription": "XDesign \u2014 an Orion Studio app",
+    "icon": [
+      "icons-xdesign/icon.icns"
+    ],
+    "resources": [
+      "../LICENSE",
+      "../NOTICE",
+      "../THIRD_PARTY_NOTICES.md",
+      "../THIRD_PARTY_LICENSES",
+      "../THIRD_PARTY_SOURCES",
+      "../resources/distribution-license-manifest.json",
+      "../dist-xdesign/licenses"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "xdesign"
+        ],
+        "name": "XDesign Project",
+        "role": "Editor"
+      }
+    ]
+  }
+}

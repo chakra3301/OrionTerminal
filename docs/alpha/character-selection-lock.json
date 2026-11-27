@@ -1,0 +1,556 @@
+{
+  "schemaVersion": 1,
+  "status": "owner-approved-locked",
+  "approvedAt": "2026-11-12T22:05:39+00:00",
+  "ownerInstruction": "okay thats it lets finialize all of the entries for character select and lock it in",
+  "branch": "validation/alpha-2026-09-14",
+  "scope": "All five standalone character-selection entrances and their existing reduced-motion bypass. Choreography and runtime bytes are unchanged by this approval.",
+  "integrationStatus": "Standalone prototype; complete welcome approval, retargeting to accepted Studio Dev rigs and native integration/acceptance remain pending.",
+  "sourceDirectory": "/Users/lucaorion/Orion_Terminal-worktrees/logs/welcome-prototype",
+  "entryPoint": "welcome-v1.html?models=%2Fmodels-v2",
+  "activeJesterConcept": "crash",
+  "companions": [
+    {
+      "id": "rosie",
+      "name": "R.O.S.I.E",
+      "entrance": "Original gather, energy release and inverted impact",
+      "preserve": "Original Standing 2H Magic Area Attack 02 selection performance, unchanged."
+    },
+    {
+      "id": "suki",
+      "name": "S.U.K.I",
+      "entrance": "Great-sword slash and red smoke skull rush",
+      "endSeconds": 2.6,
+      "preserve": "Orion sword; supplied Salazar skull pitched 20 degrees downward; red smoke with hollow gaps; depth-to-camera rush; 1.49 s impact, split and glyph dither. Preserve CC BY 4.0 attribution."
+    },
+    {
+      "id": "mxshy",
+      "name": "M.X.S.H.Y",
+      "entrance": "Cast, growing pink jelly mushroom and burst",
+      "endSeconds": 3.55,
+      "preserve": "Staged stem/cap/collar growth, textured translucent jelly tissue and dew; 2.32 s burst. Floating glyph spores and foreground glyph particles remain removed."
+    },
+    {
+      "id": "ang3l",
+      "name": "A.N.G.3.L",
+      "entrance": "Immediate flip, anime ground rupture, Orion sword rain and post-smash warning",
+      "endSeconds": 3.73,
+      "preserve": "2.07 s landing; eight varied sword strikes at 2.08–2.39 s; warning from 2.53 s during inverted impact/glyph breakup. No opening warning pause or circular reveal."
+    },
+    {
+      "id": "jester",
+      "name": "J.E.S.T.E.R",
+      "entrance": "Fake Crash with hard signal damage, dramatic body lag and pixel arcade",
+      "endSeconds": 5.0,
+      "preserve": "Whole-body hold/repeat/rewind/catch-up at 0.58–3.24 s; Orion Studio error windows, 12 pixel-art types/16 sprites; final kick contact at 3.48 s with 120 ms hit-stop, shards and glyph breakup."
+    }
+  ],
+  "archivePolicy": "Full preview including dormant historical concepts/assets for reproducibility. Only the entrances listed above are approved. Model symlinks are stored as actual file contents; browser test traces are excluded.",
+  "files": [
+    {
+      "path": "angel-flight-fx.js",
+      "bytes": 12490,
+      "sha256": "a35bcd47b4d91ef9da30acfa3ed37599e2247f6ad060c17bc3fed58686b42a30"
+    },
+    {
+      "path": "angel-flight-motion.js",
+      "bytes": 4437,
+      "sha256": "daa7d33f99a190e9fd19342d995f8dac982ba8197199dd64b4e183dc8b8f05a6"
+    },
+    {
+      "path": "angel-ground-impact.js",
+      "bytes": 9168,
+      "sha256": "ce8fa798da4b20c329989fdcdadcfe9e4946aef02374be65402163ac014ddd4b"
+    },
+    {
+      "path": "angel-impact-atmosphere.js",
+      "bytes": 8402,
+      "sha256": "842f18461e07671a7dd2e67a85423b788f2ef0c6632e4a906a65800c843794d9"
+    },
+    {
+      "path": "angel-moment.js",
+      "bytes": 12970,
+      "sha256": "71479f65de206fdb6fec71c6c00163d7457279544a4d805e470efd0a5a29b614"
+    },
+    {
+      "path": "angel-stone-surface.js",
+      "bytes": 7103,
+      "sha256": "378bf54ee63c12a5e6ed6e1c73bce6f01aff1414b5188496733614e9010a53dc"
+    },
+    {
+      "path": "angel-sword-rain.js",
+      "bytes": 9589,
+      "sha256": "a2685c7fb1f6697a0e1a1c6ddd2ee7085478492a36ce2c1f26c8ebdbc712b6b8"
+    },
+    {
+      "path": "angel-warning-art.js",
+      "bytes": 3151,
+      "sha256": "163364fe6f7771db0d8517149565b8ef2dae264e48e299fd56afc117176ac987"
+    },
+    {
+      "path": "files/boot-end.png",
+      "bytes": 291650,
+      "sha256": "fd82288e913825e05562a1e858c14501ff9324d8b1eca08f0a68524b09056363"
+    },
+    {
+      "path": "files/boot-logo.glb",
+      "bytes": 22796,
+      "sha256": "3c63bed9927941348b8a7ef2fa821a8e2f2a8529ebb839de6b226e3f6d87a755"
+    },
+    {
+      "path": "files/cards/ang3l-clean.webp",
+      "bytes": 199064,
+      "sha256": "0267551355cff6a6b3222aefade7c0895535453973f055aad80ec205ecf30163"
+    },
+    {
+      "path": "files/cards/ang3l.json",
+      "bytes": 1813,
+      "sha256": "90a17f91d8d7df3291ae971a86a2eb3ad7dbb74a45d76a30b7c704e230ce2446"
+    },
+    {
+      "path": "files/cards/ang3l.webp",
+      "bytes": 225068,
+      "sha256": "aefc983976b2504d3eb981ccddf4180335c0f9ebf993cbcf8b5ed9c15f1a5ad3"
+    },
+    {
+      "path": "files/cards/jester-clean.webp",
+      "bytes": 570614,
+      "sha256": "92aed362f10f6e4ffbd4a7680852acf66c108407c21628d4b366570d188557d4"
+    },
+    {
+      "path": "files/cards/jester.json",
+      "bytes": 1412,
+      "sha256": "17a7eef82185589e70c0098c6510e4e0ba77a30f3449b4e18f098a3e48735ae0"
+    },
+    {
+      "path": "files/cards/jester.webp",
+      "bytes": 594612,
+      "sha256": "d2efed48f7679c1a83292edb05ab250f7edf6d9a8234d4a2062c2c2e6760279f"
+    },
+    {
+      "path": "files/cards/mxshy-clean.webp",
+      "bytes": 213338,
+      "sha256": "cfd7de115641ca2feccd160c40421f959b6aaf944fe71381f6d253789753cc27"
+    },
+    {
+      "path": "files/cards/mxshy.json",
+      "bytes": 1815,
+      "sha256": "b95e59434108f5fe914376e991732c084be498ee75e897caf90da2319edfc3c8"
+    },
+    {
+      "path": "files/cards/mxshy.webp",
+      "bytes": 242686,
+      "sha256": "9455843db3f53d9f3a8a7c6af5a16e9cac0283a32e85b313e2c9aa96b920ec63"
+    },
+    {
+      "path": "files/cards/rosie-clean.webp",
+      "bytes": 251018,
+      "sha256": "5a9454b6992556b9adf3817ba44bc954f8dab096accf8c6359bce27eb0e8f500"
+    },
+    {
+      "path": "files/cards/rosie.json",
+      "bytes": 1810,
+      "sha256": "b3c0c17a8398c9e2b07b7833fcb76c39d27860cecad6d92fc0de79372a6b5801"
+    },
+    {
+      "path": "files/cards/rosie.webp",
+      "bytes": 284052,
+      "sha256": "c278993fa34beae8120c267cf762883ff2a33ea3f7b0a77c672b0580adf6396b"
+    },
+    {
+      "path": "files/cards/suki-clean.webp",
+      "bytes": 189834,
+      "sha256": "6d5b46e6c9d800fefd6855daa216c5b16760bbb5e447c0b805f0ece2c3d157df"
+    },
+    {
+      "path": "files/cards/suki.json",
+      "bytes": 1818,
+      "sha256": "3409ff90a9bff4146dcb545ccc32cda9092e856163a02c851a15ddcb020bfe5a"
+    },
+    {
+      "path": "files/cards/suki.webp",
+      "bytes": 215996,
+      "sha256": "7ef675c7fcf4ae43d98ccfba2564be116087fe9686963bf3018a7805875fccfc"
+    },
+    {
+      "path": "files/jbm-400.woff2",
+      "bytes": 21168,
+      "sha256": "14425ba9c695763c1547f48a206b7aa60350a33ae23de09f0407877f3fcd89eb"
+    },
+    {
+      "path": "files/jbm-500.woff2",
+      "bytes": 21832,
+      "sha256": "cb182feeed4d798ff6961d3c79f7026279448fca0676438aaecb21f3fc39553a"
+    },
+    {
+      "path": "files/jsm/environments/RoomEnvironment.js",
+      "bytes": 4960,
+      "sha256": "55f466192cc84298755a424c5e040345006b2ee1455589b3b54126c2ea4123f4"
+    },
+    {
+      "path": "files/jsm/libs/draco/draco_decoder.js",
+      "bytes": 512465,
+      "sha256": "8625489da79a805f4f2a7d511c3e52d8b4085608a9d2a4d5f4f9de5db0aea04f"
+    },
+    {
+      "path": "files/jsm/libs/draco/draco_decoder.wasm",
+      "bytes": 192420,
+      "sha256": "a680d927bed9cb864ddbd63521868891af2bfbe755092761b4837487618df8ac"
+    },
+    {
+      "path": "files/jsm/libs/draco/draco_wasm_wrapper.js",
+      "bytes": 58456,
+      "sha256": "8bb2952d2ba7d67e1414f8df819410cb0434a666be53f671fff75f68843d76f6"
+    },
+    {
+      "path": "files/jsm/libs/meshopt_decoder.module.js",
+      "bytes": 29256,
+      "sha256": "d428e73a000057c6c94bfcedc3412d0c2dc14ca8800e88553aab05113ad2bf19"
+    },
+    {
+      "path": "files/jsm/loaders/DRACOLoader.js",
+      "bytes": 17791,
+      "sha256": "3a47ab26ee5bff3e283483b6a0d9d8474d73175369facf2d497dd19a451e482f"
+    },
+    {
+      "path": "files/jsm/loaders/GLTFLoader.js",
+      "bytes": 114959,
+      "sha256": "97642d720f16cc9a0c9844934198e4d0c023bea8e89576d0f7545d03b2d103d2"
+    },
+    {
+      "path": "files/jsm/utils/BufferGeometryUtils.js",
+      "bytes": 35539,
+      "sha256": "d700b4c4584b9ff53a04692624d2363019f6d1df2978a207389168c6ae647a65"
+    },
+    {
+      "path": "files/jsm/utils/SkeletonUtils.js",
+      "bytes": 11535,
+      "sha256": "b1632a703206c3d830de9fcbe515696770d04b71a15ee6b50afa6d2c3298c86f"
+    },
+    {
+      "path": "files/sg-500.woff2",
+      "bytes": 13312,
+      "sha256": "1b1a8131d9edf975d9decee81e2f2bf504812f7a4f498e5500f28a613e22e64c"
+    },
+    {
+      "path": "files/sg-700.woff2",
+      "bytes": 12840,
+      "sha256": "35f8aec56cfd5cbfdb03cc68733a54a0b05bb3617ffcd5fd332badc0b045ca55"
+    },
+    {
+      "path": "files/suki-demon-mask.glb",
+      "bytes": 253584,
+      "sha256": "d0baa7b838dadd634da11839de84493f4c88605eaf0c5417db21fe28ff6aea7d"
+    },
+    {
+      "path": "files/suki-demon-mask.source.json",
+      "bytes": 801,
+      "sha256": "1e2a05f558f2b8213bded5ba950851ea793405dad0577f7a189a10f966fefbe9"
+    },
+    {
+      "path": "files/suki-salazar-skull.glb",
+      "bytes": 1193136,
+      "sha256": "1081e21670e7161a200aeda7090e98e71d218b92743bc4c1e77b444ddbf10193"
+    },
+    {
+      "path": "files/suki-salazar-skull.source.json",
+      "bytes": 887,
+      "sha256": "f62b50c722e3f8b83f17e76c68dcac4efd15f057fc9c2fca96fb06dee28a2240"
+    },
+    {
+      "path": "files/sword-chakra.glb",
+      "bytes": 4469580,
+      "sha256": "856b8e0035821f174fa4b2e0c587452b76d2a60b01adc5da115b62fd9b4e3acd"
+    },
+    {
+      "path": "files/sword-rain-lod.glb",
+      "bytes": 544428,
+      "sha256": "00f4a2028cc60c7b1d40fdc3dfff73d28d4e5db193ed2f2389953bd87a3abc15"
+    },
+    {
+      "path": "files/sword-rain-lod.json",
+      "bytes": 378,
+      "sha256": "ac23439f5cc09970e4599cd275816bf79b3ffdfdb878c4c79adc58481a70bafd"
+    },
+    {
+      "path": "files/three.core.js",
+      "bytes": 1427497,
+      "sha256": "368dc78835287709a48939e8eb9a7a61d0732098bdf916e56840d458aae9ccf3"
+    },
+    {
+      "path": "files/three.module.js",
+      "bytes": 648961,
+      "sha256": "61134198639a10885daf893fb29669ca26386e2a4cde76e8399f51e329f741f2"
+    },
+    {
+      "path": "files/wp-stock.jpg",
+      "bytes": 283567,
+      "sha256": "f67e12f16c2ec6a37f68de233cae0dc3235d8c57eee24b75f0f8dfb8269d147b"
+    },
+    {
+      "path": "jester-card-art.js",
+      "bytes": 4313,
+      "sha256": "6908c37d0f21fef040a511a6b56ebfc72f6c88521e2753300a829d108aa8cc0c"
+    },
+    {
+      "path": "jester-card-fx.js",
+      "bytes": 8156,
+      "sha256": "f2f1c65916ddaa206ff8d9c7b06ae650c1d594e7d7f8d22ae2c9a2d2bce3f152"
+    },
+    {
+      "path": "jester-chain-motion.js",
+      "bytes": 9790,
+      "sha256": "aa8f45e03b702c3ab27d97a16df7b2360cb092777a3735ea38adfad117dd12a4"
+    },
+    {
+      "path": "jester-concept-motion.js",
+      "bytes": 2892,
+      "sha256": "d9e26344ba3e72096ba17461a8725a1b829e6f532f3238d6a10b283d264d3b91"
+    },
+    {
+      "path": "jester-concept-props.js",
+      "bytes": 6664,
+      "sha256": "39999c4872e2ea6e23adf0d09adbf37608437f61681b5466a391577d282ea48c"
+    },
+    {
+      "path": "jester-concepts.js",
+      "bytes": 9127,
+      "sha256": "8b445e274e76708f4e40c2319019c3e29aaa5b2ab156104ddb5dbd59fefb5d31"
+    },
+    {
+      "path": "jester-crash-damage.js",
+      "bytes": 2361,
+      "sha256": "fad78614d80eac1d54d55f95824f1686331cf46a2c937c06deac0e44cb85118f"
+    },
+    {
+      "path": "jester-crash-fx.js",
+      "bytes": 7878,
+      "sha256": "8172fc17f7a24b76aefead63aa8d676b970f8a6d40ebfff75a1d8ba51a14987d"
+    },
+    {
+      "path": "jester-crash-review.js",
+      "bytes": 4430,
+      "sha256": "10a477a3b67c36a66eaf6903b6c26a3c3e915ff871571d38bae4e8e994609720"
+    },
+    {
+      "path": "jester-crash-signal.js",
+      "bytes": 1515,
+      "sha256": "f4c0342a6d25ec8eb130a7713a0306e7a33823afd53f48a20970f7b716ce90a9"
+    },
+    {
+      "path": "jester-crash-windows.js",
+      "bytes": 5212,
+      "sha256": "e18ff7ebb549ef352ab7ae32bd0ff7bdcb9835fa20e717c0887299d2ee8b0eae"
+    },
+    {
+      "path": "jester-hand-rest.js",
+      "bytes": 1459,
+      "sha256": "7d28934e6d7f8e7c66ba7e1dd194a97af51057704b0b58e2ff0bcb3db7b786c0"
+    },
+    {
+      "path": "jester-magic-motion.js",
+      "bytes": 2365,
+      "sha256": "b906aa893c0f0237e687e4ba1ce5a8e6ba64282ef1480dbf27e29701ff6a93aa"
+    },
+    {
+      "path": "jester-moment.js",
+      "bytes": 7606,
+      "sha256": "f7295dcc5b7e66c0e076dad5e6086d0672cf873ac07e0a6bb9d0b5e3cd1ce40f"
+    },
+    {
+      "path": "jester-pixel-arcade.js",
+      "bytes": 7990,
+      "sha256": "c075ac3c1aaeb40fdf5faec485e8fdf695291ab52ae53d5e2cd67c9d159a6024"
+    },
+    {
+      "path": "jester-review.css",
+      "bytes": 3945,
+      "sha256": "8728245fb6d08a74ce014aff37af113b13a3325db07edc5d23ab06d0f659d9ca"
+    },
+    {
+      "path": "jester-review.js",
+      "bytes": 4852,
+      "sha256": "9d25c6c740c7abb44e7f55c6ef9396efab57439f66528b6f34576b18fc76344f"
+    },
+    {
+      "path": "jester-screen-effects.js",
+      "bytes": 6250,
+      "sha256": "8dcf931ad46b86cfe088461549d8079a3256864f64788cff4c0a3a1d58458cfc"
+    },
+    {
+      "path": "jiggle.js",
+      "bytes": 10860,
+      "sha256": "3af698d843d5399b900817297753ff258f614347b2aa44c63c96e64fa0f13d11"
+    },
+    {
+      "path": "models/ang3l.glb",
+      "bytes": 12920080,
+      "sha256": "10f1bed8b07c5759914cd53f696ccb869c05ef20faf6d367c207cfd0bd8cb017",
+      "resolvedSource": "/Users/lucaorion/Orion_Terminal-worktrees/logs/companion-src/ang3l.glb"
+    },
+    {
+      "path": "models/jester.glb",
+      "bytes": 17390012,
+      "sha256": "edcfa5e593929c9f13467254dc5b7ffe45d840e6958f78a44492cd0d9cde4691",
+      "resolvedSource": "/Users/lucaorion/Orion_Terminal-worktrees/logs/companion-src/jester.glb"
+    },
+    {
+      "path": "models/mxshy.glb",
+      "bytes": 15004064,
+      "sha256": "e2398a0a66e47562bae8691325c3325f7519619402657a80bfe35106f338a9d4",
+      "resolvedSource": "/Users/lucaorion/Orion_Terminal-worktrees/logs/companion-src/mxshy.glb"
+    },
+    {
+      "path": "models/rosie.glb",
+      "bytes": 12024620,
+      "sha256": "566243237ce120d262fdef0bb24e385008fe80bf9fce6e5bb0f4dc988c2fa79f",
+      "resolvedSource": "/Users/lucaorion/Orion_Terminal-worktrees/logs/companion-src/rosie.glb"
+    },
+    {
+      "path": "models/suki.glb",
+      "bytes": 13485268,
+      "sha256": "be89e149a2ca6b65dc61f1ab898887d90ad436df7d84abaf7e7a4e70df388923",
+      "resolvedSource": "/Users/lucaorion/Orion_Terminal-worktrees/logs/companion-src/suki.glb"
+    },
+    {
+      "path": "models-v2/ang3l.glb",
+      "bytes": 3693196,
+      "sha256": "4510b935d0b2fbed3bbeceb2ff66848ae8e36fdb0e66831b698cdc22e3933add",
+      "resolvedSource": "/Users/lucaorion/Orion_Terminal-worktrees/companions/public/characters/v2/ang3l.glb"
+    },
+    {
+      "path": "models-v2/jester.glb",
+      "bytes": 3488016,
+      "sha256": "eb39cf5b4ae5caa109031273e906ab010573f6286e156430ca4868f6e5b0fe25",
+      "resolvedSource": "/Users/lucaorion/Orion_Terminal-worktrees/companions/public/characters/v2/jester.glb"
+    },
+    {
+      "path": "models-v2/mxshy.glb",
+      "bytes": 3486836,
+      "sha256": "0567e94952b47255da8060fb7eb1780ddc08606a7d866373e8eee868a7a7f956",
+      "resolvedSource": "/Users/lucaorion/Orion_Terminal-worktrees/companions/public/characters/v2/mxshy.glb"
+    },
+    {
+      "path": "models-v2/rosie.glb",
+      "bytes": 2672160,
+      "sha256": "f097e04938020e7ea1ff6c6df15b4e2223e8aaff5ee9c40c9a3ec2a3f365aac8",
+      "resolvedSource": "/Users/lucaorion/Orion_Terminal-worktrees/companions/public/characters/v2/rosie.glb"
+    },
+    {
+      "path": "models-v2/suki.glb",
+      "bytes": 3445696,
+      "sha256": "ac1ce6dc4bea2afa8b565d0871bfe7ce56fac72ba8dd4bd785e6179d21a9c67a",
+      "resolvedSource": "/Users/lucaorion/Orion_Terminal-worktrees/companions/public/characters/v2/suki.glb"
+    },
+    {
+      "path": "motions-emp/ang3l.json",
+      "bytes": 3738429,
+      "sha256": "1489851301b608c99c033bc459720c0f7bca9e6574e9de78c6ae93a41737cd07"
+    },
+    {
+      "path": "motions-emp/jester.json",
+      "bytes": 5585850,
+      "sha256": "3b56516d201e7101491b92881427863c95cbe808534f84cbb12ae547cfa45bc3"
+    },
+    {
+      "path": "motions-emp/mxshy.json",
+      "bytes": 4739344,
+      "sha256": "08334ec414ee408dbc0e943f0a39043b6aa0b14828c4ed4a0a77d1a2bbef972b"
+    },
+    {
+      "path": "motions-emp/rosie.json",
+      "bytes": 4961722,
+      "sha256": "f3d10d006bf7638412041342bec3b34482b95ba72457fd31a612168edfd39a88"
+    },
+    {
+      "path": "motions-emp/suki.json",
+      "bytes": 4636216,
+      "sha256": "eddfa5aaf8cd579f4b48de55bccaade93f502d9cfb06296a2fd5564b3a5fb8fb"
+    },
+    {
+      "path": "motions-selection/ang3l.json",
+      "bytes": 1011327,
+      "sha256": "3652a128040448fba8df0ed73a27b0293ee6d206183c7a96f5e6b91d31e87fcc"
+    },
+    {
+      "path": "motions-selection/jester.json",
+      "bytes": 8494528,
+      "sha256": "709ba48408ad949396fab3f7e243029afdf6c995aa35305837d8d97d402981d7"
+    },
+    {
+      "path": "motions-selection/mxshy.json",
+      "bytes": 1071542,
+      "sha256": "0624d9f2e872d6d8b92a2de7ce1a6806c152c975eaadd3092001c71976f5a889"
+    },
+    {
+      "path": "motions-selection/provenance.json",
+      "bytes": 132852,
+      "sha256": "75d62dec98100143e720f1d691de798b4f2d54e8f033a2aa804c5564bc1f5cda"
+    },
+    {
+      "path": "motions-selection/suki.json",
+      "bytes": 2275539,
+      "sha256": "80734fdba32eeefe9bacb821b72724f7b35e3ab9fc931823ec32bc22a090616b"
+    },
+    {
+      "path": "mushroom-model.js",
+      "bytes": 15321,
+      "sha256": "2d768bfbfbb727fa8d401a2bea919c9bd79f72bf6dd8fddd2b59f4cea0247742"
+    },
+    {
+      "path": "references/mushroom/01-pink-sculpture.png",
+      "bytes": 69064,
+      "sha256": "c7cd6af0cd608f8ab07828d17a2c606b411f1d1e62ea803943636aa68398fa47"
+    },
+    {
+      "path": "references/mushroom/02-luminous-forest.png",
+      "bytes": 1233896,
+      "sha256": "00c109b433c681856a196709d9f1d8d23193414dc97271ed5f67d198a1e614f1"
+    },
+    {
+      "path": "references/mushroom/03-pink-caps.png",
+      "bytes": 203272,
+      "sha256": "8b735cb2c5400399e77c9f9754b147c27457f79801d191b8207cc7ce0435daf0"
+    },
+    {
+      "path": "selection-moments.js",
+      "bytes": 13449,
+      "sha256": "2752176b9c8f174c6a5b4d80b8e7903adbf9ecf6180fb00c1b9792e1bb110055"
+    },
+    {
+      "path": "sprites-test.html",
+      "bytes": 2183,
+      "sha256": "98577bfe07732bce620d1b3f738116121a4e3d3ae9dabc8855c8f608664b3bcf"
+    },
+    {
+      "path": "sprites.js",
+      "bytes": 28573,
+      "sha256": "0476d7323689f8edc9cc00d61405e2a5af84de600f8e5342b52dba6add749d78"
+    },
+    {
+      "path": "suki-skull-aura.js",
+      "bytes": 6310,
+      "sha256": "1bbb85b729af060998ecda6d54f51a7e2cda7cfe43b8848cdf0ac2f4c5d69e59"
+    },
+    {
+      "path": "suki-skull-model.js",
+      "bytes": 3538,
+      "sha256": "4e63af5147ee7713e286d9d391cafdbd632073e5ea9fc1e966dc3430f349b2d9"
+    },
+    {
+      "path": "suki-skull-smoke.js",
+      "bytes": 6705,
+      "sha256": "a91889488bbfba603fedec80df8875ce7c3d9484d34c78d458589b9ccb8d2f0e"
+    },
+    {
+      "path": "welcome-v1.html",
+      "bytes": 121461,
+      "sha256": "914ae032c1109f6094223eccfaac73be0a0690206aa9cba0e962fed09a8d4df1"
+    }
+  ],
+  "archive": {
+    "path": "/Users/lucaorion/output/orion-alpha/character-selection-lock-2026-11-12/orion-studio-character-entrances-2026-11-12.zip",
+    "bytes": 87799035,
+    "sha256": "aa7b8dee2bbd2b55b43da9971e7bf93a58e5086c0a780250b7f5e6c78169c48a"
+  }
+}

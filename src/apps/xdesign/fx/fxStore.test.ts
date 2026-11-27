@@ -5,8 +5,143 @@ import {
   emptyFxDoc,
   sanitizeScene,
 } from "./fxStore";
-import { emptyScene, defaultParams } from "./fxModel";
-import { fxEffect } from "./fxRegistry";
+import { emptyScene, defaultParams, type FxParamValue } from "./fxModel";
+import { FX_EFFECTS, fxEffect, fxLayerEffect } from "./fxRegistry";
+
+describe("reference revision compatibility", () => {
+  it("keeps saved blends while using suggested blends only for new layers", () => {
+    useFxStore.getState().addLayer("gradient");
+    expect(useFxStore.getState().scene.layers[0]!.blend).toBe("add");
+    const saved = sanitizeScene({...emptyScene(), layers: [
+      {id:"old", effectId:"gradient", name:"Saved", opacity:1, params:{renderVersion:2}},
+      {id:"explicit", effectId:"gradient", name:"Saved overlay", opacity:1, blend:"overlay", params:{renderVersion:2}},
+    ]});
+    expect(saved.layers.map(l=>l.blend??"normal")).toEqual(["normal","overlay"]);
+  });
+
+  it("backfills historical defaults without upgrading partially saved layers", () => {
+    for (const spec of FX_EFFECTS) {
+      for (const [renderVersion, previous] of [[1,spec.legacyParams],[2,spec.priorParams]] as const) {
+        if (!previous) continue;
+        const params:Record<string,FxParamValue> = renderVersion === 1 ? {} : {renderVersion};
+        const saved = sanitizeScene({...emptyScene(),layers:[{id:"saved",effectId:spec.id,name:spec.label,opacity:1,params}]}).layers[0]!;
+        expect(saved.params.renderVersion,spec.id).toBe(renderVersion);
+        for (const p of previous) {
+          if (p.key === "renderVersion" || spec.id === "ascii") continue;
+          expect(saved.params[p.key],`${spec.id} v${renderVersion} ${p.key}`).toEqual(p.default);
+        }
+      }
+    }
+  });
+
+  it("retains an explicitly authored current rendering version through hydration", () => {
+    for (const id of ["recursiveGrid","nebula3","miniBlur","gradient"]) {
+      useFxStore.getState().addLayer(id);
+    }
+    const before = snapshotFxDoc();
+    useFxStore.getState().hydrateFx(before);
+    expect(snapshotFxDoc().scene.layers.map(l=>[l.effectId,l.blend,l.params])).toEqual(before.scene.layers.map(l=>[l.effectId,l.blend,l.params]));
+  });
+
+  it("preserves authored Nebula 3 renders and gives new layers the refined mist", () => {
+    const saved = [1, 2, 3].map(renderVersion => ({
+      id: `saved-nebula-${renderVersion}`,
+      effectId: "nebula3",
+      name: "Saved Nebula 3",
+      opacity: 1,
+      params: { renderVersion, speed: .4, phase: .2 },
+    }));
+    useFxStore.getState().hydrateFx({ scene: { ...emptyScene(), layers: saved } });
+    useFxStore.getState().addLayer("nebula3");
+    const { layers } = snapshotFxDoc().scene;
+    saved.forEach((layer, index) => expect(layers[index]?.params).toMatchObject(layer.params));
+    expect(layers.at(-1)?.params).toMatchObject({ renderVersion: 4, speed: .25, phase: 0 });
+  });
+
+  it("keeps saved Noise Fill choices and exposes the new noise bases on new layers", () => {
+    const old = { id: "saved-noise", effectId: "noiseFill", name: "Saved noise", opacity: 1, params: { renderVersion: 4, kind: 3 } };
+    const previous = { ...old, id: "noise-v5", params: { renderVersion: 5, kind: 7 } };
+    useFxStore.getState().hydrateFx({ scene: { ...emptyScene(), layers: [old, previous] } });
+    useFxStore.getState().addLayer("noiseFill");
+    const [saved, savedV5, added] = useFxStore.getState().scene.layers;
+    expect(saved?.params).toMatchObject(old.params);
+    expect(savedV5?.params).toMatchObject(previous.params);
+    expect(fxLayerEffect(saved!)?.params.find(p => p.key === "kind")).toMatchObject({
+      options: ["Simplex", "FBM", "Ridged", "Value", "Cellular", "Turbulence"].map((label, value) => ({ label, value })),
+    });
+    expect(added?.params).toMatchObject({ renderVersion: 6, kind: 0, speed: .25, drift: 0, trackMouse: 0 });
+    expect(fxLayerEffect(added!)?.params.find(p => p.key === "kind")).toMatchObject({
+      options: expect.arrayContaining([{ value: 6, label: "Perlin" }, { value: 7, label: "Voronoi" }]),
+    });
+    useFxStore.getState().resetLayer(old.id);
+    useFxStore.getState().resetLayer(previous.id);
+    const reset = useFxStore.getState().scene.layers;
+    expect(reset[0]?.params).toMatchObject({ renderVersion: 4, kind: 0 });
+    expect(reset[1]?.params).toMatchObject({ renderVersion: 5, kind: 0 });
+  });
+
+  it("preserves saved Water Caustics motion and uses the revised motion for new layers", () => {
+    useFxStore.getState().hydrateFx({
+      scene: {
+        ...emptyScene(),
+        layers: [{
+          id: "previous-water",
+          effectId: "caustics",
+          name: "Water Caustics",
+          opacity: 1,
+          params: { renderVersion: 5, speed: 0.25, distortion: 0.8 },
+        }],
+      },
+    });
+    useFxStore.getState().addLayer("caustics");
+    const [saved, added] = snapshotFxDoc().scene.layers;
+    expect(saved?.params).toMatchObject({ renderVersion: 5, speed: 0.25, distortion: 0.8 });
+    expect(added?.params).toMatchObject({ renderVersion: 6, speed: 0.5, distortion: 0.25 });
+  });
+
+  it("keeps saved Interference Field renderers when resetting their controls", () => {
+    const saved = [1, 2, 3].map(renderVersion => ({
+      id: `saved-interference-${renderVersion}`,
+      effectId: "interference",
+      name: "Interference",
+      opacity: 1,
+      params: { renderVersion, speed: .6 },
+    }));
+    useFxStore.getState().hydrateFx({ scene: { ...emptyScene(), layers: saved } });
+    expect(useFxStore.getState().scene.layers.map(layer => layer.params)).toMatchObject(saved.map(layer => layer.params));
+    for (const layer of saved) useFxStore.getState().resetLayer(layer.id);
+    useFxStore.getState().addLayer("interference");
+    const layers = useFxStore.getState().scene.layers;
+    expect(layers.map(layer => layer.params.renderVersion)).toEqual([1, 2, 3, 4]);
+    expect(layers.at(-1)).toMatchObject({
+      name: "Interference Field",
+      params: { speed: .25, blend: 1, count: 4, spacing: [.5, .5], trackMouse: 0 },
+    });
+  });
+
+  it("keeps saved Light Trail renderers and uses the fluid wake for a new trail", () => {
+    const versions = [3, 4, 5, 6, 7, 8, 9, 10, 11];
+    useFxStore.getState().hydrateFx({
+      scene: {
+        ...emptyScene(),
+        layers: versions.map(renderVersion => ({
+          id: `saved-trail-${renderVersion}`,
+          effectId: "lightTrail",
+          name: "Light trail",
+          blend: "add",
+          opacity: 1,
+          params: { renderVersion, persistence: 0.8, colorMix: 0.2 },
+        })),
+      },
+    });
+    useFxStore.getState().addLayer("lightTrail");
+    const layers = snapshotFxDoc().scene.layers;
+    versions.forEach((renderVersion, index) => {
+      expect(layers[index]?.params).toMatchObject({ renderVersion, persistence: 0.8, colorMix: 0.2 });
+    });
+    expect(layers[versions.length]?.params).toMatchObject({ renderVersion: 12, persistence: 0.5, colorMix: 0.5 });
+  });
+});
 
 beforeEach(() => {
   useFxStore.getState().hydrateFx({ scene: emptyScene() });
@@ -269,6 +404,20 @@ describe("undo / redo", () => {
       expect(S().past).toHaveLength(depth + 2);
     });
 
+    it("undoes rapid Video Sequence mode choices one at a time", () => {
+      S().addLayer("videoSequence");
+      const id = S().selectedLayerId!;
+      S().setParam(id, "mode", 3);
+      S().setParam(id, "mode", 4);
+      S().setParam(id, "mode", 5);
+      S().undo();
+      expect(S().scene.layers.find(l => l.id === id)!.params.mode).toBe(4);
+      S().undo();
+      expect(S().scene.layers.find(l => l.id === id)!.params.mode).toBe(3);
+      S().redo();
+      expect(S().scene.layers.find(l => l.id === id)!.params.mode).toBe(4);
+    });
+
     it("the same param after an idle pause starts a new step", () => {
       const depth = S().past.length;
       S().setParam(layerId(), "speed", 1);
@@ -324,5 +473,68 @@ describe("undo / redo", () => {
       S().addLayer("gradient");
       expect(S().past).toHaveLength(2);
     });
+  });
+});
+
+describe("workbench edits", () => {
+  const S = () => useFxStore.getState();
+  it("reorders arbitrary layers with undo and ignores invalid drops", () => {
+    for (const id of ['gradient','particles','grain']) S().addLayer(id);
+    const before = S().scene;
+    const [a,,c] = before.layers;
+    S().reorderLayer(a!.id,c!.id);
+    expect(S().scene.layers.map(l=>l.effectId)).toEqual(['particles','grain','gradient']);
+    S().undo(); expect(S().scene).toBe(before);
+    const depth=S().past.length;
+    S().reorderLayer('missing',c!.id); S().reorderLayer(a!.id,a!.id);
+    expect(S().past.length).toBe(depth);
+  });
+  it("places a dragged layer above or below either side of an adjacent row", () => {
+    for (const id of ['gradient','particles','grain']) S().addLayer(id);
+    const before = S().scene;
+    const [a,b,c] = before.layers;
+    S().reorderLayer(c!.id,b!.id,"after");
+    expect(S().scene.layers.map(l=>l.id)).toEqual([a!.id,c!.id,b!.id]);
+    S().undo(); expect(S().scene).toBe(before);
+    S().reorderLayer(a!.id,b!.id,"before");
+    expect(S().scene.layers.map(l=>l.id)).toEqual([b!.id,a!.id,c!.id]);
+    S().undo(); expect(S().scene).toBe(before);
+  });
+  it("does not record an undo for a drop in the layer's existing slot", () => {
+    for (const id of ['gradient','particles','grain']) S().addLayer(id);
+    const before=S().scene, depth=S().past.length, [a,b,c]=before.layers;
+    S().reorderLayer(c!.id,b!.id,"before");
+    S().reorderLayer(a!.id,b!.id,"after");
+    expect(S().scene).toBe(before); expect(S().past.length).toBe(depth);
+    S().reorderLayer(a!.id,c!.id,"before");
+    expect(S().scene.layers.map(l=>l.id)).toEqual([b!.id,c!.id,a!.id]);
+    expect(S().past.length).toBe(depth+1);
+    S().undo(); expect(S().scene).toBe(before);
+  });
+  it("replaces a scene without losing the previous document to undo", () => {
+    S().addLayer('gradient'); const before=S().scene;
+    S().setScrub(3); S().replaceScene({...emptyScene(), background:'#abcdef'});
+    expect(S().scene.background).toBe('#abcdef'); expect(S().scrubTime).toBeNull();
+    S().undo(); expect(S().scene).toBe(before);
+    S().redo(); expect(S().scene.background).toBe('#abcdef');
+  });
+  it("moves keyframes through other keys and groups a drag into one undo", () => {
+    S().addLayer('sdf3d'); const id=S().scene.layers[0]!.id;
+    S().addKeyframe(id,'shape',{t:0,v:0}); S().addKeyframe(id,'shape',{t:.5,v:1});
+    const before=S().scene, depth=S().past.length;
+    S().beginGesture();
+    S().editKeyframe(id,'shape',0,{t:.25,v:5});
+    S().editKeyframe(id,'shape',0,{t:.75,ease:'linear'});
+    S().endGesture();
+    expect(S().scene.layers[0]!.keyframes!.shape).toEqual([{t:.5,v:1},{t:.75,v:2,ease:'linear'}]);
+    expect(S().past.length).toBe(depth+1); S().undo(); expect(S().scene).toBe(before);
+  });
+  it("rejects nonnumeric keys and nonfinite edits; play releases a scrubbed frame", () => {
+    S().addLayer('sdf3d'); const id=S().scene.layers[0]!.id;
+    S().addKeyframe(id,'shape',{t:.5,v:1}); const before=S().scene;
+    S().editKeyframe(id,'shape',0,{t:NaN}); S().editKeyframe(id,'colorA',0,{v:1});
+    expect(S().scene).toBe(before);
+    S().setPlaying(false); S().setScrub(2); expect(S().scrubTime).toBe(2);
+    S().setPlaying(true); expect(S().scrubTime).toBeNull();
   });
 });

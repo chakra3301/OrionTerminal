@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>CFBundleShortVersionString</key>
+  <string>0.1.0</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Orion Studio uses the microphone to transcribe your voice into the R.O.S.I.E agent.</string>
 </dict>

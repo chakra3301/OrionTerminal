@@ -10,9 +10,11 @@ import { useGLTF } from "@react-three/drei";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import * as THREE from "three";
 import { cloneCharacter, characterBones, HorizontalRootAnchor, AuthoredBonePose } from "@/features/characters/modelInstance";
-import { prepareCompanion, type CompanionRoles, type PreparedCompanion } from "@/features/characters/companionRig";
-import { findBone } from "@/features/characters/sleeveGestures";
+import { prepareCompanion, type CompanionRoles } from "@/features/characters/companionRig";
+import { useReducedMotion, useVisualActivity } from "@/components/effects/useVisualActivity";
 import { CompanionAnimator } from "@/features/characters/companionAnimator";
+import { CompanionSecondaryMotion } from "@/features/characters/companionSecondaryMotion";
+import { CharacterLighting } from "@/features/characters/CharacterLighting";
 import { CompanionRequestReactions } from "@/features/characters/companionRequests";
 import { useVoice } from "@/store/voiceStore";
 import { useRosie } from "@/features/rosie/rosieStore";
@@ -43,7 +45,7 @@ const MODE_COLOR: Record<CompanionMode, string> = {
   idle: "#00e0ff",
   listening: "#39ff88",
   thinking: "#b14cff",
-  working: "#e6ff3a",
+  working: "#ffffff",
   speaking: "#00e0ff",
 };
 const MODE_ENERGY: Record<CompanionMode, number> = {
@@ -60,13 +62,14 @@ function listenAmplitude(): number {
 }
 
 // ── Holographic placeholder (fallback if the model fails to load) ──────────
-function Placeholder({ mode }: { mode: CompanionMode }) {
+function Placeholder({ mode, reducedMotion }: { mode: CompanionMode; reducedMotion: boolean }) {
   const group = useRef<THREE.Group>(null);
   const core = useRef<THREE.Mesh>(null);
   const shell = useRef<THREE.Mesh>(null);
   const energy = useRef(0.15);
 
   useFrame((state, dt) => {
+    if (reducedMotion) return;
     const t = state.clock.elapsedTime;
     const target =
       MODE_ENERGY[mode] + (mode === "listening" ? listenAmplitude() * 1.1 : 0);
@@ -119,7 +122,6 @@ type Rig = {
   head?: THREE.Bone;
   neck?: THREE.Bone;
   hips?: THREE.Bone;
-  springs?: PreparedCompanion;
 };
 
 function useRig(url: string, builtin: BuiltinCharacter | undefined): Rig {
@@ -129,7 +131,7 @@ function useRig(url: string, builtin: BuiltinCharacter | undefined): Rig {
       const prepared = prepareCompanion(gltf, builtin.id);
       return {
         scene: prepared.scene, clips: prepared.clips, roles: prepared.roles, center: prepared.center, size: prepared.size,
-        head: findBone(prepared.scene, "DEF-spine.006"), neck: findBone(prepared.scene, "DEF-spine.005"), springs: prepared,
+        // Full-body clips own the head and root; keep procedural overlays off.
       };
     }
     const scene = cloneCharacter(gltf.scene);
@@ -140,7 +142,7 @@ function useRig(url: string, builtin: BuiltinCharacter | undefined): Rig {
   }, [gltf, builtin]);
 }
 
-function CharacterCompanion({ url, builtin, mode }: { url: string; builtin?: BuiltinCharacter; mode: CompanionMode }) {
+function CharacterCompanion({ url, builtin, mode, reducedMotion }: { url: string; builtin?: BuiltinCharacter; mode: CompanionMode; reducedMotion: boolean }) {
   const rig = useRig(url, builtin);
   const { scene } = rig;
   const frameWidth = useThree((s) => s.viewport.width);
@@ -151,20 +153,19 @@ function CharacterCompanion({ url, builtin, mode }: { url: string; builtin?: Bui
   const animator = useRef<CompanionAnimator | null>(null);
   const anchor = useRef<HorizontalRootAnchor | null>(null);
   const pose = useMemo(() => new AuthoredBonePose(scene), [scene]);
+  const secondary = useMemo(() => builtin ? new CompanionSecondaryMotion(scene) : null, [scene, builtin]);
   const visible = useRosie((s) => s.companionVisible);
   const motion = useRef({
-    time: 0, lookW: 0, lastVisible: true, lastGesture: 0, resetVersion: dragState.resetVersion,
+    time: 0, lookW: 0, lastVisible: true, lastGesture: 0, preview: "",
   });
   const lookEuler = useMemo(() => new THREE.Euler(), []);
   const lookQuat = useMemo(() => new THREE.Quaternion(), []);
-  const screenOffset = useMemo(() => new THREE.Vector3(), []);
 
   useEffect(() => {
     const controller = new CompanionAnimator(scene, rig.clips, Math.random, rig.roles);
-    controller.onSwitch = () => rig.springs?.reset();
     animator.current = controller;
     anchor.current = rig.hips ? new HorizontalRootAnchor(scene, rig.hips) : null;
-    useCompanionDebug.getState().setNames(controller.names);
+    useCompanionDebug.getState().setNames(controller.names, Object.fromEntries(rig.clips.map((clip) => [clip.name, clip.duration])));
     motion.current.lastVisible = useRosie.getState().companionVisible;
     const requests = new CompanionRequestReactions(useRosie.getState());
     const unsubscribe = useRosie.subscribe((state) => {
@@ -177,26 +178,23 @@ function CharacterCompanion({ url, builtin, mode }: { url: string; builtin?: Bui
     return () => {
       unsubscribe();
       controller.dispose();
-      rig.springs?.dispose();
       animator.current = null;
       anchor.current = null;
     };
   }, [scene, rig]);
 
+  useEffect(() => { animator.current?.setReducedMotion(reducedMotion); secondary?.reset(); }, [rig, reducedMotion, secondary]);
+
   useEffect(() => {
     // Hidden canvases do not tick, so remember dismissal outside the frame loop.
-    if (!visible) motion.current.lastVisible = false;
-  }, [visible]);
+    if (!visible) { motion.current.lastVisible = false; secondary?.reset(); }
+  }, [visible, secondary]);
 
-  useFrame((state, rawDt) => {
+  useFrame((_, rawDt) => {
     const controller = animator.current;
-    if (!controller) return;
+    if (!controller || reducedMotion) return;
     const dt = Math.min(rawDt, 0.05);
     const r = motion.current;
-    if (rawDt > 0.1 || r.resetVersion !== dragState.resetVersion) {
-      rig.springs?.reset();
-      r.resetVersion = dragState.resetVersion;
-    }
     r.time += dt;
     const t = r.time;
     const dbg = useCompanionDebug.getState();
@@ -208,10 +206,14 @@ function CharacterCompanion({ url, builtin, mode }: { url: string; builtin?: Bui
     }
     r.lastVisible = rosie.companionVisible;
     r.lastGesture = gesture;
-    pose.restore();
-    controller.update(dt, mode === "idle", dbg.testMode ? dbg.names[dbg.index] ?? null : null);
+    const preview = dbg.testMode ? `${dbg.index}:${dbg.replayNonce}` : "";
+    if (r.preview !== preview) { secondary?.reset(); r.preview = preview; }
+    if (!builtin) pose.restore();
+    controller.update(dt, mode === "idle", dbg.testMode ? dbg.names[dbg.index] ?? null : null, dbg.replayNonce, mode === "speaking");
+    if (dbg.testMode && dbg.finished !== controller.previewFinished) dbg.setFinished(controller.previewFinished);
     anchor.current?.update();
-    pose.capture();
+    if (!builtin) pose.capture();
+    secondary?.update(rawDt);
 
     const lookTarget = !dbg.testMode && !dragState.dragging && LOOK_AROUND_MODES.has(mode) ? 1 : 0;
     r.lookW += (lookTarget - r.lookW) * Math.min(1, dt * 2.5);
@@ -227,14 +229,7 @@ function CharacterCompanion({ url, builtin, mode }: { url: string; builtin?: Bui
         rig.neck.quaternion.multiply(lookQuat);
       }
     }
-    if (rig.springs) {
-      // Moving the DOM widget doesn't move the Three scene: feed the real
-      // screen displacement (world units) so dragging swings hair and sleeves.
-      const viewport = state.viewport.getCurrentViewport(state.camera, screenOffset.set(0, 0, 0));
-      screenOffset.set(dragState.screenX * viewport.width / Math.max(1, state.size.width),
-        -dragState.screenY * viewport.height / Math.max(1, state.size.height), 0);
-      rig.springs.updateSprings(rawDt, screenOffset);
-    }
+
   });
 
   return (
@@ -248,12 +243,12 @@ function CharacterCompanion({ url, builtin, mode }: { url: string; builtin?: Bui
   );
 }
 
-/** A mode-colored aura light so her state reads at a glance (cyan idle, green
- * listening, violet thinking, yellow working) without swapping mocap clips. */
-function ModeLight({ mode }: { mode: CompanionMode }) {
+/** Companion states have their own accent light and energy. */
+function ModeLight({ mode, reducedMotion }: { mode: CompanionMode; reducedMotion: boolean }) {
   const ref = useRef<THREE.PointLight>(null);
   const energy = useRef(0.2);
   useFrame((_, dt) => {
+    if (reducedMotion) return;
     const target =
       MODE_ENERGY[mode] + (mode === "listening" ? listenAmplitude() * 1.1 : 0);
     energy.current += (Math.min(1, target) - energy.current) * Math.min(1, dt * 6);
@@ -269,7 +264,7 @@ function ModeLight({ mode }: { mode: CompanionMode }) {
   );
 }
 
-function Avatar() {
+function Avatar({ reducedMotion }: { reducedMotion: boolean }) {
   const mode = useCompanionMode();
   const selectedId = useCharacterStore((s) => s.selectedId);
   const custom = useCharacterStore((s) => s.custom);
@@ -278,13 +273,14 @@ function Avatar() {
       [...BUILTIN_CHARACTERS, ...custom].find((c) => c.id === selectedId) ?? BUILTIN_CHARACTERS[0] ?? null,
     [selectedId, custom],
   );
-  const placeholder = <Placeholder mode={mode} />;
+  const placeholder = <Placeholder mode={mode} reducedMotion={reducedMotion} />;
 
   const inner = selected ? (
     <CharacterCompanion
       url={selected.custom ? convertFileSrc(selected.filePath) : selected.url}
       builtin={selected.custom ? undefined : selected}
       mode={mode}
+      reducedMotion={reducedMotion}
     />
   ) : placeholder;
 
@@ -295,21 +291,10 @@ function Avatar() {
   );
   return (
     <>
-      <ModeLight mode={mode} />
+      <ModeLight mode={mode} reducedMotion={reducedMotion} />
       {body}
     </>
   );
-}
-
-// Demand rendering limits idle GPU work; grabbing temporarily raises the cap.
-function FrameThrottle({ fps }: { fps: number }) {
-  const invalidate = useThree((s) => s.invalidate);
-  useEffect(() => {
-    const id = setInterval(() => invalidate(), 1000 / fps);
-    invalidate();
-    return () => clearInterval(id);
-  }, [fps, invalidate]);
-  return null;
 }
 
 const companionEvents: CanvasProps["events"] = (state) => ({
@@ -325,19 +310,21 @@ const companionEvents: CanvasProps["events"] = (state) => ({
 export function CompanionScene({
   frameloop = "always",
   eventSource,
-  dragging = false,
 }: {
   // "never" parks the render loop (dismissed / window hidden) so the one
   // long-lived WebGL context costs ~nothing when she isn't on screen.
-  // "demand" + FrameThrottle keeps her alive but at a capped framerate.
   frameloop?: "always" | "demand" | "never";
   eventSource?: CanvasProps["eventSource"];
-  dragging?: boolean;
 }) {
+  const reducedMotion = useReducedMotion();
+  const { ref, active } = useVisualActivity<HTMLDivElement>();
+  // Visible skeletal motion needs display-synchronized frames. Timer-driven
+  // invalidation was dropping the desktop companion to about 28 fps.
+  const loop = frameloop === "never" ? "never" : active ? "always" : "demand";
   return (
-    <div style={{ position: "absolute", left: `${(1 - OVERSCAN) * 50}%`, top: `${(1 - OVERSCAN) * 50}%`, width: `${OVERSCAN * 100}%`, height: `${OVERSCAN * 100}%`, pointerEvents: eventSource ? "none" : "auto" }}>
+    <div ref={ref} style={{ position: "absolute", left: `${(1 - OVERSCAN) * 50}%`, top: `${(1 - OVERSCAN) * 50}%`, width: `${OVERSCAN * 100}%`, height: `${OVERSCAN * 100}%`, pointerEvents: eventSource ? "none" : "auto" }}>
       <Canvas
-        frameloop={frameloop}
+        frameloop={loop}
         eventSource={eventSource}
         events={companionEvents}
         camera={{ position: [0, 0.15 * OVERSCAN, 3.2 * OVERSCAN], fov: 42 }}
@@ -345,10 +332,8 @@ export function CompanionScene({
         gl={{ alpha: true, antialias: true }}
         style={{ background: "transparent" }}
       >
-        <ambientLight intensity={0.65} />
-        <directionalLight position={[2, 3, 4]} intensity={1.1} />
-        <Avatar />
-        {frameloop === "demand" && <FrameThrottle fps={dragging ? 60 : 30} />}
+        <CharacterLighting />
+        <Avatar reducedMotion={reducedMotion} />
       </Canvas>
     </div>
   );

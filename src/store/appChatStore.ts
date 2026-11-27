@@ -8,6 +8,11 @@ export type AppChatMessage = {
   role: "user" | "assistant";
   content: string;
   pending?: boolean;
+  steering?: true;
+  checkpointTurnId?: string;
+  recoveryCanvas?: string;
+  recoveryGeneration?: string;
+  editResult?: string;
 };
 
 export type AppChatThread = {
@@ -31,26 +36,40 @@ export type AppChatThread = {
   sessionId: string | null;
   totalCostUsd: number;
   error: string | null;
+  resumableTurnId?: string;
+  steeringReady?: boolean;
+  queuedSteering?: string;
+  unsentSteering?: string;
   createdAt: number;
   updatedAt: number;
 };
 
 type AppChatState = {
   threads: Record<AppChatId, AppChatThread>;
-  appendUser: (app: AppChatId, content: string) => void;
+  appendUser: (app: AppChatId, content: string, recoveryCanvas?: string, recoveryGeneration?: string) => void;
   beginAssistant: (app: AppChatId, streamId: string) => string;
   /** Messages-API transport: append a single delta to the pending message. */
   appendDelta: (app: AppChatId, text: string) => void;
   /** CLI transport: replace the pending message's content with the full snapshot. */
   setAssistantContent: (app: AppChatId, content: string) => void;
+  recordEditResult: (app: AppChatId, threadId: string, replyId: string, result: string) => AppChatThread | undefined;
   setSessionId: (app: AppChatId, sessionId: string) => void;
-  finishAssistant: (app: AppChatId, totalCostUsd: number | null) => void;
+  finishAssistant: (app: AppChatId, totalCostUsd: number | null, awaitingExit?: boolean, checkpointTurnId?: string) => void;
   setError: (app: AppChatId, message: string) => void;
   setRunning: (app: AppChatId, running: boolean) => void;
+  setSteeringReady: (app: AppChatId, streamId: string) => void;
+  queueSteering: (app: AppChatId, streamId: string, text: string) => boolean;
+  rejectSteering: (app: AppChatId, streamId: string, text: string) => void;
+  applySteering: (app: AppChatId, streamId: string, text: string) => boolean;
+  clearUnsentSteering: (app: AppChatId, threadId: string) => void;
   newThread: (app: AppChatId) => void;
   /** Hydrate a thread from a persisted ChatRow when the user resumes one. */
   restoreThread: (app: AppChatId, thread: AppChatThread) => void;
 };
+
+export function lastAppChatPrompt(messages: AppChatMessage[]) {
+  return messages.filter(message => message.role === "user" && !message.steering).at(-1);
+}
 
 function makeThread(): AppChatThread {
   const now = Date.now();
@@ -69,7 +88,7 @@ function makeThread(): AppChatThread {
   };
 }
 
-export const useAppChat = create<AppChatState>((set) => ({
+export const useAppChat = create<AppChatState>((set, get) => ({
   threads: {
     archives: makeThread(),
     orion: makeThread(),
@@ -81,13 +100,15 @@ export const useAppChat = create<AppChatState>((set) => ({
     command: makeThread(),
   },
 
-  appendUser: (app, content) =>
+  appendUser: (app, content, recoveryCanvas, recoveryGeneration) =>
     set((s) => {
       const t = s.threads[app];
       const msg: AppChatMessage = {
         id: ulid(),
         role: "user",
         content,
+        ...(recoveryCanvas ? { recoveryCanvas } : {}),
+        ...(recoveryGeneration ? { recoveryGeneration } : {}),
       };
       const isFirst = t.messages.length === 0;
       return {
@@ -97,6 +118,7 @@ export const useAppChat = create<AppChatState>((set) => ({
             ...t,
             messages: [...t.messages, msg],
             error: null,
+            resumableTurnId: undefined,
             title: isFirst && !t.title ? content.slice(0, 80) : t.title,
             updatedAt: Date.now(),
           },
@@ -123,6 +145,10 @@ export const useAppChat = create<AppChatState>((set) => ({
             pendingAssistantId: id,
             activeStreamId: streamId,
             running: true,
+            error: null,
+            resumableTurnId: undefined,
+            steeringReady: false,
+            queuedSteering: undefined,
           },
         },
       };
@@ -173,7 +199,7 @@ export const useAppChat = create<AppChatState>((set) => ({
       threads: { ...s.threads, [app]: { ...s.threads[app], sessionId } },
     })),
 
-  finishAssistant: (app, totalCostUsd) =>
+  finishAssistant: (app, totalCostUsd, awaitingExit = false, checkpointTurnId) =>
     set((s) => {
       const t = s.threads[app];
       const id = t.pendingAssistantId;
@@ -183,11 +209,14 @@ export const useAppChat = create<AppChatState>((set) => ({
           [app]: {
             ...t,
             messages: t.messages.map((m) =>
-              m.id === id ? { ...m, pending: false } : m,
+              m.id === id ? { ...m, pending: false, checkpointTurnId } : m,
             ),
             pendingAssistantId: null,
-            activeStreamId: null,
-            running: false,
+            activeStreamId: awaitingExit ? t.activeStreamId : null,
+            running: awaitingExit && t.running,
+            steeringReady: false,
+            unsentSteering: t.queuedSteering ?? t.unsentSteering,
+            queuedSteering: undefined,
             totalCostUsd:
               typeof totalCostUsd === "number"
                 ? t.totalCostUsd + totalCostUsd
@@ -212,12 +241,30 @@ export const useAppChat = create<AppChatState>((set) => ({
               : t.messages,
             pendingAssistantId: null,
             activeStreamId: null,
+            sessionId: null,
             running: false,
+            steeringReady: false,
+            unsentSteering: t.queuedSteering ?? t.unsentSteering,
+            queuedSteering: undefined,
             error: message,
           },
         },
       };
     }),
+
+  recordEditResult: (app, threadId, replyId, result) => {
+    const thread = get().threads[app];
+    if (thread.threadId !== threadId) return;
+    const reply = thread.messages.find(message => message.id === replyId && message.role === "assistant" && !message.pending);
+    if (!reply || reply.editResult === result) return;
+    const updated = {
+      ...thread,
+      messages: thread.messages.map(message => message === reply ? { ...message, editResult: result } : message),
+      updatedAt: Date.now(),
+    };
+    set(s => ({ threads: { ...s.threads, [app]: updated } }));
+    return updated;
+  },
 
   setRunning: (app, running) =>
     set((s) => ({
@@ -226,6 +273,41 @@ export const useAppChat = create<AppChatState>((set) => ({
         [app]: { ...s.threads[app], running },
       },
     })),
+
+  setSteeringReady: (app, streamId) => {
+    const t = get().threads[app];
+    if (t.activeStreamId !== streamId || !t.pendingAssistantId || lastAppChatPrompt(t.messages)?.recoveryGeneration) return;
+    set(s => ({ threads: { ...s.threads, [app]: { ...t, steeringReady: true } } }));
+  },
+
+  queueSteering: (app, streamId, text) => {
+    const t = get().threads[app];
+    if (t.activeStreamId !== streamId || !t.steeringReady || t.queuedSteering || !text.trim()) return false;
+    set(s => ({ threads: { ...s.threads, [app]: { ...t, queuedSteering: text } } }));
+    return true;
+  },
+
+  rejectSteering: (app, streamId, text) => {
+    const t = get().threads[app];
+    if (t.activeStreamId !== streamId || t.queuedSteering !== text) return;
+    set(s => ({ threads: { ...s.threads, [app]: { ...t, queuedSteering: undefined } } }));
+  },
+
+  applySteering: (app, streamId, text) => {
+    const t = get().threads[app];
+    const index = t.messages.findIndex(message => message.id === t.pendingAssistantId);
+    if (t.activeStreamId !== streamId || t.queuedSteering !== text || index < 0) return false;
+    const steering: AppChatMessage = { id: ulid(), role: "user", content: text, steering: true };
+    const messages = [...t.messages.slice(0, index), steering, ...t.messages.slice(index)];
+    set(s => ({ threads: { ...s.threads, [app]: { ...t, messages, queuedSteering: undefined, updatedAt: Date.now() } } }));
+    return true;
+  },
+
+  clearUnsentSteering: (app, threadId) => {
+    const t = get().threads[app];
+    if (t.threadId !== threadId || !t.unsentSteering) return;
+    set(s => ({ threads: { ...s.threads, [app]: { ...t, unsentSteering: undefined } } }));
+  },
 
   newThread: (app) =>
     set((s) => ({
@@ -249,7 +331,11 @@ export function registerStream(streamId: string, app: AppChatId) {
 }
 
 export function appForStream(streamId: string): AppChatId | null {
-  return STREAM_TO_APP.get(streamId) ?? null;
+  const app = STREAM_TO_APP.get(streamId);
+  if (!app) return null;
+  if (useAppChat.getState().threads[app].activeStreamId === streamId) return app;
+  STREAM_TO_APP.delete(streamId);
+  return null;
 }
 
 export function forgetStream(streamId: string) {

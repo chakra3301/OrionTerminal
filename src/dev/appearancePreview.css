@@ -1,0 +1,20 @@
+body { overflow: auto; background: var(--bg-0); color: var(--t-primary); }
+.appearance-preview { max-width: 1560px; margin: 0 auto; padding: 40px; }
+.appearance-preview-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-bottom: 28px; margin-bottom: 28px; border-bottom: 1px solid var(--work-line); }
+.appearance-preview-kicker { font: 10px var(--f-mono); letter-spacing: .12em; color: var(--t-secondary); }
+.appearance-preview-header h1 { font: 500 36px/1.2 var(--f-display); letter-spacing: -.04em; margin: 14px 0 10px; }
+.appearance-preview-header p, .appearance-preview-controls-head p { color: var(--t-secondary); font-size: 12px; line-height: 1.7; }
+.appearance-preview-header nav { display: flex; flex-wrap: wrap; gap: 6px; }
+.appearance-preview-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(380px, 1fr); align-items: start; gap: 24px; }
+:root body .appearance-preview-settings { width: auto; height: auto; display: block; overflow: visible; background: var(--bg-1); box-shadow: none; animation: none; }
+.appearance-preview-settings .cp-main-body { padding: 28px; overflow: visible; }
+.appearance-preview-settings .cp-appearance-grid { grid-template-columns: minmax(0, 1fr); }
+.appearance-preview-settings .ot-theme-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.appearance-preview-controls { position: sticky; top: 24px; border: 1px solid var(--work-line); border-radius: var(--r-lg); background: var(--bg-1); }
+.appearance-preview-controls-head { padding: 24px 20px 20px; border-bottom: 1px solid var(--work-line); }
+.appearance-preview-controls-head h2 { margin: 12px 0 8px; font: 500 20px/1.3 var(--f-display); letter-spacing: -.03em; }
+.appearance-preview-control-row { display: grid; gap: 10px; padding: 14px 20px; border-bottom: 1px solid var(--work-line); }
+.appearance-preview-control-row > :is(span, label) { font-size: 11px; color: var(--t-secondary); }
+.appearance-preview-control-row > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.appearance-preview-controls footer { padding: 20px; color: var(--t-secondary); font-size: 11px; line-height: 1.6; }
+@media (max-width: 1050px) { .appearance-preview { padding: 24px; }.appearance-preview-header { align-items: flex-start; flex-direction: column; }.appearance-preview-layout { grid-template-columns: minmax(0, 1fr); }.appearance-preview-controls { position: static; } }

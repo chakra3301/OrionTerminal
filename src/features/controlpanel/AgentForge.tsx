@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { ulid } from "ulid";
 import { convertFileSrc } from "@tauri-apps/api/core";
@@ -12,16 +12,13 @@ import { owningProvider, providerModelValue, selectedModelValue } from "@/featur
 import type { Agent, Skill } from "@/features/agents/agentTypes";
 import { SkillTile } from "./SkillTile";
 import { SkillEmblem } from "./SkillEmblem";
+import { ParticleOrb } from "@/identity/ParticleOrb";
+import { skillAccent } from "@/identity/color";
+import { attachmentLayout, FUSION_SIZE } from "@/identity/orbFusion";
 import { hexToRgb } from "./sigil";
 import { toast } from "@/store/toastStore";
 
 const ACCENTS = ["#b14cff", "#00e0ff", "#39ff88", "#e6ff3a", "#ff3ea5"];
-const HEX = "60,4 112,34 112,98 60,128 8,98 8,34";
-// The six hexagon vertices in portrait pixel space (132×146), for corner slots.
-const CORNERS = [
-  { x: 66, y: 4 }, { x: 123, y: 38 }, { x: 123, y: 108 },
-  { x: 66, y: 142 }, { x: 9, y: 108 }, { x: 9, y: 38 },
-];
 
 function blank(): Agent {
   const selected = useModelPrefs.getState().modelFor("default");
@@ -29,34 +26,24 @@ function blank(): Agent {
   return { id: ulid(), name: "New Agent", role: "", accent: "#b14cff", avatarAssetId: null, avatarUrl: null, brainModel, actionModel: "", skillIds: [] };
 }
 
-function ForgePortrait({ url, accent, equipped, onPick, onUnequip }: { url: string | null; accent: string; equipped: Skill[]; onPick: () => void; onUnequip: (id: string) => void }) {
+function ForgePortrait({ identity, url, accent, equipped, onPick, onUnequip }: { identity: string; url: string | null; accent: string; equipped: Skill[]; onPick: () => void; onUnequip: (id: string) => void }) {
+  const attachments = useMemo(() => equipped.map((skill) => ({ identity: `skill:${skill.id}`, accent: skillAccent(skill.id, skill.accent) })), [equipped]);
+  const layout = attachmentLayout(equipped.length);
   return (
     <div className="forge-portrait-wrap" style={{ "--acc-rgb": hexToRgb(accent) } as CSSProperties}>
-      <button className="forge-portrait" onClick={onPick} title="Choose a portrait image">
-        <svg width={132} height={146} viewBox="0 0 120 132" style={{ overflow: "visible" }} aria-hidden>
-          <defs>
-            <clipPath id="fp-hex"><polygon points={HEX} /></clipPath>
-          </defs>
-          <g className="fp-reticle">
-            <circle cx="60" cy="66" r="62" fill="none" stroke="rgba(var(--acc-rgb), 0.3)" strokeWidth="0.8" strokeDasharray="2 9" />
-            <path d="M60,2 v9 M60,130 v-9 M4,66 h9 M116,66 h-9" stroke="rgba(var(--acc-rgb), 0.85)" strokeWidth="1.2" />
-          </g>
-          <polygon className="fp-plate" points={HEX} />
-          {url ? (
-            <image href={url} x="8" y="4" width="104" height="124" preserveAspectRatio="xMidYMid slice" clipPath="url(#fp-hex)" />
-          ) : (
-            <text className="fp-empty" x="60" y="70" textAnchor="middle">ADD IMAGE</text>
-          )}
-        </svg>
+      <button type="button" className="forge-portrait" onClick={onPick} title="Choose a portrait image" aria-label={url ? "Change agent portrait" : "Add agent portrait"}>
+        {url && <img className="forge-portrait-image" src={url} alt="" />}
+        <ParticleOrb identity={identity} accent={accent} size={FUSION_SIZE} showGlyph={false} attachments={attachments} />
+        {!url && <span className="fp-empty">ADD IMAGE</span>}
       </button>
-      <div className="forge-corners">
-        {CORNERS.map((pos, i) => {
-          const s = equipped[i];
-          return s ? (
-            <button key={s.id} className="forge-corner" style={{ left: pos.x, top: pos.y }} onClick={() => onUnequip(s.id)} title={`${s.name} — unequip`}>
-              <SkillEmblem skill={s} size={36} equipped />
+      <div className="forge-orbit">
+        {equipped.map((s, i) => {
+          const pos = layout[i]!;
+          return (
+            <button type="button" key={s.id} className="forge-orbit-skill" style={{ transform: `translate(${(.5 + pos.x) * FUSION_SIZE}px, ${(.5 + pos.y) * FUSION_SIZE}px) translate(-50%, -50%)` }} onClick={() => onUnequip(s.id)} title={`${s.name} — unequip`} aria-label={`Unequip ${s.name}`}>
+              <SkillEmblem skill={s} size={pos.diameter * FUSION_SIZE} equipped showField={false} />
             </button>
-          ) : null;
+          );
         })}
       </div>
     </div>
@@ -122,7 +109,7 @@ export function AgentForge() {
         </div>
 
         <div className="forge-center">
-          <ForgePortrait url={draft.avatarUrl} accent={draft.accent} equipped={equippedSkills} onPick={pickAvatar} onUnequip={toggleSkill} />
+          <ForgePortrait identity={`agent:${draft.id}`} url={draft.avatarUrl} accent={draft.accent} equipped={equippedSkills} onPick={pickAvatar} onUnequip={toggleSkill} />
           <input className="forge-name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           <input className="forge-role" placeholder="class / title" value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value })} />
           <div className="forge-accents">

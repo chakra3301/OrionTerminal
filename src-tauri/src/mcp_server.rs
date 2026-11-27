@@ -475,7 +475,8 @@ pub fn tool_definitions() -> Value {
                 the active page with its full properties (id, kind, name, \
                 x/y/w/h, fill, stroke, gradient, effects, rotation, opacity, \
                 hidden/locked, parent), plus the current selection and page \
-                info. Use this to know the authoritative state before editing \
+                info. Infinity projects also include their project ID, board IDs, types, \
+                positions, dimensions and focused/selected board. Use this to know the authoritative state before editing \
                 — target shapes by their `id`. Returns {} fields when XDesign \
                 isn't open.",
             "inputSchema": { "type": "object", "properties": {} }
@@ -506,6 +507,10 @@ pub fn tool_definitions() -> Value {
                 - addVariable {name, value, varType?} (→ id) / setVariableValue {id, modeId, value} / addMode {name} (→ id) / setActiveMode {id}; use a variable on a shape via update {id, fill:\"var:<varId>\"}\n\
                 - bringToFront {ids} / sendToBack {ids} / duplicate {ids} (→ new ids)\n\
                 - addPage {name?} (→ id; also switches to it) / switchPage {id} / renamePage {id, name} / deletePage {id}. Page nav is a hard undo boundary — create a page in one call, then add its content in a follow-up call.\n\
+                Infinity boards (read orion_xdesign_get_canvas first and pass its infinity.projectId as projectId):\n\
+                - addFxBoard {name?,x?,y?,w?,h?} (returns an editable FX board ID)\n\
+                - updateBoard {id,name?,x?,y?,w?,h?} moves, resizes or renames a board. Group board layout edits for one layout Undo.\n\
+                - focusBoard {id:boardId|null} opens its editor or returns to the overview. Call alone. Keep board operations separate from Design layer operations.\n\n\
                 Returns { applied, results:[{action, ok, id?, error?}] } — use \
                 the returned ids to target shapes in later calls.",
             "inputSchema": {
@@ -514,7 +519,8 @@ pub fn tool_definitions() -> Value {
                     "ops": {
                         "type": "array",
                         "items": { "type": "object" }
-                    }
+                    },
+                    "projectId": { "type": "string", "description": "Current Infinity project ID. Required for board operations." }
                 },
                 "required": ["ops"]
             }
@@ -734,7 +740,9 @@ pub fn tool_definitions() -> Value {
     ]);
     let fx: Vec<Value> = serde_json::from_str(include_str!("../../resources/fx-tools.json"))
         .expect("checked-in FX tool schemas must be valid JSON");
+    let code = crate::rosie_code::tool_definitions(&definitions);
     definitions.as_array_mut().unwrap().extend(fx);
+    definitions.as_array_mut().unwrap().extend(code);
     definitions
 }
 
@@ -749,10 +757,7 @@ fn call_tool(params: &Value) -> Result<Value, RpcError> {
     let args = params.get("arguments").cloned().unwrap_or(json!({}));
 
     match dispatch_tool(name, &args) {
-        Ok(text) => Ok(json!({
-            "content": [{ "type": "text", "text": text }],
-            "isError": false,
-        })),
+        Ok(text) => Ok(crate::fx_tool_output::mcp_result(name, &text)),
         Err(msg) => Ok(json!({
             "content": [{ "type": "text", "text": format!("error: {}", msg) }],
             "isError": true,
@@ -805,6 +810,7 @@ pub fn dispatch_tool(name: &str, args: &Value) -> Result<String, String> {
         "orion_hermes_move_task" => tool_hermes_move_task(args),
         "orion_hermes_decompose" => tool_hermes_decompose(args),
         "orion_recent_activity" => tool_recent_activity(args),
+        name if name.starts_with("orion_code_") => send_ui_action(&name["orion_".len()..], args.clone()).map(|value| value.to_string()),
         name if name.starts_with("orion_fx_") => tool_fx_bridge(&name["orion_".len()..], args),
         other => Err(format!("unknown tool: {}", other)),
     }
@@ -838,6 +844,7 @@ fn plugin_for_tool(name: &str) -> Option<&'static str> {
         | "orion_read_file"
         | "orion_search_files"
         | "orion_run_in_terminal" => Some(EDITOR_PLUGIN_ID),
+        name if name.starts_with("orion_code_") => Some(EDITOR_PLUGIN_ID),
         "orion_xdesign_add_rect"
         | "orion_xdesign_add_text"
         | "orion_xdesign_add_ellipse"
@@ -900,7 +907,14 @@ fn plugin_enabled(plugin_id: &str) -> Result<bool, String> {
     Ok(!disabled_plugin_ids()?.contains(plugin_id))
 }
 
-fn ensure_tool_plugin_enabled(name: &str) -> Result<(), String> {
+fn allowed_in_app(name: &str) -> bool {
+    !cfg!(xdesign_app) || plugin_for_tool(name) == Some(XDESIGN_PLUGIN_ID)
+}
+
+pub(crate) fn ensure_tool_plugin_enabled(name: &str) -> Result<(), String> {
+    if !allowed_in_app(name) {
+        return Err("Tool is unavailable in XDesign.".into());
+    }
     let Some(plugin_id) = plugin_for_tool(name) else { return Ok(()) };
     if plugin_enabled(plugin_id)? {
         Ok(())
@@ -921,6 +935,7 @@ fn filter_tool_definitions_for_disabled(
             .into_iter()
             .filter(|tool| {
                 let name = tool.get("name").and_then(Value::as_str).unwrap_or("");
+                if !allowed_in_app(name) { return false; }
                 match plugin_for_tool(name) {
                     Some(plugin_id) => !disabled.contains(plugin_id),
                     None => true,
@@ -1469,7 +1484,25 @@ fn tool_open_file(args: &Value) -> Result<String, String> {
     Ok(json!({ "ok": true, "opened": path }).to_string())
 }
 
+thread_local! {
+    static RUN_PROJECT_ROOT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(crate) fn with_project_root<T>(root: Option<String>, operation: impl FnOnce() -> T) -> T {
+    struct RestoreRoot(Option<String>);
+    impl Drop for RestoreRoot {
+        fn drop(&mut self) {
+            RUN_PROJECT_ROOT.with(|current| current.replace(self.0.take()));
+        }
+    }
+    let _restore = RestoreRoot(RUN_PROJECT_ROOT.with(|current| current.replace(root)));
+    operation()
+}
+
 fn project_root_from_context() -> Option<String> {
+    if let Some(root) = RUN_PROJECT_ROOT.with(|current| current.borrow().clone()) {
+        return Some(root);
+    }
     let context_path = std::env::var("ORION_CONTEXT_PATH").ok()?;
     let s = std::fs::read_to_string(&context_path).ok()?;
     let snap: Value = serde_json::from_str(&s).ok()?;
@@ -1524,14 +1557,35 @@ fn tool_apply_edit(args: &Value) -> Result<String, String> {
     if path.is_empty() {
         return Err("path cannot be blank".to_string());
     }
+    let abs = resolve_path(path)?;
+    let original =
+        std::fs::read_to_string(&abs).map_err(|e| format!("read {}: {}", abs.display(), e))?;
+    let updated = replace_tool_text(&original, old, new, replace_all)?;
+    write_atomic(&abs, &updated)?;
+    let abs_str = abs.to_string_lossy().into_owned();
+    let _ = send_ui_action(
+        "staged_edit",
+        json!({
+            "path": abs_str,
+            "original": original,
+            "updated": updated,
+            "is_new": false,
+        }),
+    );
+    Ok(json!({
+        "ok": true,
+        "path": abs_str,
+        "review": "change applied and shown to the user for Accept/Reject",
+    })
+    .to_string())
+}
+
+pub(crate) fn replace_tool_text(original: &str, old: &str, new: &str, replace_all: bool) -> Result<String, String> {
     if old.is_empty() {
         return Err(
             "old_string cannot be empty — use orion_write_file to create or overwrite".to_string(),
         );
     }
-    let abs = resolve_path(path)?;
-    let original =
-        std::fs::read_to_string(&abs).map_err(|e| format!("read {}: {}", abs.display(), e))?;
     let count = original.matches(old).count();
     if count == 0 {
         return Err(
@@ -1552,23 +1606,7 @@ fn tool_apply_edit(args: &Value) -> Result<String, String> {
     if updated == original {
         return Err("edit produced no change".to_string());
     }
-    write_atomic(&abs, &updated)?;
-    let abs_str = abs.to_string_lossy().into_owned();
-    let _ = send_ui_action(
-        "staged_edit",
-        json!({
-            "path": abs_str,
-            "original": original,
-            "updated": updated,
-            "is_new": false,
-        }),
-    );
-    Ok(json!({
-        "ok": true,
-        "path": abs_str,
-        "review": "change applied and shown to the user for Accept/Reject",
-    })
-    .to_string())
+    Ok(updated)
 }
 
 /// Create or fully overwrite a file, then stage it for review.
@@ -1627,11 +1665,15 @@ fn tool_read_file(args: &Value) -> Result<String, String> {
         return Err("path cannot be blank".to_string());
     }
     let abs = resolve_path(path)?;
+    read_tool_file(&abs)
+}
+
+pub(crate) fn read_tool_file(abs: &std::path::Path) -> Result<String, String> {
     use std::io::Read;
-    if !std::fs::metadata(&abs).map_err(|e| e.to_string())?.is_file() {
+    if !std::fs::metadata(abs).map_err(|e| e.to_string())?.is_file() {
         return Err("Only regular files can be read".into());
     }
-    let file = std::fs::File::open(&abs).map_err(|e| e.to_string())?;
+    let file = std::fs::File::open(abs).map_err(|e| e.to_string())?;
     if !file.metadata().map_err(|e| e.to_string())?.is_file() {
         return Err("Only regular files can be read".into());
     }
@@ -1668,6 +1710,12 @@ fn tool_get_context(_args: &Value) -> Result<String, String> {
 /// `active_project.root_path`) and return paths whose name OR relative
 /// path contains the query (case-insensitive). Skips noise dirs.
 fn tool_search_files(args: &Value) -> Result<String, String> {
+    let root_path = project_root_from_context()
+        .ok_or("no active project — open a folder first")?;
+    search_tool_files(&root_path, args)
+}
+
+pub(crate) fn search_tool_files(root_path: &str, args: &Value) -> Result<String, String> {
     let query = args
         .get("query")
         .and_then(|v| v.as_str())
@@ -1681,18 +1729,6 @@ fn tool_search_files(args: &Value) -> Result<String, String> {
         .and_then(|v| v.as_u64())
         .unwrap_or(30)
         .clamp(1, 200) as usize;
-
-    let context_path = std::env::var("ORION_CONTEXT_PATH")
-        .map_err(|_| "ORION_CONTEXT_PATH not set".to_string())?;
-    let snapshot_str =
-        std::fs::read_to_string(&context_path).map_err(|e| format!("read context: {}", e))?;
-    let snapshot: Value =
-        serde_json::from_str(&snapshot_str).map_err(|e| format!("parse: {}", e))?;
-    let root_path = snapshot
-        .get("active_project")
-        .and_then(|p| p.get("root_path"))
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| "no active project — open a folder first".to_string())?;
 
     let ignore: &[&str] = &[
         ".git",
@@ -1935,7 +1971,11 @@ fn tool_xdesign_apply(args: &Value) -> Result<String, String> {
     if ops.is_empty() {
         return Err("ops is empty — nothing to apply".to_string());
     }
-    let data = send_ui_action("xdesign_apply", json!({ "ops": ops }))?;
+    let mut payload = json!({ "ops": ops });
+    if let Some(id) = args.get("projectId") {
+        payload["projectId"] = id.clone();
+    }
+    let data = send_ui_action("xdesign_apply", payload)?;
     Ok(data.to_string())
 }
 
@@ -2142,8 +2182,8 @@ fn send_ui_action(kind: &str, payload: Value) -> Result<Value, String> {
     let addr = format!("127.0.0.1:{}", port);
     let stream = TcpStream::connect(&addr).map_err(|e| format!("connect: {}", e))?;
     // Read window must comfortably exceed the bridge's frontend-wait timeout
-    // (5s) so we don't cut the connection before the reply lands.
-    stream.set_read_timeout(Some(Duration::from_secs(8))).ok();
+    // so we don't cut the connection before the reply lands.
+    stream.set_read_timeout(Some(crate::ui_bridge::action_timeout(kind) + Duration::from_secs(3))).ok();
     stream.set_write_timeout(Some(Duration::from_secs(2))).ok();
     let body = serde_json::json!({
         "token": token,

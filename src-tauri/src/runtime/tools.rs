@@ -1,11 +1,11 @@
 //! Runtime toolset: filtering + provider schema formatting + streamed
 //! tool-call accumulation. Pure (network-free), unit-tested.
 
-use crate::runtime::provider::ToolCall;
+use crate::runtime::provider::{GeminiCall, ToolCall};
 use serde_json::{json, Value};
 
 /// One tool exposed to a non-Claude provider.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct ToolDef {
     pub name: String,
     pub description: String,
@@ -93,6 +93,7 @@ struct PartialCall {
     id: Option<String>,
     name: Option<String>,
     args: String,
+    gemini: Option<GeminiCall>,
 }
 
 /// Assembles streamed tool-call fragments into complete `ToolCall`s.
@@ -109,11 +110,11 @@ impl ToolCallAccumulator {
             if let Some(pos) = self.calls.iter().position(|c| c.index == index) {
                 &mut self.calls[pos]
             } else {
-                self.calls.push(PartialCall { index, id: None, name: None, args: String::new() });
+                self.calls.push(PartialCall { index, id: None, name: None, args: String::new(), gemini: None });
                 self.calls.last_mut().unwrap()
             }
         } else {
-            self.calls.push(PartialCall { index, id: None, name: None, args: String::new() });
+            self.calls.push(PartialCall { index, id: None, name: None, args: String::new(), gemini: None });
             self.calls.last_mut().unwrap()
         };
         if let Some(i) = id {
@@ -133,6 +134,12 @@ impl ToolCallAccumulator {
         self.calls.is_empty()
     }
 
+    pub fn push_gemini(&mut self, name: String, args: String, metadata: GeminiCall) {
+        self.calls.push(PartialCall {
+            index: -1, id: metadata.id.clone(), name: Some(name), args, gemini: Some(metadata),
+        });
+    }
+
     pub fn finish(self) -> Vec<ToolCall> {
         self.calls
             .into_iter()
@@ -141,6 +148,7 @@ impl ToolCallAccumulator {
                 id: c.id.unwrap_or_else(|| format!("call_{}", i)),
                 name: c.name.unwrap_or_default(),
                 arguments: if c.args.trim().is_empty() { "{}".to_string() } else { c.args },
+                gemini: c.gemini,
             })
             .collect()
     }

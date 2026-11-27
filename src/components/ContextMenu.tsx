@@ -33,6 +33,7 @@ type MenuState = {
   /** "left" = grow right from x (cursor menus); "right" = right-align to x
    * (button dropdowns, so the menu hangs under the button's right edge). */
   align: "left" | "right";
+  restoreFocus?: HTMLElement;
 };
 
 /**
@@ -61,10 +62,10 @@ export function useContextMenu() {
 
   // Left-aligned dropdown under a button — for menubar-style menus that should
   // hang from the button's LEFT edge and grow rightward.
-  const openUnder = useCallback((el: HTMLElement, items: MenuItem[]) => {
+  const openUnder = useCallback((el: HTMLElement, items: MenuItem[], options?: { focus?: boolean }) => {
     if (items.length === 0) return;
     const r = el.getBoundingClientRect();
-    setState({ x: r.left, y: r.bottom + 4, items, align: "left" });
+    setState({ x: r.left, y: r.bottom + 4, items, align: "left", restoreFocus: options?.focus ? el : undefined });
   }, []);
 
   const close = useCallback(() => setState(null), []);
@@ -106,13 +107,19 @@ function ContextMenuView({
     setPos({ top, left });
   }, [state]);
 
+  useLayoutEffect(() => {
+    if (pos && state.restoreFocus) ref.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+  }, [pos, state.restoreFocus]);
+
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       if (ref.current?.contains(e.target as Node)) return;
       onClose();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      onClose();
+      state.restoreFocus?.focus({ preventScroll: true });
     };
     const onScroll = (event: Event) => {
       if (event.target instanceof Node && ref.current?.contains(event.target)) return;
@@ -130,7 +137,7 @@ function ContextMenuView({
       window.removeEventListener("resize", onClose);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [onClose]);
+  }, [onClose, state.restoreFocus]);
 
   return createPortal(
     <div

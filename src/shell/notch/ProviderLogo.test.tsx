@@ -9,8 +9,8 @@ import type { Provider } from "@/features/agents/agentTypes";
 const p = (kind: Provider["kind"], patch: Partial<Provider> = {}): Provider => ({ id: kind, kind, name: kind, baseUrl: "", keyRef: "", enabled: true, builtin: true, models: [], ...patch });
 
 describe("reference provider marks", () => {
-  it("uses the real Claude, OpenAI, Gemini, Cursor and Nous marks", () => {
-    for (const [kind, brand] of [["anthropic", "claude"], ["codex_cli", "openai"], ["gemini_cli", "gemini"], ["cursor_sdk", "cursor"], ["nous_oauth", "nousresearch"]] as const) {
+  it("uses the real Claude, OpenAI, Gemini and Nous marks", () => {
+    for (const [kind, brand] of [["anthropic", "claude"], ["codex_cli", "openai"], ["gemini_cli", "gemini"], ["nous_oauth", "nousresearch"]] as const) {
       expect(providerBrand(p(kind))).toBe(brand);
       const html = renderToStaticMarkup(<ProviderLogo brand={brand} />);
       expect(html).toContain(`data-provider-logo="${brand}"`);
@@ -27,7 +27,6 @@ describe("reference provider marks", () => {
     const manifest = JSON.parse(readFileSync(`${root}sources.json`, "utf8"));
     for (const file of manifest.files) expect(createHash("sha256").update(readFileSync(root + file.file)).digest("hex")).toBe(file.sha256);
     expect(readFileSync(root + "gemini.svg", "utf8")).toContain("<title>Gemini</title>");
-    expect(readFileSync(root + "cursor.svg", "utf8")).toContain("<title>Cursor</title>");
   });
   it("excludes disabled AI rows and removes Claude rather than leaving a placeholder", () => {
     expect(providerCells([p("codex_cli"), p("gemini_cli", { enabled: false })], [], {}, Date.now(), null, 0).map(c => c.id)).toEqual(["provider:codex_cli"]);

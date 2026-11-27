@@ -1,10 +1,37 @@
+import {FX_CATALOGUE_VARIANTS} from "./fxCatalogueVariants";
+import {nebulaVolume} from "./fxNebula";
+import {reviseVisualEffect} from "./fxVisualRevisions";
+import {reviseGenerator} from "./fxGeneratorRevisions";
+import {reviseDistortion} from "./fxDistortionRevisions";
+import {reviseSpatial} from "./fxSpatialRevisions";
+import {reviseFinishing} from "./fxFinishingRevisions";
+import {reviseFilter} from './fxFilterRevisions';
+import {reviseBlur} from './fxBlurRevisions';
+import {reviseRecursiveGrid} from "./fxRecursiveGrid";
+import {FX_DETAIL_NEW,expandDetailEffect} from "./fxDetailEffects";
+import {expandEffect} from "./fxExpandedEffects";
+import {customSpec} from "./fxCustom";
+import type {FxLayer, FxParamValue} from "./fxModel";
+import { FX_LIBRARY_ADDITIONS } from "./fxLibraryEffects";
+import {FX_SIMULATION_EFFECTS} from "./fxSimulationEffects";
+import { FLUID_SIMULATION } from "./fxFluidSimulation";
+import { NOISE_FILL_BASIS_VERSION, NOISE_FILL_RENDER_VERSION } from "./fxNoiseFill";
+import { SOURCE_TRANSFORM_PARAMS, MEDIA_FIT_PARAMS } from "./fxSourceTransform";
+import {pointerParams, POINTER_GLSL} from "./fxEffectParams";
+import { GLYPH_CALIBRATION_VERSION, GLYPH_DETAIL_VERSION, GLYPH_DIRECTIONAL_VERSION, GLYPH_PRESETS, GLYPH_RENDER_VERSION, GLYPH_SPRITE_TILE, GLYPH_SPRITE_VERSION, glyphCellSize } from "./fxGlyph";
 /**
  * FX effect registry — every available layer type, as pure data + GLSL.
  * Slices 3/4 grow this file; the compositor and inspector are generic over
  * it, so adding an effect is (usually) just a new spec here.
  */
 
-import type { FxEffectSpec } from "./fxModel";
+import type { FxEffectSpec, FxParamSpec } from "./fxModel";
+import { FX_EXTRA_EFFECTS } from "./fxExtraEffects";
+import {FX_DISTORTION_EFFECTS} from "./fxDistortionEffects";
+import {FX_SPATIAL_EFFECTS} from "./fxSpatialEffects";
+import {FX_FINISHING_EFFECTS} from "./fxFinishingEffects";
+import {expandCommonEffect} from "./fxCommonEffects";
+import {FX_TEMPORAL_EFFECTS} from "./fxTemporalEffects";
 
 const gradient: FxEffectSpec = {
   id: "gradient",
@@ -12,8 +39,13 @@ const gradient: FxEffectSpec = {
   category: "generator",
   description: "Flowing two-color gradient with optional noise warp",
   params: [
-    { key: "colorA", label: "Color A", type: "color", default: "#1b1b3a" },
-    { key: "colorB", label: "Color B", type: "color", default: "#00e0ff" },
+    {key:"usePalette",label:"Use gradient stops",type:"boolean",default:0,section:"Palette"},
+    {key:"palette",label:"Stops",type:"gradient",default:'[{"offset":0,"color":"#1b1b3a"},{"offset":1,"color":"#00e0ff"}]',section:"Palette",visibleWhen:{key:"usePalette",values:[1]}},
+    {key:"mode",label:"Type",type:"select",options:[{value:0,label:"Linear"},{value:1,label:"Radial"},{value:2,label:"Conic"},{value:3,label:"Diamond"}],default:0},
+    {key:"center",label:"Center",type:"vector",default:[.5,.5],min:-1,max:2,step:.01},
+    {key:"spread",label:"Spread",type:"number",default:1,min:.01,max:5,step:.01},
+    { key: "colorA", label: "Color A", type: "color", alpha:true, default: "#1b1b3a" },
+    { key: "colorB", label: "Color B", type: "color", alpha:true, default: "#00e0ff" },
     { key: "angle", label: "Angle", type: "number", min: 0, max: 360, step: 1, default: 45 },
     { key: "warp", label: "Warp", type: "number", min: 0, max: 1, step: 0.01, default: 0.35 },
     { key: "warpScale", label: "Warp scale", type: "number", min: 0.5, max: 10, step: 0.1, default: 2.5 },
@@ -21,14 +53,17 @@ const gradient: FxEffectSpec = {
   ],
   frag: `
 vec4 fxMain(vec2 uv) {
-  vec2 p = uv - 0.5;
+  vec2 p = uv - u_center;
   float ang = radians(u_angle);
   vec2 dir = vec2(cos(ang), sin(ang));
   float t = dot(p, dir) + 0.5;
+  if(u_mode>2.5)t=abs(p.x)+abs(p.y);else if(u_mode>1.5)t=fract(atan(p.y,p.x)/6.2831853+u_angle/360.);else if(u_mode>.5)t=length(p)*2.;
+  t=(t-.5)/u_spread+.5;
   float w = fxFbmS(uv * u_warpScale + uTime * u_speed) - 0.5;
   t += w * u_warp;
   vec3 col = mix(u_colorA, u_colorB, smoothstep(0.0, 1.0, t));
-  return vec4(col, 1.0);
+  float alpha=mix(u_colorAAlpha,u_colorBAlpha,smoothstep(0.,1.,t));
+  return u_usePalette>.5?fxGradient_palette(clamp(t,0.,1.)):vec4(col,alpha);
 }
 `,
 };
@@ -60,7 +95,8 @@ vec4 fxMain(vec2 uv) {
 
 const SRC_FRAG = `
 vec4 fxMain(vec2 uv) {
-  return texture(uSrc, uv);
+  vec2 at = (uSourceTransform * vec3(uv, 1.0)).xy;
+  return texture(uSrc, at);
 }
 `;
 
@@ -70,6 +106,22 @@ const POSITION_PARAMS = [
   { key: "rotation", label: "Rotation", type: "number", min: -180, max: 180, step: 1, default: 0 },
 ] satisfies FxEffectSpec["params"];
 
+const group: FxEffectSpec = {
+  id: "group", label: "Group", category: "group",
+  description: "An isolated composition with local transforms and shared effects",
+  params: [
+    ...POSITION_PARAMS,
+    { key: "scaleX", label: "Scale X", type: "number", min: .01, max: 10, step: .01, default: 1 },
+    { key: "scaleY", label: "Scale Y", type: "number", min: .01, max: 10, step: .01, default: 1 },
+    { key: "originX", label: "Origin X", type: "number", min: -2, max: 3, step: .005, default: .5 },
+    { key: "originY", label: "Origin Y", type: "number", min: -2, max: 3, step: .005, default: .5 },
+    { key: "clip", label: "Clip content", type: "boolean", default: 0, section: "Clipping" },
+    { key: "width", label: "Clip width", type: "number", min: .01, max: 4, step: .005, default: 1, section: "Clipping", visibleWhen: { key: "clip", values: [1] } },
+    { key: "height", label: "Clip height", type: "number", min: .01, max: 4, step: .005, default: 1, section: "Clipping", visibleWhen: { key: "clip", values: [1] } },
+  ],
+  frag: "vec4 fxMain(vec2 uv) { return texture(uTex, uv); }",
+};
+
 const srcShape: FxEffectSpec = {
   id: "srcShape",
   label: "Shape",
@@ -77,12 +129,17 @@ const srcShape: FxEffectSpec = {
   source: true,
   description: "Rect or ellipse — mask, backdrop, or design element",
   params: [
-    { key: "shape", label: "Shape", type: "select", options: [{ value: 0, label: "Rectangle" }, { value: 1, label: "Ellipse" }], default: 0 },
-    { key: "color", label: "Color", type: "color", default: "#ffffff" },
+    { key: "shape", label: "Shape", type: "select", options: [{ value: 0, label: "Rectangle" }, { value: 1, label: "Ellipse" },{value:2,label:"Polygon"},{value:3,label:"Star"}], default: 0 },
+    {key:"sides",label:"Sides / points",type:"number",min:3,max:32,step:1,default:5,visibleWhen:{key:"shape",values:[2,3]}},
+    {key:"innerRadius",label:"Inner radius",type:"number",min:.01,max:.99,step:.01,default:.45,visibleWhen:{key:"shape",values:[3]}},
+    {key:"strokeWidth",label:"Stroke width",type:"number",min:0,max:.05,step:.001,default:0},
+    {key:"stroke",label:"Stroke",type:"color",default:"#ffffff",alpha:true},
+    { key: "color", label: "Color", type: "color", alpha:true, default: "#ffffff" },
     { key: "width", label: "Width", type: "number", min: 0.01, max: 1.5, step: 0.005, default: 0.4 },
     { key: "height", label: "Height", type: "number", min: 0.01, max: 1.5, step: 0.005, default: 0.4 },
     { key: "radius", label: "Corner radius", type: "number", min: 0, max: 1, step: 0.01, default: 0.08 },
     ...POSITION_PARAMS,
+    ...SOURCE_TRANSFORM_PARAMS,
   ],
   frag: SRC_FRAG,
 };
@@ -95,11 +152,19 @@ const srcText: FxEffectSpec = {
   description: "A line of type — effects above distort it",
   params: [
     { key: "content", label: "Text", type: "text", default: "ORION FX" },
-    { key: "color", label: "Color", type: "color", default: "#ffffff" },
+    { key: "color", label: "Color", type: "color", alpha:true, default: "#ffffff" },
     { key: "size", label: "Size", type: "number", min: 0.02, max: 0.6, step: 0.005, default: 0.14 },
     { key: "weight", label: "Weight", type: "select", options: [{ value: 400, label: "Regular" }, { value: 600, label: "Semibold" }, { value: 800, label: "Bold" }], default: 600 },
     { key: "font", label: "Font", type: "select", options: [{ value: 0, label: "Space Grotesk" }, { value: 1, label: "JetBrains Mono" }, { value: 2, label: "System" }], default: 0 },
+    {key:"fontFamily",label:"Custom font family",type:"text",default:"",section:"Typography"},
+    {key:"italic",label:"Italic",type:"boolean",default:0,section:"Typography"},
+    {key:"letterSpacing",label:"Letter spacing",type:"number",min:-.2,max:1,step:.01,default:0,section:"Typography"},
+    {key:"lineHeight",label:"Line height",type:"number",min:.5,max:3,step:.05,default:1.2,section:"Typography"},
+    {key:"textAlign",label:"Text alignment",type:"select",options:[{value:0,label:"Center"},{value:1,label:"Left"},{value:2,label:"Right"}],default:0,section:"Typography"},
+    {key:"strokeWidth",label:"Text stroke",type:"number",min:0,max:.2,step:.005,default:0,section:"Typography"},
+    {key:"stroke",label:"Stroke color",type:"color",default:"#000000",alpha:true,section:"Typography"},
     ...POSITION_PARAMS,
+    ...SOURCE_TRANSFORM_PARAMS,
   ],
   frag: SRC_FRAG,
 };
@@ -114,9 +179,13 @@ const srcImage: FxEffectSpec = {
     { key: "file", label: "File", type: "image", default: "" },
     { key: "scale", label: "Scale", type: "number", min: 0.05, max: 3, step: 0.01, default: 1 },
     ...POSITION_PARAMS,
+    ...SOURCE_TRANSFORM_PARAMS,
+    ...MEDIA_FIT_PARAMS,
   ],
   frag: SRC_FRAG,
 };
+
+const srcSVG:FxEffectSpec={...srcImage,id:"srcSVG",label:"SVG",description:"Editable SVG artwork with live effects and masks",params:[{key:"svg",label:"SVG markup",type:"text",default:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><path d="M100 10 190 170H10Z" fill="white"/></svg>'},...srcImage.params.filter(p=>p.key!=="file")]};
 
 const srcVideo: FxEffectSpec = {
   id: "srcVideo",
@@ -128,8 +197,62 @@ const srcVideo: FxEffectSpec = {
     { key: "file", label: "File", type: "video", default: "" },
     { key: "scale", label: "Scale", type: "number", min: 0.05, max: 3, step: 0.01, default: 1 },
     ...POSITION_PARAMS,
+    ...SOURCE_TRANSFORM_PARAMS,
+    ...MEDIA_FIT_PARAMS,
+    {key:"trimStart",label:"In point",type:"number",min:0,max:36000,step:.01,default:0,unit:"s",section:"Playback"},
+    {key:"trimEnd",label:"Out point (0 = end)",type:"number",min:0,max:36000,step:.01,default:0,unit:"s",section:"Playback"},
+    {key:"playbackRate",label:"Playback rate",type:"number",min:.05,max:4,step:.05,default:1,section:"Playback"},
+    {key:"delay",label:"Start delay",type:"number",min:0,max:600,step:.01,default:0,unit:"s",section:"Playback"},
+    {key:"loop",label:"Loop video",type:"boolean",default:1,section:"Playback"},
   ],
   frag: SRC_FRAG,
+};
+
+const legacyVideoSequence:FxEffectSpec={...srcVideo,id:"videoSequence",label:"Video sequence",category:"generator",description:"Scene-clocked frames, progress scrubbing and bounded temporal sampling",params:[...srcVideo.params,
+ {key:"mode",label:"Playback",type:"select",options:[{value:0,label:"Scene time"},{value:1,label:"Progress"},{value:2,label:"Mouse trail"},{value:3,label:"Time stretch"},{value:4,label:"Slice"},{value:5,label:"Noise"}],default:0,section:"Sequence"},
+ {key:"progress",label:"Progress",type:"number",min:0,max:1,step:.001,default:0,section:"Sequence",visibleWhen:{key:"mode",values:[1]}},
+ {key:"duration",label:"Duration (0 = video)",type:"number",min:0,max:600,step:.01,default:0,unit:"s",section:"Sequence"},
+ {key:"historyTime",label:"History window",type:"number",min:.05,max:4,step:.01,default:1,unit:"s",section:"Sequence",visibleWhen:{key:"mode",values:[2,3,4,5]}},
+ ...pointerParams(),
+ {key:"frameRate",label:"Frame rate",type:"number",min:1,max:60,step:1,default:24,section:"Sequence"},
+ {key:"quality",label:"Decode resolution",type:"select",options:[{value:256,label:"256 px"},{value:512,label:"512 px"},{value:1024,label:"1024 px"},{value:2048,label:"2048 px"}],default:1024,section:"Sequence"},
+ {key:"exposure",label:"Exposure",type:"number",min:-4,max:4,step:.01,default:0,section:"Color"},
+ {key:"saturation",label:"Saturation",type:"number",min:0,max:2,step:.01,default:1,section:"Color"},
+ {key:"contrast",label:"Contrast",type:"number",min:0,max:2,step:.01,default:1,section:"Color"}],frag:`vec4 fxMain(vec2 uv){vec4 c=texture(uSrc,uv);vec3 rgb=c.rgb*exp2(u_exposure);rgb=mix(vec3(dot(rgb,vec3(.2126,.7152,.0722))),rgb,u_saturation);return vec4(clamp((rgb-.5)*u_contrast+.5,0.,1.),c.a);}`};
+
+const sequenceMode = (values: number[]) => ({ key: "mode", values });
+const sequenceControl = (key: string, label: string, value: number, modes: number[]): FxParamSpec => ({
+  key, label, type: "number", min: 0, max: 100, step: 1, default: value * 100,
+  unit: "%", section: "Mode controls", visibleWhen: sequenceMode(modes),
+});
+const videoSequence: FxEffectSpec = {
+  ...legacyVideoSequence,
+  description: "Play or scrub a video, and blend its frames with pointer trails, perspective, slices or flowing noise",
+  legacyParams: legacyVideoSequence.params,
+  params: [
+    { key: "renderVersion", label: "Rendering version", type: "number", min: 1, max: 2, step: 1, default: 2, hidden: true },
+    ...srcVideo.params.filter(p => p.key !== "playbackRate" && p.key !== "loop"),
+    ...legacyVideoSequence.params.filter(p => !srcVideo.params.includes(p) && p.key !== "progress").map(p => {
+      if (p.key === "mode" && p.type === "select") return { ...p, label: "Mode", options: p.options?.map(o => o.value === 0 ? { ...o, label: "Playback" } : o) };
+      if (p.key === "duration") return { ...p, max: 10, step: .1 };
+      if (p.key === "frameRate" && p.type === "number") return { ...p, min: 2, max: 24, default: 15, unit: "fps" };
+      if (p.key === "quality" || p.key === "historyTime") return { ...p, hidden: true };
+      return p;
+    }),
+    { key: "sequenceQuality", label: "Quality", type: "number", min: 0, max: 100, step: 1, default: 70, unit: "%", section: "Sequence" },
+    sequenceControl("progress", "Progress", 0, [0, 1, 3, 4, 5]),
+    { key: "playbackRate", label: "Speed", type: "number", min: 7, max: 200, step: 1, default: 100, unit: "%", section: "Mode controls", visibleWhen: sequenceMode([0, 3, 4, 5]) },
+    { key: "loop", label: "Loop", type: "boolean", default: 1, section: "Mode controls", visibleWhen: sequenceMode([0, 3, 4]) },
+    sequenceControl("amount", "Amount", 1, [2, 3, 4, 5]),
+    sequenceControl("radius", "Radius", .4, [2]),
+    sequenceControl("decay", "Decay", .5, [2, 3]),
+    sequenceControl("perspective", "Perspective", .45, [3]),
+    sequenceControl("tiltX", "Tilt X", .5, [3]),
+    sequenceControl("tiltY", "Tilt Y", .5, [3]),
+    { key: "direction", label: "Direction", type: "select", options: [{ value: 0, label: "Horizontal" }, { value: 1, label: "Vertical" }], default: 0, section: "Mode controls", visibleWhen: sequenceMode([4]) },
+    sequenceControl("sliceDensity", "Slice density", .35, [4]),
+    sequenceControl("frequency", "Frequency", .35, [5]),
+  ],
 };
 
 // ── Filter effects — transform the accumulated stack below ─────────────
@@ -270,7 +393,7 @@ vec4 fxMain(vec2 uv) {
   vec2 p = uv - 0.5;
   p.x *= uResolution.x / uResolution.y;
   float v = smoothstep(u_radius - u_softness, u_radius, length(p));
-  return vec4(col * (1.0 - v * u_amount), 1.0);
+  return vec4(col * (1.0 - v * u_amount), texture(uTex, uv).a);
 }
 `,
 };
@@ -289,7 +412,7 @@ vec4 fxMain(vec2 uv) {
   vec3 col = texture(uTex, uv).rgb;
   vec2 gp = floor(uv * uResolution / max(u_size, 1.0));
   float g = fxHash21(gp + fract(uTime * 7.13) * vec2(17.0, 23.0)) - 0.5;
-  return vec4(col + g * u_amount, 1.0);
+  return vec4(col + g * u_amount, texture(uTex, uv).a);
 }
 `,
 };
@@ -316,34 +439,100 @@ const ascii: FxEffectSpec = {
   id: "ascii",
   label: "Glyph dither",
   category: "effect",
-  // Real monospace glyphs from a canvas atlas (uSrc), quantised by per-cell
-  // luminance — the Unicorn Studio glyph dither, done natively.
   source: true,
-  description: "Real monospace glyphs quantised by luminance",
+  description: "Characters, geometric tiles and sprites mapped to source luminance",
   params: [
-    { key: "cells", label: "Columns", type: "number", min: 20, max: 240, step: 1, default: 110 },
-    { key: "ramp", label: "Glyph ramp (dark→bright)", type: "text", default: " .:-=+*?#@" },
-    { key: "font", label: "Font", type: "select", options: [{ value: 0, label: "JetBrains Mono" }, { value: 2, label: "System mono" }], default: 0 },
-    { key: "colorMode", label: "Glyph color", type: "select", options: [{ value: 0, label: "Ink" }, { value: 1, label: "From source" }], default: 0 },
-    { key: "color", label: "Ink", type: "color", default: "#39ff88" },
-    { key: "background", label: "Paper", type: "color", default: "#03060a" },
-    { key: "boost", label: "Contrast", type: "number", min: 0.5, max: 2.5, step: 0.01, default: 1.15 },
+    { key: "renderVersion", label: "Rendering version", type: "number", min: 1, max: GLYPH_RENDER_VERSION, step: 1, default: GLYPH_RENDER_VERSION, hidden: true },
+    { key: "legacy", label: "Legacy color response", type: "number", min: 0, max: 1, step: 1, default: 0, hidden: true },
+    { key: "preset", label: "Preset", type: "select", options: [...GLYPH_PRESETS], default: 1, section: "Glyphs" },
+    { key: "ramp", label: "Characters", type: "text", default: " .:-=+*#%@", section: "Glyphs", visibleWhen: { key: "preset", values: [0, 1, 2, 3] } },
+    { key: "font", label: "Font", type: "select", options: [{ value: 0, label: "JetBrains Mono" }, { value: 2, label: "System mono" }], default: 0, section: "Glyphs", visibleWhen: { key: "preset", values: [0, 1, 2, 3] } },
+    { key: "glyphScale", label: "Scale", type: "number", min: 0, max: 100, step: 1, default: 50, unit: "%", section: "Glyphs" },
+    { key: "gamma", label: "Gamma", type: "number", min: 0, max: 100, step: 1, default: 50, unit: "%", section: "Glyphs" },
+    { key: "phase", label: "Phase", type: "number", min: 0, max: 100, step: 1, default: 0, unit: "%", section: "Glyphs" },
+    { key: "mix", label: "Mix", type: "number", min: 0, max: 100, step: 1, default: 100, unit: "%", section: "Glyphs" },
+    { key: "colorMode", label: "Color mode", type: "select", options: [{ value: 1, label: "Texture" }, { value: 0, label: "Monochrome" }, { value: 2, label: "Sprite" }], default: 1, section: "Color" },
+    { key: "color", label: "Ink", type: "color", alpha: true, default: "#ffffff", section: "Color", visibleWhen: { key: "colorMode", values: [0] } },
+    { key: "showBackground", label: "Background", type: "boolean", default: 1, section: "Color" },
+    { key: "background", label: "Paper", type: "color", alpha: true, default: "#000000", section: "Color", visibleWhen: { key: "showBackground", values: [1] } },
+    { key: "invert", label: "Invert order", type: "boolean", default: 0, section: "Color" },
+    { key: "offsetX", label: "Position X", type: "number", min: 0, max: 1, step: 0.01, default: 0.5, section: "Placement" },
+    { key: "offsetY", label: "Position Y", type: "number", min: 0, max: 1, step: 0.01, default: 0.5, section: "Placement" },
+    { key: "sprite", label: "Sprite", type: "image", default: "", section: "Sprite" },
+    { key: "spriteColumns", label: "Sprite columns (0 = auto)", type: "number", min: 0, max: 64, step: 1, default: 0, section: "Sprite" },
+    { key: "spriteRows", label: "Sprite rows", type: "number", min: 1, max: 64, step: 1, default: 1, section: "Sprite" },
+    { key: "cells", label: "Columns override", type: "number", min: 0, max: 300, step: 1, default: 0, section: "Advanced" },
+    { key: "boost", label: "Contrast", type: "number", min: 0.5, max: 2.5, step: 0.01, default: 1, section: "Advanced" },
+    ...pointerParams().map(param => ({ ...param, visibleWhen: { key: "renderVersion", values: [3, GLYPH_CALIBRATION_VERSION, GLYPH_SPRITE_VERSION, GLYPH_DETAIL_VERSION, GLYPH_DIRECTIONAL_VERSION, GLYPH_RENDER_VERSION] } })),
   ],
   frag: `
+${POINTER_GLSL}
 vec4 fxMain(vec2 uv) {
+  vec4 original = texture(uTex, uv);
+  bool modern = u_renderVersion > 1.5;
+  bool centered = u_renderVersion > 2.5;
+  bool calibrated = u_renderVersion > 3.5;
+  float cellSize = modern ? mix(${glyphCellSize(0).toFixed(1)}, ${glyphCellSize(100).toFixed(1)}, u_glyphScale / 100.0) : exp2(mix(1.0, 6.0, u_glyphScale / 100.0));
+  float rows = u_cells > 0.5 ? u_cells : (modern ? uSceneResolution.y : uResolution.y) / cellSize;
   vec2 asp = vec2(uResolution.x / uResolution.y, 1.0);
-  vec2 g = uv * asp * u_cells;
-  vec2 cell = (floor(g) + 0.5) / u_cells / asp;
-  vec3 src = texture(uTex, cell).rgb;
-  float lum = clamp(dot(src, vec3(0.299, 0.587, 0.114)) * u_boost, 0.0, 1.0);
-  float slot = floor(lum * 15.999);
+  vec2 offset = vec2(u_offsetX - 0.5, 0.5 - u_offsetY);
+  if (centered) offset += vec2(0.5) + (fxPointer() - 0.5) * u_trackMouse;
+  vec2 grid = asp * rows;
+  if (calibrated) {
+    float pitch = u_cells > 0.5 ? uSceneResolution.x / u_cells : cellSize;
+    grid = uSceneResolution / pitch;
+  }
+  vec2 g = (uv - offset) * grid;
+  vec2 cell = calibrated ? (floor(g) + 0.5) / grid + offset : (floor(g) + 0.5) / rows / asp + offset;
+  vec2 sampleAt = calibrated && uIsolated > 0.5 ? cell : clamp(cell, 0.0, 1.0);
+  vec4 source = texture(uTex, sampleAt);
+  float brightness = dot(source.rgb, vec3(0.299, 0.587, 0.114)) * u_boost;
+  float lum = clamp(brightness, 0.0, 1.0);
+  if (centered) lum = clamp(brightness * 6.0 * pow(u_gamma / 100.0, 2.0), 0.0, 1.0);
+  else lum = modern ? clamp(lum * pow(10.0, u_gamma / 50.0 - 1.0), 0.0, 1.0) : pow(lum, exp2((50.0 - u_gamma) / 25.0));
+  lum = mix(lum, 1.0-lum, u_invert);
+  if (calibrated) {
+    lum = fract(min(lum, 0.99999) + mod(u_phase, 100.0) / 100.0);
+  } else if (u_phase > 0.0) lum = fract(lum + u_phase / 100.0);
+  float slots = modern ? 64.0 : 16.0;
+  float slot = floor(lum * (slots - 0.001));
   vec2 guv = fract(g);
-  // Inset the slot sample so LINEAR filtering never bleeds neighbours.
-  float gx = (slot + 0.06 + guv.x * 0.88) / 16.0;
-  float glyph = texture(uSrc, vec2(gx, guv.y)).r;
-  vec3 ink = u_colorMode < 0.5 ? u_color : src * (1.0 + (1.0 - lum) * 0.8);
-  vec3 col = mix(u_background, ink, glyph);
-  return vec4(col, 1.0);
+  float inset = modern ? 0.008 : 0.06;
+  float gx = (slot + inset + guv.x * (1.0 - 2.0*inset)) / slots;
+  vec4 tile = texture(uSrc, vec2(gx, guv.y));
+  vec2 atlasSize = vec2(textureSize(uSrc, 0));
+  // Procedural glyphs use a 4096×64 strip. Sprite sheets retain their rows.
+  float spriteTile = ${GLYPH_SPRITE_TILE.toFixed(1)};
+  if (u_renderVersion >= ${GLYPH_SPRITE_VERSION.toFixed(1)} && atlasSize.x <= spriteTile * 64.0 && min(atlasSize.x, atlasSize.y) >= spriteTile) {
+    vec2 layoutSize = atlasSize / spriteTile;
+    float frameCount = layoutSize.x * layoutSize.y;
+    float level = clamp(dot(source.rgb, vec3(0.2126, 0.7152, 0.0722)) * u_boost * 6.0 * pow(u_gamma / 100.0, 2.0), 0.0, 1.0);
+    level = mix(level, 1.0 - level, u_invert);
+    float frame = min(floor(level * frameCount), frameCount - 1.0);
+    float shift = floor(u_phase / 100.0 * frameCount + 0.5);
+    frame = mod(frame + shift, frameCount);
+    vec2 cellIndex = vec2(mod(frame, layoutSize.x), layoutSize.y - 1.0 - floor(frame / layoutSize.x));
+    vec2 sampleInTile = clamp(guv, vec2(0.5 / spriteTile), vec2(1.0 - 0.5 / spriteTile));
+    tile = texture(uSrc, (cellIndex + sampleInTile) / layoutSize);
+  }
+  float glyph = tile.a;
+  vec3 ink = u_colorMode < 0.5 ? u_color : source.rgb;
+  if (u_colorMode > 0.5 && u_colorMode < 1.5 && u_legacy > 0.5) ink *= 1.0 + (1.0-lum)*0.8;
+  if (u_colorMode > 1.5) ink = tile.rgb;
+  float alpha = mix(glyph, 1.0, u_showBackground) * source.a;
+  vec3 color = mix(u_background, ink, u_showBackground > 0.5 ? glyph : 1.0);
+  if (calibrated) {
+    float inkCoverage = glyph * (u_colorMode < 0.5 ? u_colorAlpha : 1.0);
+    float paperCoverage = u_showBackground * u_backgroundAlpha * (1.0 - inkCoverage);
+    float coverage = inkCoverage + paperCoverage;
+    color = (ink * inkCoverage + u_background * paperCoverage) / max(coverage, 0.00001);
+    alpha = coverage * source.a;
+  }
+  vec4 result = vec4(color, alpha);
+  float m = u_mix / 100.0;
+  float a = mix(original.a, result.a, m);
+  vec3 rgb = mix(original.rgb * original.a, result.rgb * result.a, m);
+  return vec4(a > 0.00001 ? rgb / a : vec3(0.0), a);
 }
 `,
 };
@@ -367,7 +556,7 @@ vec4 fxMain(vec2 uv) {
   float lum = dot(texture(uTex, cell).rgb, vec3(0.299, 0.587, 0.114));
   float d = length(fract(g) - 0.5);
   float dotOn = 1.0 - smoothstep(sqrt(lum) * 0.5 * u_size - 0.05, sqrt(lum) * 0.5 * u_size, d);
-  return vec4(mix(u_colorA, u_colorB, dotOn), 1.0);
+  return vec4(mix(u_colorA, u_colorB, dotOn), texture(uTex, uv).a);
 }
 `,
 };
@@ -388,7 +577,7 @@ vec4 fxMain(vec2 uv) {
   float l = 0.5 + 0.5 * sin(uv.y * uResolution.y * 3.1415926 * u_density);
   col *= 1.0 - u_strength * 0.6 * l;
   col *= 1.0 - u_flicker * 0.08 * (0.5 + 0.5 * sin(uTime * 47.0));
-  return vec4(col, 1.0);
+  return vec4(col, texture(uTex, uv).a);
 }
 `,
 };
@@ -419,7 +608,7 @@ vec4 fxMain(vec2 uv) {
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   col = mix(vec3(lum), col, u_saturation);
   col = (col - 0.5) * u_contrast + 0.5 + u_brightness;
-  return vec4(col, 1.0);
+  return vec4(col, texture(uTex, uv).a);
 }
 `,
 };
@@ -466,7 +655,7 @@ vec4 fxMain(vec2 uv) {
   vec3 col = lum < 0.5
     ? mix(u_shadows, u_mids, lum * 2.0)
     : mix(u_mids, u_highlights, lum * 2.0 - 1.0);
-  return vec4(col, 1.0);
+  return vec4(col, texture(uTex, uv).a);
 }
 `,
 };
@@ -506,7 +695,7 @@ vec4 fxMain(vec2 uv) {
   vec3 col = texture(uTex, uv).rgb;
   float d = (fxHash21(uv * uResolution) - 0.5) * u_dither / u_levels;
   col = floor((col + d) * u_levels + 0.5) / u_levels;
-  return vec4(col, 1.0);
+  return vec4(col, texture(uTex, uv).a);
 }
 `,
 };
@@ -923,9 +1112,9 @@ vec4 fxMain(vec2 uv) {
 
 const spotlight: FxEffectSpec = {
   id: "spotlight",
-  label: "Spotlight",
+  label: "Point Light",
   category: "effect",
-  description: "Darken everything except a circle at the cursor",
+  description: "A movable point source with ambient fill, tinted falloff and surface glints.",
   params: [
     { key: "radius", label: "Radius", type: "number", min: 0.05, max: 1, step: 0.005, default: 0.3 },
     { key: "softness", label: "Softness", type: "number", min: 0.01, max: 0.8, step: 0.01, default: 0.2 },
@@ -1411,7 +1600,7 @@ vec4 fxMain(vec2 uv) {
          + texture(uTex, uv - vec2(0.0, px.y)).rgb
          + texture(uTex, uv + vec2(px.x, 0.0)).rgb
          + texture(uTex, uv - vec2(px.x, 0.0)).rgb;
-  return vec4(clamp(c * (1.0 + 4.0 * u_amount) - n * u_amount, 0.0, 1.0), 1.0);
+  return vec4(clamp(c * (1.0 + 4.0 * u_amount) - n * u_amount, 0.0, 1.0), texture(uTex, uv).a);
 }
 `,
 };
@@ -1448,10 +1637,13 @@ export const FX_CUSTOM_STARTER = `vec4 fxMain(vec2 uv) {
 
 const custom: FxEffectSpec = {
   id: "custom",
+  source:true,
   label: "Custom shader",
   category: "effect",
   description: "Write your own GLSL — or ask Claude to",
   params: [
+    { key: "shaderConfig", label:"Shader configuration",type:"text",default:"",hidden:true },
+    { key:"file",label:"Texture source",type:"image",default:"" },
     { key: "code", label: "Code", type: "text", default: FX_CUSTOM_STARTER, hidden: true },
     { key: "a", label: "A", type: "number", min: 0, max: 1, step: 0.005, default: 0.5 },
     { key: "b", label: "B", type: "number", min: 0, max: 1, step: 0.005, default: 0.5 },
@@ -1464,9 +1656,20 @@ const custom: FxEffectSpec = {
 };
 
 export const FX_EFFECTS: FxEffectSpec[] = [
+  group,
+  ...FX_EXTRA_EFFECTS,
+  ...FX_TEMPORAL_EFFECTS,
+  ...FX_FINISHING_EFFECTS,
+  ...FX_SPATIAL_EFFECTS,
+  ...FX_DISTORTION_EFFECTS,
+  ...FX_SIMULATION_EFFECTS,
+  FLUID_SIMULATION,
+  ...FX_LIBRARY_ADDITIONS,
   gradient,
   aurora,
   nebula,
+  { ...nebula, id: "nebula2", label: "Nebula 2", description: "Original astro clouds — double domain warp, ridged filaments and twinkling stars" },
+  nebulaVolume,
   plasma,
   beam,
   wisps,
@@ -1478,7 +1681,9 @@ export const FX_EFFECTS: FxEffectSpec[] = [
   srcShape,
   srcText,
   srcImage,
+  srcSVG,
   srcVideo,
+  videoSequence,
   noiseDistort,
   ripple,
   wave,
@@ -1516,10 +1721,74 @@ export const FX_EFFECTS: FxEffectSpec[] = [
   edgeGlow,
   depthParallax,
   custom,
-];
+...FX_DETAIL_NEW,
+...FX_CATALOGUE_VARIANTS,
+].map(expandCommonEffect).map(expandEffect).map(expandDetailEffect).map(reviseRecursiveGrid).map(reviseVisualEffect).map(reviseGenerator).map(reviseDistortion).map(reviseSpatial).map(reviseFinishing).map(reviseFilter).map(reviseBlur);
 
 const byId = new Map(FX_EFFECTS.map((s) => [s.id, s]));
 
 export function fxEffect(id: string): FxEffectSpec | undefined {
   return byId.get(id);
+}
+
+export function fxLayerEffect(layer:FxLayer):FxEffectSpec|undefined {
+  let base=fxEffect(layer.effectId);
+  if (base?.id === "fluidParallaxGlitch" && Number(layer.params.flowStyle) >= 2) {
+    base = { ...base, temporal: "feedback" };
+  }
+  const version=Number(layer.params?.renderVersion??1);
+  if (base?.mipmappedInput && ((base.id === "fog" && version < 4) ||
+      ((base.id === "reflectiveSurface" || base.id === "light2d") && version < 3))) {
+    base = { ...base, mipmappedInput: false };
+  }
+  const previous=version<1.5?base?.legacyParams:version<2.5?base?.priorParams:undefined;
+  if(base&&previous)base={...base,params:base.params.map(p=>previous.find(q=>q.key===p.key)??{...p,hidden:true})};
+  if (base?.id === "interference" || base?.id === "noiseFill" || base?.id === "glitch") {
+    base = { ...base, params: base.params.map(param => param.key === "renderVersion" && param.type === "number"
+      ? { ...param, default: version }
+      : param) };
+  }
+  if (base?.id === "noiseFill" && version < NOISE_FILL_RENDER_VERSION) {
+    const params = base.params.map(param => {
+      if (version >= NOISE_FILL_BASIS_VERSION || param.key !== "kind" || param.type !== "select") return param;
+      const options = param.options.filter(option => option.value < 6)
+        .map(option => option.value === 0 ? { ...option, label: "Simplex" } : option);
+      return { ...param, options };
+    });
+    base = { ...base, params };
+  }
+  return base?customSpec(base,layer):undefined;
+}
+
+export type FxLibraryEffect = FxEffectSpec & { variantOf?: string };
+
+function libraryVariant(id: string, variantOf: string, label: string, renderVersion: number, overrides: Record<string, FxParamValue> = {}): FxLibraryEffect {
+  const defaults: Record<string, FxParamValue> = { ...overrides, renderVersion };
+  const spec = fxLayerEffect({ id, effectId: variantOf, name: label, opacity: 1, params: defaults })!;
+  return {
+    ...spec,
+    id,
+    variantOf,
+    label,
+    params: spec.params.map(p => p.key in defaults ? { ...p, default: defaults[p.key] } as typeof p : p),
+  };
+}
+
+// The picker inserts the canonical effect ID with an earlier rendering version.
+// Scene rendering, media and history continue to dispatch through that ID.
+export const FX_LIBRARY_EFFECTS: FxLibraryEffect[] = [
+  ...FX_EFFECTS,
+  libraryVariant("shape3dLegacy", "shape3d", "3D SDF (Legacy)", 1, { lightPosition: [.25, .25, -3] }),
+  libraryVariant("lightTrailLegacy", "lightTrail", "Light Trail (Legacy)", 3, { size: .5, intensity: .5, turbulence: .25, glow: .5 }),
+  libraryVariant("videoLegacy", "videoSequence", "Video (Legacy)", 1),
+  libraryVariant("patternLegacy", "pattern", "Pattern (Legacy)", 2, { weight: .1, fill: "#3333ff", speed: .25 }),
+  libraryVariant("fbmLegacy", "fbm", "FBM (Legacy)", 2, { scale: .2, octaves: 6, amount: .5, speed: .25, drift: .5 }),
+  libraryVariant("pixelateLegacy", "pixelate", "Pixelate (Legacy)", 2, { amount: .5 }),
+  libraryVariant("waterRippleLegacy", "waterRipple", "Water Ripple (Legacy)", 1, { strength: .5, viscosity: .25, lighting: .5, highlight: "#ffffff", speed: .75 }),
+];
+
+const libraryById = new Map(FX_LIBRARY_EFFECTS.map(spec => [spec.id, spec]));
+
+export function fxLibraryEffect(id: string): FxLibraryEffect | undefined {
+  return libraryById.get(id);
 }

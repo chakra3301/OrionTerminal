@@ -73,9 +73,8 @@ describe("UI action turn lifetimes", () => {
     await ipc.claudeSend("fixture", "hi", null, null);
     await ipc.cliSend("codex_cli", "fixture", "hi", null, null, "model", "", null, []);
     await ipc.cliSend("gemini_cli", "fixture", "hi", null, null, "model", "", null, []);
-    await ipc.cursorSend("fixture", "hi", null, null, "model", "", "builtin:cursor-sdk", []);
     await ipc.runtimeSend("fixture", "provider", "model", "", [], []);
-    expect(vi.mocked(invoke).mock.calls).toHaveLength(5);
+    expect(vi.mocked(invoke).mock.calls).toHaveLength(4);
     for (const [, args] of vi.mocked(invoke).mock.calls) expect(args).toMatchObject({ uiRunId: runId });
     revokeUiRun("fixture");
     await ipc.claudeSend("fixture", "hi", null, null);

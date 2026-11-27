@@ -1,5 +1,8 @@
 pub mod gemini;
+pub(crate) mod catalog;
+pub(crate) mod journal;
 pub mod openai;
+mod responses;
 pub mod pricing;
 mod policy;
 pub mod provider;
@@ -9,32 +12,41 @@ use futures_util::StreamExt;
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::Notify;
 
-use provider::{make_provider, ChatRequest, Msg, StreamItem};
+use journal::{Journal, Step};
+use provider::{ChatRequest, Msg, StreamItem, TokenUsage};
 
 const MAX_ROUNDS: usize = 24;
 
 #[derive(Default)]
-struct ReportedUsage { completed: (u64, u64), current: (u64, u64), seen: bool }
+struct ReportedUsage { completed: TokenUsage, current: TokenUsage, seen: bool }
 impl ReportedUsage {
-    fn observe(&mut self, input: u64, output: u64) -> (u64, u64) {
-        self.current = (input, output);
+    fn observe(&mut self, snapshot: TokenUsage) -> TokenUsage {
+        self.current = snapshot;
         self.seen = true;
         self.totals()
     }
-    fn totals(&self) -> (u64, u64) {
-        (self.completed.0.saturating_add(self.current.0), self.completed.1.saturating_add(self.current.1))
+    fn totals(&self) -> TokenUsage {
+        self.completed.add(self.current)
     }
-    fn finish_round(&mut self) { self.completed = self.totals(); self.current = (0, 0); }
+    fn finish_round(&mut self) {
+        self.completed = self.totals();
+        self.current = TokenUsage::default();
+    }
 }
 
 #[derive(Default)]
-struct RunSignal { notify: Notify, cancelled: AtomicBool }
+struct RunSignal {
+    notify: Notify,
+    cancelled: AtomicBool,
+    steering: Mutex<Option<Vec<String>>>,
+}
 
 static STREAMS: Lazy<Mutex<HashMap<String, Arc<RunSignal>>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
@@ -61,6 +73,18 @@ fn http_client() -> Result<reqwest::Client, reqwest::Error> {
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(120))
         .build()
+}
+
+async fn provider_credential(kind: &str, key_ref: &str) -> Result<String, String> {
+    let key = if kind == "nous_oauth" {
+        crate::nous_oauth::access_token(key_ref).await?
+    } else {
+        crate::provider_keys::read(key_ref).unwrap_or_default()
+    };
+    if key.trim().is_empty() && matches!(kind, "openai" | "google" | "nous_oauth") {
+        return Err("The selected provider has no saved credential. Reconnect it in Control Panel.".into());
+    }
+    Ok(key)
 }
 
 async fn brief_error(response: reqwest::Response) -> String {
@@ -126,9 +150,10 @@ fn tool_use_blocks(text: &str, calls: &[provider::ToolCall]) -> serde_json::Valu
 }
 
 /// Build the `user` event carrying one `tool_result` (Claude shape).
-fn tool_result_event(tool_use_id: &str, content: &str, is_error: bool) -> serde_json::Value {
+fn tool_result_event(round_id: &str, tool_use_id: &str, content: &str, is_error: bool) -> serde_json::Value {
     serde_json::json!({
         "type": "user",
+        "roundId": round_id,
         "message": { "content": [{
             "type": "tool_result",
             "tool_use_id": tool_use_id,
@@ -177,11 +202,35 @@ fn emit_error_exit(app: &AppHandle, chat_id: &str, msg: &str) {
     );
 }
 
-/// Provider-agnostic streaming agentic loop. Emits the Claude event contract
-/// (`claude:event` assistant snapshots → result → `claude:exit`) so the
-/// existing EventBridge/chatStore render it with zero changes. History-based
-/// (stateless): no session id is produced. Runs up to MAX_ROUNDS tool-call
-/// rounds before terminating.
+struct Request {
+    provider_id: String,
+    model: String,
+    system: String,
+    ui_run_id: Option<String>,
+    config: policy::RuntimeConfig,
+    tools: Vec<tools::ToolDef>,
+}
+
+impl Request {
+    fn load(
+        app: &AppHandle, provider_id: String, model: String, system: String,
+        ui_run_id: Option<String>, allowed_tools: &[String],
+    ) -> Result<Self, String> {
+        crate::ui_bridge::validate_run_id(ui_run_id.as_deref())?;
+        let config = policy::load(app, &provider_id, &model)?;
+        let tools = tools::filter_tools(allowed_tools);
+        Ok(Self { provider_id, model, system, ui_run_id, config, tools })
+    }
+
+    fn binding(&self, preamble: &str) -> String {
+        let identity = serde_json::json!([
+            &self.provider_id, &self.model, &self.config.kind, &self.config.endpoint,
+            &self.config.key_ref, &self.system, preamble, &self.tools,
+        ]);
+        format!("{:x}", Sha256::digest(identity.to_string().as_bytes()))
+    }
+}
+
 #[tauri::command]
 pub async fn runtime_send(
     app: AppHandle,
@@ -192,8 +241,16 @@ pub async fn runtime_send(
     history: Vec<Msg>,
     allowed_tools: Vec<String>,
     ui_run_id: Option<String>,
+    checkpoint_turn_id: Option<String>,
+    recovery_preamble: Option<String>,
 ) -> Result<(), String> {
-    runtime_send_inner(app, chat_id, provider_id, model, system, history, allowed_tools, ui_run_id, None).await
+    let request = Request::load(&app, provider_id, model, system, ui_run_id, &allowed_tools)?;
+    let run = RunGuard::start(&chat_id)?;
+    let journal = checkpoint_turn_id.map(|turn| {
+        let binding = recovery_preamble.as_deref().map(|preamble| request.binding(preamble));
+        Journal::open(&app, &chat_id, turn, binding)
+    }).transpose()?;
+    drive(app, chat_id, request, run, journal, Step::Model { round: 0 }, history, String::new()).await
 }
 
 #[tauri::command]
@@ -208,208 +265,317 @@ pub async fn runtime_send_reviewed(
     ui_run_id: Option<String>,
     reviewed_provider_identity: String,
 ) -> Result<(), String> {
-    runtime_send_inner(app, chat_id, provider_id, model, system, history, allowed_tools, ui_run_id, Some(reviewed_provider_identity)).await
+    let request = Request::load(&app, provider_id, model, system, ui_run_id, &allowed_tools)?;
+    policy::verify_reviewed_identity(&request.config, &request.provider_id, &request.model, &reviewed_provider_identity, &allowed_tools)?;
+    let run = RunGuard::start(&chat_id)?;
+    drive(app, chat_id, request, run, None, Step::Model { round: 0 }, history, String::new()).await
 }
 
-async fn runtime_send_inner(
-    app: AppHandle, chat_id: String, provider_id: String, model: String, system: String,
-    history: Vec<Msg>, allowed_tools: Vec<String>, ui_run_id: Option<String>, reviewed_identity: Option<String>,
+#[tauri::command]
+pub async fn runtime_resume(
+    app: AppHandle,
+    chat_id: String,
+    turn_id: String,
+    project_id: Option<String>,
+    project_root: Option<String>,
+    provider_id: String,
+    model: String,
+    system: String,
+    allowed_tools: Vec<String>,
+    ui_run_id: Option<String>,
+    recovery_preamble: String,
 ) -> Result<(), String> {
-    crate::ui_bridge::validate_run_id(ui_run_id.as_deref())?;
-    let config = policy::load(&app, &provider_id, &model)?;
-    if let Some(identity) = reviewed_identity {
-        policy::verify_reviewed_identity(&config, &provider_id, &model, &identity, &allowed_tools)?;
-    }
+    let request = Request::load(&app, provider_id, model, system, ui_run_id, &allowed_tools)?;
     let run = RunGuard::start(&chat_id)?;
+    let journal = Journal::connect(&app, &chat_id, turn_id, Some(request.binding(&recovery_preamble)))?;
+    let saved = journal.resume(project_id.as_deref(), project_root.as_deref())?;
+    drive(app, chat_id, request, run, Some(journal), saved.step, saved.history, saved.answer).await
+}
+
+async fn drive(
+    app: AppHandle, chat_id: String, request: Request, run: RunGuard, journal: Option<Journal>,
+    step: Step, mut working: Vec<Msg>, mut answer: String,
+) -> Result<(), String> {
+    let Request { provider_id, model, system, ui_run_id, config, tools } = request;
     let cancel = run.signal.clone();
-    let provider_kind = config.kind.as_str();
-    let key = if provider_kind == "nous_oauth" {
-        match crate::nous_oauth::access_token(&config.key_ref).await {
-            Ok(t) => t,
-            Err(e) => {
-                emit_error_exit(&app, &chat_id, &e);
-                return Err(e);
-            }
-        }
-    } else {
-        crate::provider_keys::read(&config.key_ref).unwrap_or_default()
+    let receipt_id = journal.as_ref().map(|journal| journal.turn_id().to_owned());
+    let journal = journal.map(Mutex::new);
+    let save = |step, history: &[Msg], answer: &str, finished_tool| -> Result<(), String> {
+        if let Some(journal) = &journal { journal.lock().save_step(step, history, answer, finished_tool)?; }
+        Ok(())
     };
-    if key.trim().is_empty() && matches!(provider_kind, "openai" | "google" | "nous_oauth") {
-        return Err("The selected provider has no saved credential. Reconnect it in Control Panel.".into());
-    }
-    let prov = make_provider(provider_kind);
-    let url = &config.endpoint;
-    let tools = crate::runtime::tools::filter_tools(&allowed_tools);
-    let client = http_client().map_err(|e| e.to_string())?;
-    let mut working: Vec<Msg> = history;
     let mut usage = ReportedUsage::default();
-
-    'rounds: for round in 0..MAX_ROUNDS {
-        if !run.active() { break 'rounds; }
-        if policy::load(&app, &provider_id, &model).as_ref() != Ok(&config) {
-            let error = "Provider configuration changed during this turn. Start a new turn.";
-            emit_error_exit(&app, &chat_id, error);
-            return Err(error.into());
+    let run_id = receipt_id.clone().or_else(|| ui_run_id.clone()).unwrap_or_else(|| ulid::Ulid::new().to_string());
+    // Authentication can fail or be interrupted before making the first request.
+    let outcome: Result<(), String> = async {
+        save(step, &working, &answer, false)?;
+        let provider_kind = config.kind.as_str();
+        let key = provider_credential(provider_kind, &config.key_ref).await?;
+        let prov = provider::for_endpoint(provider_kind, &config.endpoint);
+        let url = &config.endpoint;
+        let client = http_client().map_err(|e| e.to_string())?;
+        let mut pending = step.pending_tools(&working)?.map(|(calls, next)| (calls.to_vec(), next));
+        if journal.is_some() && run.active() {
+            *cancel.steering.lock() = Some(Vec::new());
+            emit_event(&app, &chat_id, serde_json::json!({ "type": "runtime_ready" }));
         }
-        let req = ChatRequest {
-            model: model.clone(),
-            system: system.clone(),
-            messages: working.clone(),
-            tools: tools.clone(),
-        };
-        let body = prov.body(&req);
-        let msg_id = format!("rt-{}-{}", chat_id, round);
 
-        let mut rb = client.post(url).json(&body);
-        for (k, v) in prov.headers(&key) {
-            rb = rb.header(k, v);
-        }
-        let response = tokio::select! {
-            biased;
-            _ = cancel.notify.notified() => { break 'rounds; }
-            response = rb.send() => response,
-        };
-        let resp = match response {
-            Ok(r) => r,
-            Err(e) => {
-                let error = e.without_url().to_string();
-                emit_error_exit(&app, &chat_id, &error);
-                return Err(error);
+        'rounds: for round in step.round()..MAX_ROUNDS {
+            if !run.active() { return Ok(()); }
+            if policy::load(&app, &provider_id, &model).as_ref() != Ok(&config) {
+                let error = "Provider configuration changed during this turn. Start a new turn.";
+                return Err(error.into());
             }
-        };
-        if !resp.status().is_success() {
-            let status = resp.status();
-            let brief = tokio::select! {
-                biased;
-                _ = cancel.notify.notified() => { break 'rounds; }
-                text = brief_error(resp) => text,
-            };
-            let brief = if key.trim().is_empty() { brief } else { brief.replace(key.trim(), "[redacted]") };
-            let msg = format!("HTTP {}: {}", status, brief);
-            emit_error_exit(&app, &chat_id, &msg);
-            return Err(msg);
-        }
+            let msg_id = format!("rt-{run_id}-{round}");
+            let (calls, start) = 'step: {
+                if let Some((calls, next)) = pending.take() {
+                    let batch = working.len() - next - 1;
+                    emit_assistant_round(&app, &chat_id, &msg_id, tool_use_blocks(&working[batch].content, &calls));
+                    for (call, result) in calls.iter().zip(&working[batch + 1..]) {
+                        let display = crate::fx_tool_output::decode(&call.name, &result.content);
+                        emit_event(&app, &chat_id, tool_result_event(&msg_id, &call.id, &display.text, result.content.starts_with("error: ") || display.is_error));
+                    }
+                    break 'step (calls, next);
+                }
+                let steering = if round > 0 {
+                    let mut inbox = cancel.steering.lock();
+                    let steering = inbox.as_mut().map(std::mem::take).unwrap_or_default();
+                    if round + 1 == MAX_ROUNDS { *inbox = None; }
+                    steering
+                } else {
+                    Vec::new()
+                };
+                working.extend(steering.iter().cloned().map(|content| Msg {
+                    role: "user".into(), content, tool_calls: None, tool_call_id: None, name: None,
+                    response_output: Vec::new(),
+                }));
+                save(Step::Model { round }, &working, &answer, false)?;
+                for text in steering {
+                    emit_event(&app, &chat_id, serde_json::json!({ "type": "steering", "text": text }));
+                }
+                let req = ChatRequest {
+                    model: model.clone(),
+                    system: system.clone(),
+                    messages: working.clone(),
+                    tools: tools.clone(),
+                };
+                let body = prov.body(&req);
+                let mut response_output = Vec::new();
 
-        let mut stream = resp.bytes_stream();
-        let mut buf: Vec<u8> = Vec::with_capacity(4096);
-        let mut acc = String::new();
-        let mut acc_tools = crate::runtime::tools::ToolCallAccumulator::default();
-        let mut cancelled = false;
-        let mut errored: Option<String> = None;
-        let mut received = 0usize;
+                let mut rb = client.post(url).json(&body);
+                for (k, v) in prov.headers(&key) {
+                    rb = rb.header(k, v);
+                }
+                let response = tokio::select! {
+                    biased;
+                    _ = cancel.notify.notified() => { break 'rounds; }
+                    response = rb.send() => response,
+                };
+                let resp = match response {
+                    Ok(r) => r,
+                    Err(e) => {
+                        let error = e.without_url().to_string();
+                        return Err(error);
+                    }
+                };
+                if !resp.status().is_success() {
+                    let status = resp.status();
+                    let brief = tokio::select! {
+                        biased;
+                        _ = cancel.notify.notified() => { break 'rounds; }
+                        text = brief_error(resp) => text,
+                    };
+                    let brief = if key.trim().is_empty() { brief } else { brief.replace(key.trim(), "[redacted]") };
+                    let msg = format!("HTTP {}: {}", status, brief);
+                    return Err(msg);
+                }
 
-        loop {
-            tokio::select! {
-                biased;
-                _ = cancel.notify.notified() => { cancelled = true; break; }
-                chunk = stream.next() => {
-                    match chunk {
-                        Some(Ok(bytes)) => {
-                            received = received.saturating_add(bytes.len());
-                            if received > 8 * 1024 * 1024 || buf.len() + bytes.len() > 1024 * 1024 {
-                                errored = Some("Provider stream exceeded the response/frame size limit".into());
-                                break;
-                            }
-                            buf.extend_from_slice(&bytes);
-                            for line in take_lines(&mut buf) {
-                                for item in prov.parse_sse_line(&line) {
-                                    match item {
-                                        StreamItem::TextDelta(t) => {
-                                            acc.push_str(&t);
-                                            emit_assistant_round(
-                                                &app, &chat_id, &msg_id,
-                                                serde_json::json!([{ "type": "text", "text": acc }]),
-                                            );
+                let mut stream = resp.bytes_stream();
+                let mut buf: Vec<u8> = Vec::with_capacity(4096);
+                let mut acc = String::new();
+                let mut acc_tools = crate::runtime::tools::ToolCallAccumulator::default();
+                let mut cancelled = false;
+                let mut errored: Option<String> = None;
+                let mut finished_stream = false;
+                let mut received = 0usize;
+
+                loop {
+                    tokio::select! {
+                        biased;
+                        _ = cancel.notify.notified() => { cancelled = true; break; }
+                        chunk = stream.next() => {
+                            match chunk {
+                                Some(Ok(bytes)) => {
+                                    received = received.saturating_add(bytes.len());
+                                    if received > 8 * 1024 * 1024 || buf.len() + bytes.len() > 1024 * 1024 {
+                                        errored = Some("Provider stream exceeded the response/frame size limit".into());
+                                        break;
+                                    }
+                                    buf.extend_from_slice(&bytes);
+                                    for line in take_lines(&mut buf) {
+                                        for item in prov.parse_sse_line(&line) {
+                                            match item {
+                                                StreamItem::TextDelta(t) => {
+                                                    acc.push_str(&t);
+                                                    emit_assistant_round(
+                                                        &app, &chat_id, &msg_id,
+                                                        serde_json::json!([{ "type": "text", "text": acc }]),
+                                                    );
+                                                }
+                                                StreamItem::ToolCallDelta { index, id, name, args } => {
+                                                    acc_tools.push(index, id.as_deref(), name.as_deref(), &args);
+                                                }
+                                                StreamItem::GeminiCall { name, args, metadata } => {
+                                                    acc_tools.push_gemini(name, args, metadata);
+                                                }
+                                                StreamItem::ResponseOutput(output) => response_output = output,
+                                                StreamItem::Usage(snapshot) => {
+                                                    // SSE usage is a cumulative snapshot for this API round,
+                                                    // not a delta (Gemini may repeat it on many chunks).
+                                                    emit_event(&app, &chat_id, serde_json::json!({
+                                                        "type": "usage", "usage_run_id": ui_run_id,
+                                                        "usage": usage.observe(snapshot)
+                                                    }));
+                                                }
+                                                StreamItem::Done => finished_stream = true,
+                                                StreamItem::Incomplete(reason) => {
+                                                    errored = Some(format!("The provider stopped early ({reason})."));
+                                                }
+                                            }
                                         }
-                                        StreamItem::ToolCallDelta { index, id, name, args } => {
-                                            acc_tools.push(index, id.as_deref(), name.as_deref(), &args);
-                                        }
-                                        StreamItem::Usage { in_tokens, out_tokens } => {
-                                            // SSE usage is a cumulative snapshot for this API round,
-                                            // not a delta (Gemini may repeat it on many chunks).
-                                            let (input, output) = usage.observe(in_tokens, out_tokens);
-                                            emit_event(&app, &chat_id, serde_json::json!({
-                                                "type": "usage", "usage_run_id": ui_run_id,
-                                                "usage": { "input_tokens": input, "output_tokens": output }
-                                            }));
-                                        }
-                                        StreamItem::Done => {}
                                     }
                                 }
+                                Some(Err(e)) => { errored = Some(e.without_url().to_string()); break; }
+                                None => break,
                             }
                         }
-                        Some(Err(e)) => { errored = Some(e.without_url().to_string()); break; }
-                        None => break,
                     }
                 }
+
+                usage.finish_round();
+                if cancelled {
+                    break 'rounds;
+                }
+                if let Some(e) = errored {
+                    return Err(e);
+                }
+                if !finished_stream && (journal.as_ref().is_some_and(|j| j.lock().resumable())
+                    || !acc_tools.is_empty() || !buf.iter().all(u8::is_ascii_whitespace)) {
+                    return Err("The provider stream ended before the response was complete".into());
+                }
+
+                if !acc.trim().is_empty() {
+                    answer.clone_from(&acc);
+                }
+                if acc_tools.is_empty() {
+                    let mut inbox = cancel.steering.lock();
+                    if round + 1 < MAX_ROUNDS && inbox.as_ref().is_some_and(|items| !items.is_empty()) {
+                        working.push(Msg { role: "assistant".into(), content: acc, tool_calls: None, tool_call_id: None, name: None, response_output });
+                        save(Step::Model { round: round + 1 }, &working, &answer, false)?;
+                        continue 'rounds;
+                    }
+                    *inbox = None;
+                    return Ok(());
+                }
+
+                let calls = acc_tools.finish();
+                working.push(Msg {
+                    role: "assistant".into(),
+                    content: acc.clone(),
+                    tool_calls: Some(calls.clone()),
+                    tool_call_id: None,
+                    name: None,
+                    response_output,
+                });
+
+                save(Step::Tools { round, next: 0 }, &working, &answer, false)?;
+                emit_assistant_round(&app, &chat_id, &msg_id, tool_use_blocks(&acc, &calls));
+                (calls, 0)
+            };
+
+            for (index, c) in calls.iter().enumerate().skip(start) {
+                if !run.active() { break 'rounds; }
+                let next = Step::after_tool(round, index, calls.len());
+                if cancel.steering.lock().as_ref().is_some_and(|items| !items.is_empty()) {
+                    let content = "Skipped after the user updated the instructions.";
+                    working.push(Msg {
+                        role: "tool".into(), content: content.into(), tool_calls: None,
+                        tool_call_id: Some(c.id.clone()), name: Some(c.name.clone()),
+                        response_output: Vec::new(),
+                    });
+                    save(next, &working, &answer, false)?;
+                    emit_event(&app, &chat_id, tool_result_event(&msg_id, &c.id, content, true));
+                    continue;
+                }
+                let project_root = if let Some(journal) = &journal {
+                    let journal = journal.lock();
+                    journal.before_tool(&c.name)?;
+                    journal.project_root().map(str::to_owned)
+                } else {
+                    None
+                };
+                let call = c.clone();
+                let granted = tools.clone();
+                let snapshot = config.clone();
+                let (tool_app, tool_provider, tool_model) = (app.clone(), provider_id.clone(), model.clone());
+                let signal = cancel.clone();
+                let tool_ui_run = ui_run_id.clone();
+                let dispatched = tokio::task::spawn_blocking(move || {
+                    if signal.cancelled.load(Ordering::Acquire) { return Err("Turn cancelled".into()); }
+                    if policy::load(&tool_app, &tool_provider, &tool_model)? != snapshot {
+                        return Err("Provider configuration changed; tool execution denied".into());
+                    }
+                    crate::ui_bridge::with_sync_run(tool_ui_run, || {
+                        crate::mcp_server::with_project_root(project_root, || {
+                            policy::dispatch_authorized(&call, &granted, crate::mcp_server::dispatch_tool)
+                        })
+                    })
+                })
+                .await
+                .map_err(|error| format!("The tool stopped without a recorded outcome: {error}"))?;
+
+                if journal.is_some() && dispatched.as_ref().is_err_and(|error| matches!(error.as_str(),
+                    "The canvas edit could not be confirmed on disk." | "The FX tool outcome could not be confirmed on disk." |
+                    "ui action timed out (is the target app open?)")) {
+                    return Err("The tool stopped without a confirmed outcome. Review the workspace before continuing.".into());
+                }
+                let (content, is_error) = match dispatched {
+                    Ok(text) => (text, false),
+                    Err(msg) => (format!("error: {}", msg), true),
+                };
+                let display = crate::fx_tool_output::decode(&c.name, &content);
+                let event = tool_result_event(&msg_id, &c.id, &display.text, is_error || display.is_error);
+                working.push(Msg {
+                    role: "tool".into(),
+                    content,
+                    tool_calls: None,
+                    tool_call_id: Some(c.id.clone()),
+                    name: Some(c.name.clone()),
+                    response_output: Vec::new(),
+                });
+                save(next, &working, &answer, true)?;
+                emit_event(&app, &chat_id, event);
             }
         }
-
-        usage.finish_round();
-        if cancelled {
-            break 'rounds;
-        }
-        if let Some(e) = errored {
-            emit_error_exit(&app, &chat_id, &e);
-            return Err(e);
-        }
-
-        if acc_tools.is_empty() {
-            // No tools this round → the accumulated text is the final answer.
-            break 'rounds;
-        }
-
-        // Tool round: surface the tool_use blocks, run each tool, surface
-        // results, and append both to the working history for the next round.
-        let calls = acc_tools.finish();
-        emit_assistant_round(&app, &chat_id, &msg_id, tool_use_blocks(&acc, &calls));
-        working.push(Msg {
-            role: "assistant".into(),
-            content: acc.clone(),
-            tool_calls: Some(calls.clone()),
-            tool_call_id: None,
-            name: None,
-        });
-
-        for c in &calls {
-            if !run.active() { break 'rounds; }
-            let call = c.clone();
-            let granted = tools.clone();
-            let snapshot = config.clone();
-            let (tool_app, tool_provider, tool_model) = (app.clone(), provider_id.clone(), model.clone());
-            let signal = cancel.clone();
-            let tool_ui_run = ui_run_id.clone();
-            let dispatched = tokio::task::spawn_blocking(move || {
-                if signal.cancelled.load(Ordering::Acquire) { return Err("Turn cancelled".into()); }
-                if policy::load(&tool_app, &tool_provider, &tool_model)? != snapshot {
-                    return Err("Provider configuration changed; tool execution denied".into());
-                }
-                crate::ui_bridge::with_sync_run(tool_ui_run, || {
-                    policy::dispatch_authorized(&call, &granted, crate::mcp_server::dispatch_tool)
-                })
-            })
-            .await
-            .unwrap_or_else(|e| Err(format!("tool task panicked: {}", e)));
-
-            let (content, is_error) = match dispatched {
-                Ok(text) => (text, false),
-                Err(msg) => (format!("error: {}", msg), true),
-            };
-            emit_event(&app, &chat_id, tool_result_event(&c.id, &content, is_error));
-            working.push(Msg {
-                role: "tool".into(),
-                content,
-                tool_calls: None,
-                tool_call_id: Some(c.id.clone()),
-                name: Some(c.name.clone()),
-            });
-        }
-        // loop to next round
+        if run.active() { Err("The agent reached its tool round limit. Review progress and continue in chat.".into()) } else { Ok(()) }
+    }.await;
+    let stopped = !run.active();
+    let state = if stopped { "cancelled" } else if outcome.is_err() { "failed" } else { "completed" };
+    let checkpoint = journal.as_ref().map(|journal| journal.lock().finish(state, &answer)).transpose();
+    drop(journal);
+    drop(run);
+    if let Err(error) = outcome.and(checkpoint.map(|_| ())) {
+        emit_error_exit(&app, &chat_id, &error);
+        return Err(error);
+    }
+    if stopped {
+        let _ = app.emit("claude:exit", ExitPayload { chat_id, code: Some(130), error: None });
+        return Ok(());
     }
 
-    let (total_in, total_out) = usage.totals();
+    let totals = usage.totals();
     let cost = if usage.seen {
-        pricing::estimate_cost(&provider_kind, &model, total_in, total_out)
+        pricing::estimate_cost(&config.kind, &model, totals.input_tokens, totals.output_tokens)
     } else {
         0.0
     };
@@ -420,7 +586,9 @@ async fn runtime_send_inner(
             "type": "result",
             "total_cost_usd": cost,
             "usage_run_id": ui_run_id,
-            "usage": if usage.seen { serde_json::json!({ "input_tokens": total_in, "output_tokens": total_out }) } else { serde_json::Value::Null },
+            "usage": usage.seen.then_some(totals),
+            "checkpoint_turn_id": receipt_id,
+            "saved_answer": receipt_id.as_ref().map(|_| &answer),
             "session_id": serde_json::Value::Null
         }),
     );
@@ -428,6 +596,21 @@ async fn runtime_send_inner(
         "claude:exit",
         ExitPayload { chat_id, code: Some(0), error: None },
     );
+    Ok(())
+}
+
+#[tauri::command]
+pub fn runtime_steer(chat_id: String, text: String) -> Result<(), String> {
+    let text = text.trim();
+    if text.is_empty() || text.len() > 16_000 {
+        return Err("Steering messages must contain 1–16,000 bytes".into());
+    }
+    let signal = STREAMS.lock().get(&chat_id).cloned().ok_or("The agent has already finished")?;
+    let mut inbox = signal.steering.lock();
+    if signal.cancelled.load(Ordering::Acquire) { return Err("The agent is stopping".into()); }
+    let pending = inbox.as_mut().ok_or("Live steering is unavailable for this turn")?;
+    if pending.len() >= 4 { return Err("The steering queue is full".into()); }
+    pending.push(text.into());
     Ok(())
 }
 
@@ -447,15 +630,28 @@ mod tests {
     #[test]
     fn usage_snapshots_replace_within_round_and_add_across_rounds() {
         let mut usage = super::ReportedUsage::default();
+        let first = super::TokenUsage {
+            input_tokens: 1200, output_tokens: 10, total_tokens: 1210,
+            cached_input_tokens: Some(1024), cache_write_tokens: Some(128),
+        };
+        let final_snapshot = super::TokenUsage { output_tokens: 20, total_tokens: 1220, ..first };
+        let second = super::TokenUsage {
+            input_tokens: 1300, output_tokens: 5, total_tokens: 1310,
+            cached_input_tokens: Some(1100), cache_write_tokens: None,
+        };
+        let total = super::TokenUsage {
+            input_tokens: 2500, output_tokens: 25, total_tokens: 2530,
+            cached_input_tokens: Some(2124), cache_write_tokens: Some(128),
+        };
         assert!(!usage.seen);
-        assert_eq!(usage.observe(100, 10), (100, 10));
-        assert_eq!(usage.observe(100, 20), (100, 20));
-        assert_eq!(usage.observe(100, 20), (100, 20));
+        assert_eq!(usage.observe(first), first);
+        assert_eq!(usage.observe(final_snapshot), final_snapshot);
+        assert_eq!(usage.observe(final_snapshot), final_snapshot);
         usage.finish_round();
-        assert_eq!(usage.observe(200, 5), (300, 25));
+        assert_eq!(usage.observe(second), total);
         usage.finish_round();
         usage.finish_round();
-        assert_eq!(usage.totals(), (300, 25));
+        assert_eq!(usage.totals(), total);
         assert!(usage.seen);
     }
 
@@ -471,6 +667,20 @@ mod tests {
         tokio::time::timeout(std::time::Duration::from_millis(100), run.signal.notify.notified()).await.unwrap();
         drop(run);
         assert!(super::RunGuard::start(&id).is_ok());
+    }
+
+    #[test]
+    fn steering_targets_only_the_active_native_orion_run() {
+        let id = format!("runtime-test-{}", ulid::Ulid::new());
+        let run = super::RunGuard::start(&id).unwrap();
+        assert!(super::runtime_steer(id.clone(), "Read only".into()).is_err());
+        *run.signal.steering.lock() = Some(Vec::new());
+        super::runtime_steer(id.clone(), "Read only".into()).unwrap();
+        assert_eq!(run.signal.steering.lock().take().unwrap(), ["Read only"]);
+        assert!(super::runtime_steer(id.clone(), "Could be too late".into()).is_err());
+        super::runtime_cancel(id.clone()).unwrap();
+        *run.signal.steering.lock() = Some(Vec::new());
+        assert!(super::runtime_steer(id, "Already stopped".into()).is_err());
     }
 
     #[tokio::test]
@@ -517,6 +727,7 @@ mod tests {
             id: "call_0".into(),
             name: "orion_read_file".into(),
             arguments: "{\"path\":\"/x\"}".into(),
+            gemini: None,
         }];
         let v = tool_use_blocks("here goes", &calls);
         assert_eq!(v[0]["type"], "text");
@@ -529,14 +740,15 @@ mod tests {
 
     #[test]
     fn tool_use_blocks_omits_empty_text() {
-        let calls = vec![ToolCall { id: "c".into(), name: "t".into(), arguments: "{}".into() }];
+        let calls = vec![ToolCall { id: "c".into(), name: "t".into(), arguments: "{}".into(), gemini: None }];
         let v = tool_use_blocks("", &calls);
         assert_eq!(v[0]["type"], "tool_use");
     }
 
     #[test]
     fn tool_result_event_shape() {
-        let v = tool_result_event("call_0", "file body", false);
+        let v = tool_result_event("rt-run-0", "call_0", "file body", false);
+        assert_eq!(v["roundId"], "rt-run-0");
         assert_eq!(v["type"], "user");
         assert_eq!(v["message"]["content"][0]["type"], "tool_result");
         assert_eq!(v["message"]["content"][0]["tool_use_id"], "call_0");

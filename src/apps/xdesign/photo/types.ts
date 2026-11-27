@@ -90,6 +90,7 @@ export type PhotoRGBA = [number,number,number,number];
 export type PhotoColor = string | PhotoRGBA;
 /** The brush tip's identity: "round", or "sampled:<hash>" with the first preset that carries that exact bitmap. */
 export type PhotoBrushTip={id:string;preset:string|null};
+export type PhotoPlanStep = { command: string; params: Record<string, unknown> };
 export type PhotoState = {
   name: string;
   width: number;
@@ -106,6 +107,7 @@ export type PhotoState = {
   quickMask?:boolean;
   layerMaskView?:PhotoMaskView|null;
   viewKey?:string;
+  revision?: number;
   features?: {selectionEdgeBrush?:boolean;perspectiveCrop?:boolean;magneticLasso?:boolean;placeImages?:boolean};
   tools?: {foreground:PhotoRGBA;background:PhotoRGBA};
   colorView?: {profile:string;description:string;kind:string;intent:string;bpc:boolean;simulatePaper:boolean;on:boolean;gamutWarning:boolean;threshold:number;hdr:{highlightCompression:boolean;exposure:number;gamma:number};active:boolean};

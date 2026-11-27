@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { FxBindingRuntime, easeOutCubic, type FxInputs } from "./fxBindings";
+import { FxBindingRuntime, easeOutCubic, wheelScrollProgress, type FxInputs } from "./fxBindings";
 import { emptyScene, type FxLayer } from "./fxModel";
 
 const INPUTS: FxInputs = {
@@ -27,6 +27,15 @@ function sceneWith(layer: FxLayer) {
   s.layers.push(layer);
   return s;
 }
+
+it("converts pixel, line, and page wheel deltas to reversible scroll progress", () => {
+  expect(wheelScrollProgress(.25, 160, 0, 640)).toBe(.375);
+  expect(wheelScrollProgress(.25, 10, 1, 640)).toBe(.375);
+  expect(wheelScrollProgress(.25, 1, 2, 640)).toBe(.75);
+  expect(wheelScrollProgress(.75, -1, 2, 640)).toBe(.25);
+  expect(wheelScrollProgress(.75, 2, 2, 640)).toBe(1);
+  expect(wheelScrollProgress(.25, -2, 2, 640)).toBe(0);
+});
 
 describe("FxBindingRuntime", () => {
   it("resolves a bound param toward base + amount×range×source", () => {
@@ -106,4 +115,13 @@ describe("easeOutCubic", () => {
     expect(easeOutCubic(2)).toBe(1);
     expect(easeOutCubic(0.5)).toBeGreaterThan(0.5); // ease-OUT
   });
+});
+
+it('page scroll offsets a property without altering its base value', () => {
+  const rt = new FxBindingRuntime();
+  const scene = sceneWith(layerWith({strength:{source:'scroll',amount:.8,smooth:0}}));
+  expect(rt.tick(scene,{...INPUTS,scroll:0},10).get('L1')!.strength).toBeCloseTo(.1);
+  expect(rt.tick(scene,{...INPUTS,scroll:.5},10).get('L1')!.strength).toBeCloseTo(.3);
+  expect(rt.tick(scene,{...INPUTS,scroll:1},10).get('L1')!.strength).toBeCloseTo(.5);
+  expect(scene.layers[0]!.params.strength).toBe(.1);
 });

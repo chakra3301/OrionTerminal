@@ -18,7 +18,7 @@ type ProjectState = {
    * after any open/switch so the list stays current. */
   recents: ProjectRow[];
   setActive: (project: ProjectRow | null) => Promise<void>;
-  openProjectAtPath: (rootPath: string) => Promise<ProjectRow>;
+  openProjectAtPath: (rootPath: string, name?: string) => Promise<ProjectRow>;
   hydrateFromId: (id: string) => Promise<void>;
   /** Refresh `recents` from the DB. Cheap (one query). */
   loadRecents: () => Promise<void>;
@@ -49,7 +49,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         await setAppState("last_project_id", project?.id ?? null);
       },
     ),
-  openProjectAtPath: (rootPath) =>
+  openProjectAtPath: (rootPath, name) =>
     trackOrionActivity(
       "project-open",
       "Wait for Orion to finish opening the project before disabling the plugin.",
@@ -60,7 +60,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
           ? { ...existing, last_opened_at: now }
           : {
               id: ulid(),
-              name: deriveName(rootPath),
+              name: name?.trim() || deriveName(rootPath),
               root_path: rootPath,
               last_opened_at: now,
             };

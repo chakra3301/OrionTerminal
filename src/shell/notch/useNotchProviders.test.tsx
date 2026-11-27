@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Provider } from "@/features/agents/agentTypes";
-const api = vi.hoisted(() => ({ claudeStatus: vi.fn(), cliStatus: vi.fn(), cursorStatus: vi.fn(), providerKeyStatus: vi.fn(), nousOauthStatus: vi.fn() }));
+const api = vi.hoisted(() => ({ claudeStatus: vi.fn(), cliStatus: vi.fn(), providerKeyStatus: vi.fn(), nousOauthStatus: vi.fn() }));
 vi.mock("@/lib/ipc", () => ({ ipc: api }));
 import { providerConnected, useNotchProviders } from "./useNotchProviders";
 const provider = (kind: Provider["kind"], enabled = true): Provider => ({ id: kind, kind, enabled, name: kind, keyRef: "", baseUrl: "", models: [], builtin: true });
@@ -20,14 +20,13 @@ beforeEach(() => {
   Object.values(api).forEach(mock => mock.mockReset());
   api.claudeStatus.mockResolvedValue({ loggedIn: true });
   api.cliStatus.mockImplementation(async engine => ({ loggedIn: engine === "codex_cli", subscriptionReady: engine === "codex_cli" }));
-  api.cursorStatus.mockResolvedValue({ ready: false });
   api.providerKeyStatus.mockResolvedValue(false);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 
 describe("notch follows Orion provider connections", () => {
-  it("shows only Claude and Codex when Gemini and Cursor are unused, even though seeds are enabled", async () => {
-    await render([provider("anthropic"), provider("codex_cli"), provider("gemini_cli"), provider("cursor_sdk")]);
+  it("shows only Claude and Codex when Gemini is unused, even though seeds are enabled", async () => {
+    await render([provider("anthropic"), provider("codex_cli"), provider("gemini_cli")]);
     expect(current.map(p => p.kind)).toEqual(["anthropic", "codex_cli"]);
   });
   it("removes disabled providers without changing their account", async () => {

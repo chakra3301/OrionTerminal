@@ -1,0 +1,21 @@
+Fonts embedded in @emp/ui (packages/ui/fonts → src/styles/fonts.css)
+=====================================================================
+
+1. JetBrains Mono (JetBrainsMono-Regular.woff2)
+   Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+   Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
+   Copied from the Hermes Agent desktop app (MIT, © Nous Research), which bundles it.
+
+   The OFL permits use, study, modification and redistribution, including embedding in software,
+   provided the font is not sold by itself and this notice and license accompany it. Reserved
+   Font Names may not be used for modified versions.
+
+2. ARCHES Regular (Arches-Regular.woff) — the "EMP" wordmark (sidebar brand and the empty screen).
+   Copyright (c) 2025 by 177Studio.com. All rights reserved. "ARCHES REGULAR" is a trademark of
+   177Studio.com. Copied from the owner's installed copy (~/Library/Fonts/ARCHES REGULAR.ttf,
+   v1.001), subset to Latin (U+0020–007E, U+00A0–00FF, dashes, quotes, ellipsis) and saved as WOFF.
+   OS/2 fsType 0 (installable embedding allowed by the font itself).
+   STATUS: commercial font, licensed. The owner bought a licence from 177Studio (confirmed by the
+   owner, 2026-10-20). Keep the purchase receipt with the project's records.
+
+UI text uses the operating system's font (SF Pro on macOS); nothing is embedded for it.

@@ -4,6 +4,7 @@ import type { SpatialIdentity } from "@/identity/spatialIdentity";
 import type { ParticleSurface } from "@/identity/particleSurface";
 import { drawSpatialOrb } from "@/identity/drawSpatialOrb";
 import { drawRosieField } from "./rosieField";
+import type { OrbFusion } from "@/identity/orbFusion";
 
 type Model = ReturnType<typeof orbModel>;
 export type OrbCanvas = {
@@ -12,7 +13,8 @@ export type OrbCanvas = {
   m: Pointer | null; last: Pointer | null;
   st: Record<"shell" | "nodes" | "spikes" | "core", ReturnType<typeof particlePhysics>>;
   nodeXY: Float32Array;
-  glyph?: { spatial: SpatialIdentity; state: ReturnType<typeof particlePhysics>; showField: boolean; ink?: string; surface?: ParticleSurface };
+  fusion?: OrbFusion;
+  glyph?: { spatial: SpatialIdentity; state: ReturnType<typeof particlePhysics>; showField: boolean; showGlyph?: boolean; ink?: string; surface?: ParticleSurface };
 };
 
 export function drawOrb(o: OrbCanvas, t: number, reduced: boolean) {

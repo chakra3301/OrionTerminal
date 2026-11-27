@@ -1,0 +1,22 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg-0); color: var(--t-primary); font-family: var(--f-display, system-ui, sans-serif); }
+.motion-review { max-width: 1440px; margin: auto; padding: 32px; }
+.motion-kicker { color: var(--neon-cyan); font: 11px "JetBrains Mono", monospace; letter-spacing: .16em; }
+h1 { margin: 12px 0; font-size: 36px; font-weight: 500; }
+header p, .motion-note { color: var(--t-secondary); font-size: 14px; line-height: 1.6; }
+.motion-toolbar { display: flex; align-items: end; gap: 16px; margin: 28px 0 20px; flex-wrap: wrap; }
+.motion-toolbar label { display: grid; gap: 7px; color: var(--t-secondary); font-size: 12px; }
+select, button { background: var(--bg-3); color: var(--t-primary); border: 1px solid var(--glass-border-bright); min-height: 40px; padding: 9px 13px; border-radius: 2px; font: inherit; }
+button { cursor: pointer; min-width: 82px; }
+button:hover { border-color: var(--neon-cyan); }
+.motion-stages { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.motion-stages section { border: 1px solid var(--glass-border-bright); background: var(--bg-2); }
+.motion-stage-heading { padding: 15px 18px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--glass-border-bright); }
+h2 { margin: 0; font-size: 15px; font-weight: 500; }
+.motion-stage-heading span { font: 10px "JetBrains Mono", monospace; color: var(--neon-cyan); }
+.motion-stage { height: min(46vh, 560px); min-height: 300px; }
+.motion-scrub { display: flex; gap: 20px; align-items: center; margin: 20px 0; }
+.motion-scrub input { flex: 1; accent-color: var(--neon-cyan); }
+.motion-scrub output { font: 12px "JetBrains Mono", monospace; min-width: 120px; }
+.motion-note { max-width: 1050px; font-size: 12px; }
+@media (max-width: 760px) { .motion-review { padding: 20px; } .motion-stages { grid-template-columns: 1fr; } }

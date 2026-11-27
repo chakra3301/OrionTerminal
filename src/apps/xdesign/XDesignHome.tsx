@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import {
+  Infinity as InfinityIcon,
   Plus,
   MoreHorizontal,
   Pencil,
@@ -47,6 +48,7 @@ type StartType = {
 };
 
 const START_TYPES: StartType[] = [
+  { id: "infinity", label: "Infinity", desc: "Design, images, websites and FX on one canvas", Icon: InfinityIcon, intent: null, name: "Infinity" },
   { id: "blank", label: "Blank canvas", desc: "Start from an empty board", Icon: LayoutGrid, intent: null, name: "Untitled" },
   { id: "webpage", label: "Webpage", desc: "A responsive page, saved with the project", beta: true, Icon: Globe, intent: "webpage", name: "Webpage" },
   { id: "deck", label: "Slide deck", desc: "Build a presentable deck", Icon: Presentation, intent: "deck", name: "Deck" },
@@ -56,6 +58,7 @@ const START_TYPES: StartType[] = [
 ];
 
 async function startProject(t: StartType): Promise<void> {
+  if(t.id==="infinity"){await (await import("./infinity/runtime")).newInfinityProject();return;}
   if(t.id==="blank"){const {newPencilProject}=await import("./pencil/runtime");await newPencilProject();return;}
   await useXDProjects
     .getState()
@@ -121,7 +124,7 @@ function ProjectCard({
         ) : (
           <ProjectThumb doc={doc} />
         )}
-        {meta.kind === "fx" && <span className="xd-fx-badge">FX</span>}
+        {(meta.kind === "fx" || doc?.infinity) && <span className="xd-fx-badge">{doc?.infinity?"Infinity":"FX"}</span>}
       </button>
       <div className="xd-home-card-meta">
         <div className="xd-home-card-info">
@@ -265,7 +268,7 @@ export function XDesignHome() {
           <h1 className="xd-home-title">XDesign</h1>
           <p className="xd-home-sub">Pick up a project or choose a starting point.</p>
         </div>
-        <div style={{display:"flex",gap:8}}><button type="button" className="xd-home-new" onClick={()=>{void openProjectFile().catch(error=>toast.error("Project could not be opened",{body:String(error)}));}}>Open project…</button><NewProjectMenu /></div>
+        <div className="xd-home-actions" style={{display:"flex",gap:8}}><button type="button" className="xd-home-new" onClick={()=>{void openProjectFile().catch(error=>toast.error("Project could not be opened",{body:String(error)}));}}>Open project…</button><NewProjectMenu /></div>
       </header>
 
       <ProjectImportRecovery />

@@ -11,8 +11,8 @@
   /* Light vignette only — the WebGL liquid glass behind needs to read bright. */
   background: radial-gradient(
     circle at center,
-    rgba(2, 4, 8, 0) 38%,
-    rgba(2, 4, 8, 0.34) 100%
+    transparent 38%,
+    #0005 100%
   );
 }
 
@@ -24,7 +24,7 @@
   gap: 12px;
   padding: 30px 28px 22px;
   border-radius: var(--r-lg, 16px);
-  background: var(--glass-bg-strong, rgba(8, 13, 18, 0.92));
+  background: var(--material-raised);
   border: 1px solid var(--glass-border, rgba(160, 220, 200, 0.1));
   box-shadow:
     0 30px 80px -20px rgba(0, 0, 0, 0.7),
@@ -35,21 +35,7 @@
 .ot-auth-card.wide {
   max-width: 420px;
 }
-.ot-setup-backdrop { position: fixed; inset: 0; background-size: cover; background-position: center; }
-.ot-setup { position: relative; width: min(360px, 100%); }
-.ot-setup-overlay .ot-glass-tint { background: rgba(3, 6, 10, 0.55); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
-.ot-setup-overlay .ot-glass-body { padding: 0; gap: 0; }
-.ot-setup-overlay .ot-auth-card { box-shadow: 0 16px 50px -16px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
-.ot-setup-input-row { display: flex; align-items: center; gap: 4px; padding: 8px 12px 8px 20px; }
-.ot-setup-input-row input { flex: 1; min-width: 0; height: 42px; padding: 0; border: 0; outline: none; background: transparent; color: var(--t-primary); font: 14px var(--f-mono); }
-.ot-setup-input-row input::placeholder { color: var(--t-secondary); }
-.ot-setup-input-row button, .ot-setup-actions button { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--r-sm); color: var(--t-secondary); }
-.ot-setup-input-row button:hover:not(:disabled), .ot-setup-actions button:hover:not(:disabled) { color: var(--t-primary); background: rgba(255, 255, 255, 0.04); }
-.ot-setup-input-row button:disabled, .ot-setup-actions button:disabled { opacity: 0.35; }
-.ot-setup-input-row button:focus-visible, .ot-setup-actions button:focus-visible, .ot-auth-reveal:focus-visible { outline: 1px solid var(--t-secondary); outline-offset: 2px; border-radius: 4px; }
-.ot-setup-overlay .ot-auth-card:focus-within { border-color: rgba(160, 220, 200, 0.3); }
-.ot-setup-overlay .ot-auth-error { margin: 0 12px 12px; }
-.ot-setup-actions { position: absolute; top: calc(100% + 10px); left: 0; right: 0; display: flex; justify-content: center; gap: 8px; }
+.ot-auth-reveal:focus-visible { outline: 1px solid var(--t-secondary); outline-offset: 2px; border-radius: 4px; }
 .ot-auth-title { overflow-wrap: anywhere; margin: 0; }
 
 /* ── Liquid glass ──────────────────────────────────────────────────────────
@@ -99,11 +85,7 @@
 /* Tint — calms the busy core behind the glass and keeps text legible. */
 .ot-glass-tint {
   z-index: 2;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.04),
-    rgba(6, 10, 15, 0.16)
-  );
+  background: var(--material-shell);
 }
 
 /* Specular: a soft, static highlight on the top edge (no animation). */
@@ -132,7 +114,7 @@
 }
 
 .ot-auth-title {
-  font-family: var(--f-display, "Space Grotesk", sans-serif);
+  font-family: var(--f-display, system-ui, sans-serif);
   font-size: 18px;
   font-weight: 600;
   color: var(--t-primary, #e6f4ec);
@@ -172,8 +154,8 @@
   height: 38px;
   padding: 0 12px;
   border-radius: var(--r-sm, 6px);
-  background: var(--bg-2, #0a1015);
-  border: 1px solid var(--glass-border, rgba(160, 220, 200, 0.1));
+  background: var(--material-control);
+  border: 1px solid var(--work-line-strong);
   color: var(--t-primary, #e6f4ec);
   font-family: var(--f-display, sans-serif);
   font-size: 13.5px;
@@ -363,8 +345,8 @@
 .ot-auth-field > span { color: var(--t-secondary, #9ab0a8); }
 .ot-auth-error {
   color: var(--t-primary, #e6f4ec);
-  background: rgba(3, 6, 10, 0.55);
-  border-color: rgba(255, 255, 255, 0.16);
+  background: var(--material-raised);
+  border-color: var(--work-line-strong);
 }
 .ot-auth-reset-link { color: var(--t-secondary, #9ab0a8); }
 .ot-auth-reset-link:hover { color: var(--t-primary, #e6f4ec); }

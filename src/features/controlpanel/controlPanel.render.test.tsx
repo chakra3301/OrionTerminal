@@ -18,7 +18,7 @@ import { ModelSelect } from "@/components/ModelSelect";
 import type { Skill } from "@/features/agents/agentTypes";
 import { useProvidersStore } from "@/store/providersStore";
 import { useCommunityPlugins } from "@/store/communityPluginStore";
-import { CODEX_CLI_PROVIDER, CURSOR_SDK_PROVIDER, GEMINI_CLI_PROVIDER } from "@/features/agents/seedData";
+import { CODEX_CLI_PROVIDER, GEMINI_CLI_PROVIDER } from "@/features/agents/seedData";
 
 // Tauri modules pulled in by these components (only called in handlers).
 vi.mock("@tauri-apps/api/core", () => ({
@@ -38,10 +38,6 @@ vi.mock("@tauri-apps/api/core", () => ({
     if (command === "cli_auth_scope") return { directory: "/test/codex", shared: true };
     if (command === "plugin_list_installed") return [];
     if (command === "provider_key_status") return true;
-    if (command === "cursor_status") {
-      return { installed: true, keySaved: true, ready: true, version: "test", detail: "Ready." };
-    }
-    if (command === "cursor_api_key_status") return true;
     if (command === "nous_oauth_status") return false;
     return null;
   }),
@@ -105,7 +101,6 @@ describe("Control Panel surfaces render without a Zustand v5 selector loop", () 
       providers: [
         CODEX_CLI_PROVIDER,
         GEMINI_CLI_PROVIDER,
-        CURSOR_SDK_PROVIDER,
         {
           id: "p-openai",
           name: "OpenAI",

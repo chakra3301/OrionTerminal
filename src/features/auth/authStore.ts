@@ -7,6 +7,8 @@ import {
 } from "@/lib/db";
 import { log } from "@/lib/log";
 import { deriveHash, randomSalt, randomToken, constantTimeEqual } from "./crypto";
+import { parseWelcomeChoice, saveWelcomeProfile, type WelcomeChoice } from "@/features/welcome/profile";
+import { useCharacterStore } from "@/store/characterStore";
 
 export type AuthUser = {
   username: string;
@@ -57,7 +59,7 @@ type AuthState = {
     password: string,
     displayName: string,
   ) => Promise<void>;
-  skipSetup: () => Promise<void>;
+  completeWelcome: (choice: WelcomeChoice) => Promise<void>;
   /** Change the password (verifies the current one first). Keeps username +
    * display name; rotates salt + session. */
   changePassword: (current: string, next: string) => Promise<boolean>;
@@ -89,12 +91,13 @@ export const useAuth = create<AuthState>((set, get) => ({
         // a truly empty vault ⇒ first-run setup.
         const skipped = await getAppState<boolean>("auth.setupSkipped");
         const hasData = await hasAnyUserData();
+        const profile = parseWelcomeChoice(await getAppState("welcome.profile"));
         set({
-          phase: skipped === true || hasData ? "unlocked" : "first-run",
+          phase: skipped === true || hasData || profile ? "unlocked" : "first-run",
           hasAccount: false,
           warm: false,
           username: null,
-          displayName: null,
+          displayName: profile?.name ?? null,
         });
         return;
       }
@@ -185,17 +188,19 @@ export const useAuth = create<AuthState>((set, get) => ({
     }
   },
 
-  skipSetup: async () => {
-    if (get().busy || get().phase !== "first-run" || get().hasAccount) return;
+  completeWelcome: async (choice) => {
+    if (get().busy || get().phase !== "first-run" || get().hasAccount) {
+      throw new Error("Welcome setup is no longer active. Reopen Studio to continue.");
+    }
     set({ busy: true, error: null });
     try {
-      const user = await getAppState<AuthUser>("auth.user", true);
-      if (user) throw new Error("An account already exists; sign in instead.");
-      await setAppState("auth.setupSkipped", true);
-      set({ phase: "unlocked", hasAccount: false, username: null, displayName: null, warm: true, busy: false, error: null });
-    } catch (e) {
-      log.error("skip setup failed", e);
-      set({ busy: false, error: "Couldn't save your choice. Please try again." });
+      const characters = useCharacterStore.getState();
+      const profile = await saveWelcomeProfile(choice, { custom: characters.custom, showInApps: characters.showInApps });
+      characters.hydrate({ selectedId: profile.companionId });
+      set({ phase: "unlocked", hasAccount: false, username: null, displayName: profile.name, warm: true, busy: false, error: null });
+    } catch (error) {
+      set({ busy: false, error: "Couldn't save your welcome. Please try again." });
+      throw error;
     }
   },
 

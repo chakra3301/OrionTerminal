@@ -10,15 +10,17 @@ describe("provider token reports", () => {
   it("preserves Gemini's reported total including unclassified thinking tokens", () => {
     expect(parseProviderTokens("gemini_cli", { input_tokens: 100, output_tokens: 20, total_tokens: 140, cached: 80 })?.total).toBe(140);
   });
-  it("includes Cursor cache read/write once and never adds reasoning twice", () => {
-    expect(parseProviderTokens("cursor_sdk", { inputTokens: 100, outputTokens: 20, cacheReadTokens: 80, cacheWriteTokens: 10, totalTokens: 210, reasoningTokens: 15 })).toEqual({ input: 190, output: 20, total: 210, cached: 80, cacheWrite: 10 });
+  it("keeps API cache reads and writes separate from totals", () => {
+    expect(parseProviderTokens("openai", {
+      input_tokens: 1200, output_tokens: 12, total_tokens: 1212, cached_input_tokens: 1024, cache_write_tokens: 128,
+    })).toEqual({ input: 1200, output: 12, total: 1212, cached: 1024, cacheWrite: 128 });
   });
   it("keeps absent telemetry distinct from zero", () => {
     for (const usage of [null, {}, { input_tokens: 1 }, { input_tokens: -1, output_tokens: 0 }, { input_tokens: "10", output_tokens: 0 }, { input_tokens: NaN, output_tokens: 0 }]) expect(parseProviderTokens("openai", usage)).toBeNull();
     expect(parseProviderTokens("openai", { input_tokens: 0, output_tokens: 0 })?.total).toBe(0);
     expect(parseProviderTokens("anthropic", { input_tokens: 100, output_tokens: 10 })).toBeNull();
   });
-  it("adds independent Cursor turns rather than confusing them with snapshots", () => {
+  it("adds token totals across independent turns", () => {
     const a = record().tokens!;
     expect(addTokenTotals(a, a).total).toBe(240);
     expect(addTokenTotals(a, a).cacheWrite).toBeNull();
@@ -46,6 +48,10 @@ describe("bounded local usage history", () => {
   it("round-trips real timestamps and strips unrelated/private fields", () => {
     const parsed = parseUsageHistory({ version: 1, since: now, records: [{ ...record(), prompt: "must not persist", key: "must not persist" }] });
     expect(parsed.records).toEqual([record()]);
+  });
+  it("still loads history recorded by the retired Cursor SDK connector", () => {
+    const saved = record({ kind: "cursor_sdk", providerId: "builtin:cursor-sdk" });
+    expect(parseUsageHistory({ version: 1, since: now, records: [saved, record({ id: "codex" })] }).records[0]).toEqual(saved);
   });
   it("rejects corrupt history rather than silently overwriting it", () => {
     expect(() => parseUsageHistory({ version: 2, records: [] })).toThrow();

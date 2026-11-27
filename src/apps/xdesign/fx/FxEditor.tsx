@@ -1,9 +1,13 @@
+import { FxResponsiveControls } from "./FxResponsiveControls";
+import {FxNumberInput} from "./FxNumberInput";
+import {isFxVideoLayer} from "./fxMediaClock";
+import {PATH_DRAW_RENDER_VERSION} from "./fxSimulation";
 /**
  * FX scene editor — layers panel · WebGL viewport · inspector. Replaces the
  * SVG design shell when the active XDesign project is kind "fx".
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import {
   Eye,
   EyeOff,
@@ -25,13 +29,15 @@ import {
   Mic,
   MicOff,
   Upload,
+  Folder, Lock, Unlock, Group, Ungroup,
+  Undo2, Redo2, Maximize2, Minimize2, Minus, MousePointer2, Layers3, Type, ImageIcon, Square, GripVertical, LayoutTemplate,
 } from "lucide-react";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { ipc } from "@/lib/ipc";
 import { toast, useToasts } from "@/store/toastStore";
 import { log } from "@/lib/log";
 import { useFileDropZone } from "@/lib/fileDrop";
-import { recordCanvasToFile } from "@/apps/xdesign/recordCanvas";
+import { isCanvasRecording, notifyCanvasFrame, recordCanvasToFile } from "@/apps/xdesign/recordCanvas";
 import {
   sceneToJson,
   sceneFromJson,
@@ -44,11 +50,21 @@ import { useXDesign } from "@/apps/xdesign/store";
 import { useXDProjects } from "@/apps/xdesign/projectsStore";
 import { FxShaderModal } from "./FxShaderModal";
 import { FxEffectBrowser } from "./FxEffectBrowser";
+import { FxTimelineEditor } from "./FxTimelineEditor";
+import { FX_ARTBOARDS, fittedScale, zoomAt, type FxLibraryGroup } from "./fxWorkbench";
+import { FX_PRESETS, buildPreset } from "./fxPresets";
+import { compositionPlan, canReparent, layerLocked, selectionRoots, type FxCompositionNode } from "./fxComposition";
+import { affine } from "./fxAffine";
+import { selectionBounds } from "./fxSelection";
+import { FxGlyphPreview } from "./FxGlyphPreview";
+
+import "./fxWorkbench.css";
 import { FxAssistPanel } from "./FxAssistPanel";
 import { useFxAssist } from "./fxAssist";
 import { FxCanvasOverlay } from "./FxCanvasOverlay";
+import { FxBuildPreview, FxBuildStatus } from "./FxBuildPreview";
 import { sampleAudio, startAudio, stopAudio } from "./fxAudio";
-import { ensureVideo, drawVideoFrame, dropVideo, dropAllVideos } from "./fxVideo";
+import { ensureVideo, drawVideoFrame, dropVideo, dropAllVideos, syncVideoTime, pauseAllVideos } from "./fxVideo";
 import { toast as fxToast } from "@/store/toastStore";
 import { FX_CUSTOM_ID, customCodeOf } from "./fxModel";
 import { useFxStore } from "./fxStore";
@@ -64,8 +80,13 @@ import {
   type FxLayer,
   type FxParamSpec,
 } from "./fxModel";
-import { FxBindingRuntime, easeOutCubic, FX_BIND_LABELS } from "./fxBindings";
-import { evalSceneKeyframes } from "./fxTimeline";
+import { easeOutCubic, FX_BIND_LABELS, usesFxScroll } from "./fxBindings";
+import { FxPlayback } from "./fxPlayback";
+import { fxRuntime } from "./fxRuntime";
+import { FxValueInput } from "./FxValueInput";
+import { FxEventsPanel } from "./FxEventsPanel";
+import { FxCustomizationPanel } from "./FxCustomizationPanel";
+import { useFxLayerReorder } from "./useFxLayerReorder";
 
 /** Mutable scene clock the viewport publishes each frame — read by the
  * timeline bar on a slow poll so React isn't re-rendered at 60fps. */
@@ -74,13 +95,16 @@ const fxClock = { time: 0 };
 /** Live viewport canvas — registered so video export can captureStream it
  * (same pattern as exportXD's setExportSvgRef). */
 let fxCanvasEl: HTMLCanvasElement | null = null;
+const liveCapture = new WeakMap<HTMLCanvasElement, () => Promise<Blob | null>>();
 
 /** Perf counters the render loop publishes (mutable, non-reactive — the
  * HUD polls). ms is CPU submit time; fps counts presented frames. */
 const fxPerf = { ms: 0, worst: 0, fps: 0, passes: 0, w: 0, h: 0 };
-import { fxEffect } from "./fxRegistry";
+import { fxLayerEffect } from "./fxRegistry";
 import { FX_IMAGE_EXTENSIONS, fxImagePaths } from "./fxFiles";
 import { rasterizeSource, sourceRasterKey } from "./fxRaster";
+import { prepareFxEmbed } from "./fxPortable";
+import {fxPreviewFrame} from "./fxPreviewFrame";
 
 // ── Viewport ──────────────────────────────────────────────────────────────
 
@@ -134,10 +158,25 @@ function PerfHud() {
   );
 }
 
-function FxViewport() {
+function FxViewport({ preview, paintLayer, fluidBursts, openLibrary }: {
+  preview: boolean;
+  paintLayer: string | null;
+  fluidBursts: RefObject<Map<string, number>>;
+  openLibrary: (group: FxLibraryGroup) => void;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState({ w: 0, h: 0 });
+  const [available, setAvailable] = useState({ w: 1, h: 1 });
+  const [view, setView] = useState<{ zoom: number | null; x: number; y: number }>({ zoom: null, x: 0, y: 0 });
+  const [space, setSpace] = useState(false);
+  const panRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  const scrollPreview = useRef(0);
+  const hasScroll = useFxStore(s => usesFxScroll(s.scene));
+  const empty = useFxStore(s => s.scene.layers.length === 0);
+  const hasFluid = useFxStore(s => s.scene.layers.some(l => l.effectId === "fluidSimulation" && !l.hidden));
+  const canPaint = Boolean(paintLayer || (preview && hasFluid));
+  const fluidTool = useRef({ enabled: canPaint && !space, layerId: paintLayer });
+  fluidTool.current = { enabled: canPaint && !space, layerId: paintLayer };
   const [dropOver, setDropOver] = useState(false);
   const sceneW = useFxStore((s) => s.scene.width);
   const sceneH = useFxStore((s) => s.scene.height);
@@ -152,20 +191,41 @@ function FxViewport() {
     }
   });
 
-  // Letterbox the scene into the available stage space.
+  const scale = view.zoom ?? fittedScale(sceneW, sceneH, available.w, available.h);
+  const fit = { w: sceneW * scale, h: sceneH * scale };
+  const resetView = () => setView({ zoom: null, x: 0, y: 0 });
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
-    const ro = new ResizeObserver(() => {
-      const pad = 28;
-      const availW = Math.max(0, wrap.clientWidth - pad * 2);
-      const availH = Math.max(0, wrap.clientHeight - pad * 2);
-      if (availW === 0 || availH === 0) return;
-      const scale = Math.min(availW / sceneW, availH / sceneH, 1);
-      setFit({ w: Math.round(sceneW * scale), h: Math.round(sceneH * scale) });
-    });
+    const ro = new ResizeObserver(() => setAvailable({ w: wrap.clientWidth, h: wrap.clientHeight }));
     ro.observe(wrap);
     return () => ro.disconnect();
+  }, []);
+  useEffect(resetView, [sceneW, sceneH, preview]);
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (!wrapRef.current?.closest(".xd-fx-shell")?.contains(document.activeElement)) return;
+      if ((e.target as Element)?.closest("input, textarea, select, button, [contenteditable], .monaco-editor")) return;
+      if (e.code === "Space") { e.preventDefault(); setSpace(true); }
+      if (!e.metaKey && !e.ctrlKey && e.key.toLowerCase() === "f") { e.preventDefault(); resetView(); }
+      if (!e.metaKey && !e.ctrlKey && e.key === "1") { e.preventDefault(); setView({ zoom: 1, x: 0, y: 0 }); }
+    };
+    const up = (e: KeyboardEvent) => { if (e.code === "Space") setSpace(false); };
+    const blur = () => { setSpace(false); panRef.current = null; };
+    window.addEventListener("keydown", down); window.addEventListener("keyup", up); window.addEventListener("blur", blur);
+    return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); window.removeEventListener("blur", blur); };
+  }, []);
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const r = wrap.getBoundingClientRect();
+      setView(v => zoomAt(v.zoom ?? fittedScale(sceneW, sceneH, r.width, r.height), (v.zoom ?? fittedScale(sceneW, sceneH, r.width, r.height)) * Math.exp(-e.deltaY * .006), v, { x: e.clientX - r.left - r.width / 2, y: e.clientY - r.top - r.height / 2 }));
+    };
+    wrap.addEventListener("wheel", wheel, { passive: false });
+    return () => wrap.removeEventListener("wheel", wheel);
   }, [sceneW, sceneH]);
 
   // Render loop. Reads the store imperatively each frame — React re-renders
@@ -178,20 +238,34 @@ function FxViewport() {
       setGlLost(true);
       return;
     }
+    const captures = new Set<(blob: Blob | null) => void>();
+    liveCapture.set(canvas, () => new Promise(resolve => {
+      const finish = (blob: Blob | null) => {
+        clearTimeout(timeout);
+        captures.delete(finish);
+        resolve(blob);
+      };
+      const timeout = window.setTimeout(() => finish(null), 2000);
+      captures.add(finish);
+    }));
 
     let raf = 0;
     let last = performance.now();
     let sceneTime = 0;
     let accum = 0;
+    let elapsedSinceDraw=0;
     let visible = true;
     let hover = 0;
     let mouseSpeed = 0;
     let audio = 0;
     let lastRestartNonce = useFxStore.getState().restartNonce;
-    const bindings = new FxBindingRuntime();
+    const playback = new FxPlayback();
+    let clicks=0;
     const mouse: [number, number] = [0.5, 0.5];
     const mouseTarget: [number, number] = [0.5, 0.5];
     const mousePrev: [number, number] = [0.5, 0.5];
+    let windowPointer: [number, number] | null = null;
+    let tracksWindowPointer = false;
 
     const frameTimes: number[] = [];
     let fpsCount = 0;
@@ -202,11 +276,12 @@ function FxViewport() {
     const rasterKeys = new Map<string, string>();
     const rasterRetryAt = new Map<string, number>();
     const warnedRasterKeys = new Set<string>();
-    const syncSources = (pw: number, ph: number) => {
-      const { scene } = useFxStore.getState();
-      for (const layer of scene.layers) {
+    const syncSources = (scene: import("./fxModel").FxScene, pw: number, ph: number, overrides?: Map<string, FxLayer["params"]>) => {
+      for (const stored of scene.layers) {
+        const over = overrides?.get(stored.id);
+        const layer = over ? { ...stored, params: { ...stored.params, ...over } } : stored;
         // Video sources stream live (see syncVideos) — not key-cached.
-        if (!fxEffect(layer.effectId)?.source || layer.effectId === "srcVideo") continue;
+        if (!fxLayerEffect(layer)?.source || isFxVideoLayer(layer)) continue;
         const key = sourceRasterKey(layer, pw, ph);
         if (rasterKeys.get(layer.id) === key) continue;
         if ((rasterRetryAt.get(layer.id) ?? 0) > performance.now()) continue;
@@ -225,6 +300,7 @@ function FxViewport() {
             log.error("fx source render", error);
             if (!warnedRasterKeys.has(key)) {
               warnedRasterKeys.add(key);
+              if(warnedRasterKeys.size>48)warnedRasterKeys.delete(warnedRasterKeys.values().next().value!);
               toast.error("Image couldn't be displayed", {
                 body: error instanceof Error ? error.message : String(error),
               });
@@ -243,16 +319,18 @@ function FxViewport() {
     // Video sources: create/point the <video>, upload the current frame
     // every tick, and prune elements for deleted layers.
     const videoIds = new Set<string>();
-    const syncVideos = (pw: number, ph: number) => {
-      const { scene } = useFxStore.getState();
+    const syncVideos = (scene: import("./fxModel").FxScene, pw: number, ph: number, overrides: Map<string, FxLayer["params"]>|undefined,dt:number) => {
       const live = new Set<string>();
-      for (const layer of scene.layers) {
-        if (layer.effectId !== "srcVideo") continue;
+      for (const stored of scene.layers) {
+        const over = overrides?.get(stored.id);
+        const layer = over ? { ...stored, params: { ...stored.params, ...over } } : stored;
+        if (!isFxVideoLayer(layer)) continue;
         live.add(layer.id);
         videoIds.add(layer.id);
         ensureVideo(layer);
+        syncVideoTime(layer,sceneTime,useFxStore.getState().playing&&useFxStore.getState().scrubTime===null&&!layer.hidden);
         if (layer.hidden) continue;
-        const cnv = drawVideoFrame(layer, pw, ph);
+        const cnv = drawVideoFrame(layer, pw, ph,mouse,dt);
         if (cnv) compositor?.updateSource(layer.id, cnv);
       }
       for (const id of [...videoIds]) {
@@ -269,21 +347,58 @@ function FxViewport() {
     });
     io.observe(canvas);
 
-    const onPointer = (e: PointerEvent) => {
+    let fluidPointerId: number | null = null;
+    let pathPointer: [number, number] | null = null;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onPointer = (e: PointerEvent, target = mouseTarget) => {
       const r = canvas.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) return;
-      mouseTarget[0] = (e.clientX - r.left) / r.width;
-      mouseTarget[1] = 1 - (e.clientY - r.top) / r.height;
+      target[0] = (e.clientX - r.left) / r.width;
+      target[1] = 1 - (e.clientY - r.top) / r.height;
     };
-    const onEnter = () => {
+    const onWindowMove = (e: PointerEvent) => {
+      if (!visible || !tracksWindowPointer || !e.isPrimary || panRef.current) return;
+      onPointer(e, windowPointer ??= [.5, .5]);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!e.isPrimary) return;
+      onPointer(e);
+      pathPointer = mouseTarget;
+      if (e.pointerType !== "touch" && fluidTool.current.enabled && !panRef.current) {
+        fluidPointerId = e.pointerId;
+      }
+    };
+    const onEnter = (e: PointerEvent) => {
       hover = 1;
+      if (!e.isPrimary) return;
+      pathPointer = [.5, .5];
+      onPointer(e, pathPointer);
     };
     const onLeave = () => {
       hover = 0;
+      pathPointer = null;
+      fluidPointerId = null;
     };
-    canvas.addEventListener("pointermove", onPointer);
-    canvas.addEventListener("pointerenter", onEnter);
-    canvas.addEventListener("pointerleave", onLeave);
+    const onFluidDown = (e: PointerEvent) => {
+      if (!fluidTool.current.enabled || !e.isPrimary || e.pointerType !== "touch" || e.button !== 0) return;
+      onPointer(e);
+      fluidPointerId = e.pointerId;
+    };
+    const onFluidEnd = (e: PointerEvent) => {
+      if ((e.pointerType === "touch" || e.type === "pointercancel") && e.pointerId === fluidPointerId) fluidPointerId = null;
+    };
+    const onBlur = () => { pathPointer = null; fluidPointerId = null; };
+    const inputSurface=canvas.parentElement ?? canvas;
+    inputSurface.addEventListener("pointermove", onMove);
+    inputSurface.addEventListener("pointerenter", onEnter);
+    inputSurface.addEventListener("pointerleave", onLeave);
+    canvas.addEventListener("pointerdown", onFluidDown);
+    window.addEventListener("pointerup", onFluidEnd);
+    window.addEventListener("pointermove", onWindowMove, { passive: true });
+    window.addEventListener("pointercancel", onFluidEnd);
+    window.addEventListener("blur", onBlur);
+    const onClick=()=>{clicks++;};
+    inputSurface.addEventListener("click",onClick);
 
     const onCtxLost = (e: Event) => {
       e.preventDefault();
@@ -292,35 +407,42 @@ function FxViewport() {
     const onCtxRestored = () => {
       compositor?.dispose();
       compositor = createCompositor(canvas);
+      rasterKeys.clear(); rasterRetryAt.clear(); playback.reset();
       setGlLost(compositor === null);
     };
     canvas.addEventListener("webglcontextlost", onCtxLost);
     canvas.addEventListener("webglcontextrestored", onCtxRestored);
 
-    const tick = (now: number) => {
-      raf = requestAnimationFrame(tick);
-      const dt = Math.min(0.1, (now - last) / 1000);
+    const tick = (now: number, initialPaint = false) => {
+      if (!initialPaint) raf = requestAnimationFrame(tick);
+      let dt = initialPaint ? 0 : Math.max(0,Math.min(0.1, (now - last) / 1000));
       last = now;
-      if (!visible || document.hidden || !compositor) return;
+      if (!compositor || (!initialPaint && (!visible || document.hidden))) {pauseAllVideos();return;}
 
-      const { scene, playing, restartNonce, scrubTime } = useFxStore.getState();
+      const state = useFxStore.getState();
+      const { playing, restartNonce, scrubTime } = state;
+      const scene=fxRuntime.resolve(state.scene,state.previewWidth??state.scene.width,state.activeVariationId??undefined);
+      tracksWindowPointer = scene.layers.some(layer => !layer.hidden && fxRuntime.usesWindowPointer(layer));
+      if (!tracksWindowPointer) windowPointer = null;
       if (restartNonce !== lastRestartNonce) {
         lastRestartNonce = restartNonce;
         sceneTime = 0;
-        bindings.reset();
+        playback.reset();
       }
       if (scrubTime !== null) sceneTime = scrubTime;
 
+      if (playing && scrubTime === null) sceneTime += dt;
+      fxClock.time = sceneTime;
+      elapsedSinceDraw+=dt;
       // FPS cap: accumulate and only draw when a frame interval elapsed.
-      if (scene.fps > 0) {
+      if (scene.fps > 0 && !initialPaint) {
         accum += dt;
         const interval = 1 / scene.fps;
         if (accum < interval) return;
         accum %= interval;
       }
 
-      if (playing && scrubTime === null) sceneTime += dt;
-      fxClock.time = sceneTime;
+      dt=elapsedSinceDraw;elapsedSinceDraw=0;
       const k = 1 - Math.exp(-dt * 8);
       mouse[0] += (mouseTarget[0] - mouse[0]) * k;
       mouse[1] += (mouseTarget[1] - mouse[1]) * k;
@@ -337,9 +459,9 @@ function FxViewport() {
       mousePrev[1] = mouseTarget[1];
       audio = sampleAudio();
 
-      const timeline = evalSceneKeyframes(scene, sceneTime);
-      const overrides = bindings.tick(
+      const overrides = playback.tick(
         scene,
+        scrubTime === scene.duration ? sceneTime - 0.000001 : sceneTime,
         {
           mouseX: mouse[0],
           mouseY: mouse[1],
@@ -347,24 +469,43 @@ function FxViewport() {
           hover,
           appear: easeOutCubic(sceneTime / 1.2),
           audio,
+          scroll: scrollPreview.current,
+          clicks,
         },
         dt,
-        timeline,
+        scrubTime!==null,
       );
 
       const dpi = resolveDpi(scene.dpi);
+      fxPreviewFrame.publish(state.scene,scene,overrides,sceneTime);
       const pw = Math.round(scene.width * dpi);
       const ph = Math.round(scene.height * dpi);
-      syncSources(pw, ph);
-      syncVideos(pw, ph);
+      syncSources(scene,pw, ph, overrides);
+      syncVideos(scene,pw, ph, overrides,dt);
       const t0 = performance.now();
+      if (!fluidTool.current.enabled || panRef.current) fluidPointerId = null;
       const passes = compositor.render(
         scene,
-        { time: sceneTime, mouse, mouseSpeed, audio },
+        {
+          time: sceneTime, mouse, pointerTarget: mouseTarget, windowPointer, pathPointer: panRef.current ? null : pathPointer, mouseSpeed, audio, delta:dt,
+          fluid: {
+            pointer: fluidPointerId === null ? undefined : mouseTarget,
+            layerId: fluidTool.current.layerId ?? undefined,
+            bursts: fluidBursts.current,
+            hold: reducedMotion.matches,
+          },
+        },
         pw,
         ph,
         overrides,
       );
+      notifyCanvasFrame(canvas);
+      fluidBursts.current.clear();
+      if (captures.size) {
+        const ready = [...captures];
+        captures.clear();
+        canvas.toBlob(blob => ready.forEach(resolve => resolve(blob)), "image/png");
+      }
       const ms = performance.now() - t0;
 
       frameTimes.push(ms);
@@ -381,47 +522,87 @@ function FxViewport() {
       fxPerf.w = pw;
       fxPerf.h = ph;
     };
+    // Native background windows can withhold RAF until focused; paint once now.
+    tick(performance.now(), true);
     raf = requestAnimationFrame(tick);
 
     return () => {
+      liveCapture.delete(canvas);
+      for (const resolve of captures) resolve(null);
       cancelAnimationFrame(raf);
       io.disconnect();
-      canvas.removeEventListener("pointermove", onPointer);
-      canvas.removeEventListener("pointerenter", onEnter);
-      canvas.removeEventListener("pointerleave", onLeave);
+      inputSurface.removeEventListener("pointermove", onMove);
+      inputSurface.removeEventListener("pointerenter", onEnter);
+      inputSurface.removeEventListener("pointerleave", onLeave);
+      canvas.removeEventListener("pointerdown", onFluidDown);
+      window.removeEventListener("pointerup", onFluidEnd);
+      window.removeEventListener("pointermove", onWindowMove);
+      window.removeEventListener("pointercancel", onFluidEnd);
+      window.removeEventListener("blur", onBlur);
+      inputSurface.removeEventListener("click",onClick);
       canvas.removeEventListener("webglcontextlost", onCtxLost);
       canvas.removeEventListener("webglcontextrestored", onCtxRestored);
       dropAllVideos();
+      fxPreviewFrame.clear();
       compositor?.dispose();
     };
   }, []);
 
   return (
-    <div className={`xd-fx-viewport${dropOver ? " drop-over" : ""}`} ref={wrapRef}>
-      {glLost ? (
-        <div className="xd-fx-gl-lost">WebGL2 unavailable</div>
-      ) : (
-        <div
-          className="xd-fx-canvas-holder"
-          style={{ width: fit.w || undefined, height: fit.h || undefined }}
-        >
-          <canvas
-            ref={(el) => {
-              canvasRef.current = el;
-              fxCanvasEl = el;
-            }}
-            className="xd-fx-canvas"
-          />
-          <FxCanvasOverlay fitW={fit.w} fitH={fit.h} />
-        </div>
-      )}
-      {dropOver && (
-        <div className="xd-fx-drop-overlay">
-          <span className="xd-fx-drop-icon"><Upload size={20} /></span>
-          <strong>Drop image into FX</strong>
-          <span>A new image layer will be added to this artboard</span>
-        </div>
-      )}
+    <div className="xd-fx-viewport-workspace">
+      <div className={`xd-fx-viewport${dropOver ? " drop-over" : ""}${space ? " panning" : ""}`} ref={wrapRef}
+        onPointerDownCapture={e => {
+          if (e.button !== 1 && !(space && e.button === 0)) return;
+          if ((e.target as Element).closest("button, input, select")) return;
+          e.preventDefault(); e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId);
+          panRef.current = { x: view.x, y: view.y, px: e.clientX, py: e.clientY };
+        }}
+        onPointerMove={e => { const p = panRef.current; if (p) setView(v => ({ ...v, x: p.x + e.clientX - p.px, y: p.y + e.clientY - p.py })); }}
+        onPointerUp={e => { panRef.current = null; if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId); }}
+        onPointerCancel={() => { panRef.current = null; }}
+        onDoubleClick={e => { if (e.target === e.currentTarget) resetView(); }}
+      >
+        {!preview && <FxBuildStatus />}
+        {glLost ? (
+          <div className="xd-fx-gl-lost">WebGL2 unavailable</div>
+        ) : (
+          <div
+            className="xd-fx-canvas-holder"
+            style={{ width: fit.w, height: fit.h, transform: `translate(${view.x}px, ${view.y}px)` }}
+          >
+            <div className="xd-fx-artboard-label"><span>Scene</span><span>{sceneW} × {sceneH}</span></div>
+            <canvas
+              ref={(el) => {
+                canvasRef.current = el;
+                fxCanvasEl = el;
+              }}
+              className={`xd-fx-canvas${canPaint && !space ? " xd-fx-canvas-paint" : ""}`}
+            />
+            {!preview && !space && !canPaint && <FxCanvasOverlay fitW={fit.w} fitH={fit.h} />}
+            {!preview && <FxBuildPreview width={fit.w} height={fit.h} />}
+            {empty && !preview && <div className="xd-fx-stage-empty"><h2>Start with a little motion.</h2><p>Open an editable scene or build one from layers.</p><button type="button" onClick={() => openLibrary("templates")}><LayoutTemplate size={14} /> Browse templates</button><div><button type="button" onClick={() => openLibrary("featured")}>Browse effects</button>{FX_PRESETS.slice(-3).map(p => <button type="button" key={p.id} onClick={() => useFxStore.getState().replaceScene(buildPreset(p))}>{p.name} ↗</button>)}</div></div>}
+          </div>
+        )}
+        {dropOver && (
+          <div className="xd-fx-drop-overlay">
+            <span className="xd-fx-drop-icon"><Upload size={20} /></span>
+            <strong>Drop image into FX</strong>
+            <span>A new image layer will be added to this artboard</span>
+          </div>
+        )}
+      </div>
+      <div className="xd-fx-canvas-controls">
+        {hasScroll ? (
+          <label className="xd-fx-scroll-preview">
+            <span>Scroll preview</span>
+            <input aria-label="Page scroll preview" type="range" min={0} max={1} step={0.005} defaultValue={scrollPreview.current} onChange={e => { scrollPreview.current = Number(e.target.value); }} />
+          </label>
+        ) : <><MousePointer2 size={12} aria-hidden="true" /><span>Space + drag to pan</span></>}
+        <button type="button" aria-label="Zoom out" onClick={() => setView(v => ({ ...v, zoom: Math.max(Math.min(.1, scale), scale / 1.2) }))}><Minus size={13} /></button>
+        <button type="button" className="xd-fx-zoom-value" aria-label="Reset artboard zoom" title="Fit artboard (F)" onClick={resetView}>{Math.round(scale * 100)}%</button>
+        <button type="button" aria-label="Zoom in" onClick={() => setView(v => ({ ...v, zoom: Math.min(4, scale * 1.2) }))}><Plus size={13} /></button>
+        <button type="button" title="Fit artboard (F)" onClick={resetView}>Fit</button>
+      </div>
     </div>
   );
 }
@@ -444,15 +625,29 @@ async function saveBytes(
   return true;
 }
 
-async function exportPng(): Promise<void> {
-  const { scene } = useFxStore.getState();
+function exportScene(responsive=true):import("./fxModel").FxScene {
+ const state=useFxStore.getState();
+ if(responsive){const result=fxRuntime.resolve(state.scene,state.previewWidth??state.scene.width,state.activeVariationId??undefined);return {...result,breakpoints:undefined,variations:undefined};}
+ const result=fxRuntime.resolve({...state.scene,breakpoints:undefined},state.scene.width,state.activeVariationId??undefined);return {...result,breakpoints:state.scene.breakpoints?.map(b=>({...b,layers:Object.fromEntries(Object.entries(b.layers).map(([id,p])=>[id,{...p,...(state.activeVariationId && p.placementByVariation?.[state.activeVariationId]?{placement:p.placementByVariation[state.activeVariationId]}:{}),placementByVariation:undefined}]))}))};
+}
+
+async function captureFxStill(scene: ReturnType<typeof exportScene>) {
+  if (fxCanvasEl && scene.layers.some(l => !l.hidden && (l.effectId === "fluidSimulation" ||
+    (l.effectId === "pathDraw" && Number(l.params.renderVersion) >= PATH_DRAW_RENDER_VERSION)))) {
+    const paintedFrame = await liveCapture.get(fxCanvasEl)?.();
+    if (paintedFrame) return paintedFrame;
+  }
   const dpi = resolveDpi(scene.dpi);
-  const blob = await renderFxSnapshot(
+  return renderFxSnapshot(
     scene,
     fxClock.time,
     Math.round(scene.width * dpi),
     Math.round(scene.height * dpi),
   );
+}
+
+async function exportPng(): Promise<void> {
+  const blob = await captureFxStill(exportScene());
   if (!blob) {
     toast.error("PNG export failed", { body: "Couldn't render the scene offscreen." });
     return;
@@ -466,15 +661,19 @@ async function exportPng(): Promise<void> {
 }
 
 async function exportVideo(): Promise<void> {
-  if (!fxCanvasEl) {
+  const canvas = fxCanvasEl;
+  if (!canvas) {
     toast.error("No live canvas to record");
     return;
   }
-  const { scene } = useFxStore.getState();
+  if (isCanvasRecording(canvas)) return;
+  const { scene, playing, restart, setPlaying } = useFxStore.getState();
   const ms = Math.round(Math.max(1, scene.duration) * 1000);
+  restart();
+  setPlaying(true);
   const recId = toast.info(`Recording ${(ms / 1000).toFixed(1)}s…`, { durationMs: 0 });
   try {
-    const { bytes, ext } = await recordCanvasToFile(fxCanvasEl, ms);
+    const { bytes, ext } = await recordCanvasToFile(canvas, ms);
     useToasts.getState().dismiss(recId);
     await saveBytes(bytes, `fx-scene.${ext}`, "Video", ext);
   } catch (e) {
@@ -483,18 +682,15 @@ async function exportVideo(): Promise<void> {
     toast.error("Video export unavailable", {
       body: e instanceof Error ? e.message : String(e),
     });
+  } finally {
+    setPlaying(playing);
   }
 }
 
 async function exportEmbed(): Promise<void> {
-  const { scene } = useFxStore.getState();
-  const sources: Record<string, string> = {};
-  for (const layer of scene.layers) {
-    if (!fxEffect(layer.effectId)?.source) continue;
-    const cnv = await rasterizeSource(layer, scene.width, scene.height);
-    if (cnv) sources[layer.id] = cnv.toDataURL("image/png");
-  }
-  const html = buildEmbedHtml(scene, sources);
+  const scene = exportScene(false);
+  const {sources,resources}=await prepareFxEmbed(scene);
+  const html = buildEmbedHtml(scene, sources,"Orion FX",resources);
   await saveBytes(
     new TextEncoder().encode(html),
     "fx-scene.html",
@@ -507,14 +703,8 @@ async function exportEmbed(): Promise<void> {
  * canvas (creates one when the active project is this FX scene) — the
  * design↔FX bridge Unicorn doesn't have. */
 async function placeInDesign(): Promise<void> {
-  const { scene } = useFxStore.getState();
-  const dpi = resolveDpi(scene.dpi);
-  const blob = await renderFxSnapshot(
-    scene,
-    fxClock.time,
-    Math.round(scene.width * dpi),
-    Math.round(scene.height * dpi),
-  );
+  const scene = exportScene();
+  const blob = await captureFxStill(scene);
   if (!blob) {
     toast.error("Snapshot failed");
     return;
@@ -574,12 +764,14 @@ function ExportMenu() {
     <div className="xd-fx-add-wrap">
       <button
         type="button"
-        className="xd-fx-play"
+        className="xd-fx-export ui-button"
         onClick={() => setOpen((v) => !v)}
         title="Export / import"
         aria-label="Export"
+        aria-expanded={open}
       >
         <Download size={13} />
+        <span>Export</span>
       </button>
       {open && (
         <>
@@ -640,13 +832,15 @@ function ExportMenu() {
 
 // ── Toolbar ───────────────────────────────────────────────────────────────
 
-function FxToolbar() {
+function FxToolbar({ preview, setPreview, openTemplates }: { preview: boolean; setPreview: (value: boolean) => void; openTemplates: () => void }) {
   const scene = useFxStore((s) => s.scene);
   const playing = useFxStore((s) => s.playing);
   const patchScene = useFxStore((s) => s.patchScene);
   const showPerf = useFxStore((s) => s.showPerf);
   const audioOn = useFxStore((s) => s.audioOn);
   const assistOpen = useFxAssist((s) => s.open);
+  const canUndo = useFxStore(s => s.past.length > 0);
+  const canRedo = useFxStore(s => s.future.length > 0);
 
   const toggleAudio = () => {
     if (audioOn) {
@@ -671,6 +865,9 @@ function FxToolbar() {
 
   return (
     <div className="xd-fx-toolbar">
+      <strong className="xd-fx-workbench-title">FX builder</strong>
+      <button type="button" className="xd-fx-play" aria-label="Undo" title="Undo (⌘Z)" disabled={!canUndo} onClick={() => useFxStore.getState().undo()}><Undo2 size={13} /></button>
+      <button type="button" className="xd-fx-play" aria-label="Redo" title="Redo (⇧⌘Z)" disabled={!canRedo} onClick={() => useFxStore.getState().redo()}><Redo2 size={13} /></button>
       <button
         type="button"
         className="xd-fx-play"
@@ -731,6 +928,10 @@ function FxToolbar() {
         <option value="30">FPS 30</option>
       </select>
       <span className="xd-fx-toolbar-spacer" />
+      {!preview && <button type="button" className="xd-fx-assist-toggle xd-fx-templates-toggle" onClick={openTemplates} title="Browse FX templates" aria-label="Browse FX templates">
+        <LayoutTemplate size={13} /><span>Templates</span>
+      </button>}
+      <button type="button" className="xd-fx-play" aria-label={preview ? "Exit preview" : "Preview scene"} title={preview ? "Exit preview (Escape)" : "Preview scene"} onClick={() => setPreview(!preview)}>{preview ? <Minimize2 size={13} /> : <Maximize2 size={13} />}</button>
       <button
         type="button"
         className={`xd-fx-play${audioOn ? " active" : ""}`}
@@ -744,9 +945,10 @@ function FxToolbar() {
         type="button"
         className={`xd-fx-assist-toggle${assistOpen ? " active" : ""}`}
         onClick={() => useFxAssist.getState().setOpen(!assistOpen)}
-        title="FX Assist — describe an effect, it builds it"
+        title="FX Assist"
+        aria-label="FX Assist"
       >
-        <Sparkles size={13} /> Assist
+        <Sparkles size={13} /><span>Assist</span>
       </button>
       <button
         type="button"
@@ -764,26 +966,26 @@ function FxToolbar() {
 
 // ── Layers panel ──────────────────────────────────────────────────────────
 
-function AddLayerButton() {
+function AddLayerButton({ label = false }: { label?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button
         type="button"
-        className="xd-fx-add"
+        className={label ? "xd-fx-add ui-button primary" : "xd-fx-add"}
         onClick={() => setOpen(true)}
         title="Add layer"
         aria-label="Add layer"
       >
-        <Plus size={14} />
+        <Plus size={14} />{label && <span>Add layer</span>}
       </button>
       {open && <FxEffectBrowser onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function LayerRow({ layer, isTop, isBottom }: { layer: FxLayer; isTop: boolean; isBottom: boolean }) {
-  const selected = useFxStore((s) => s.selectedLayerId === layer.id);
+function LayerRow({ layer, isTop, isBottom, depth, collapsed, onCollapse, dragging, dropPosition }: { layer: FxLayer; isTop: boolean; isBottom: boolean; depth: number; collapsed?: boolean; onCollapse?: () => void; dragging?: boolean; dropPosition?: "before" | "after" | "inside" }) {
+  const selected = useFxStore((s) => s.selectedLayerIds.includes(layer.id));
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState(layer.name);
 
@@ -797,13 +999,21 @@ function LayerRow({ layer, isTop, isBottom }: { layer: FxLayer; isTop: boolean; 
 
   return (
     <div
-      className={`xd-fx-layer${selected ? " selected" : ""}${layer.hidden ? " hidden-layer" : ""}`}
-      onClick={() => useFxStore.getState().selectLayer(layer.id)}
+      className={`xd-fx-layer${selected ? " selected" : ""}${layer.hidden ? " hidden-layer" : ""}${layer.targetLayerId ? " scoped-effect" : ""}${dragging ? " dragging-layer" : ""}${dropPosition ? ` drop-${dropPosition}` : ""}`}
+      style={{marginLeft:depth*12}}
+      data-layer-id={layer.id}
+      title={layer.effectId==="group"?"Option-drop a layer here to move it into this group":undefined}
+      role="button" tabIndex={0} aria-pressed={selected}
+      onKeyDown={e => { if (e.target !== e.currentTarget) return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); useFxStore.getState().selectLayer(layer.id); } }}
+      onClick={e => {if(e.shiftKey||e.metaKey||e.ctrlKey)useFxStore.getState().toggleLayerSelection(layer.id);else useFxStore.getState().selectLayer(layer.id);}}
       onDoubleClick={() => {
         setDraft(layer.name);
         setRenaming(true);
       }}
     >
+      <button type="button" className="xd-fx-layer-grip" aria-label={`Reorder ${layer.name}`} title="Drag to reorder · ↑ / ↓" onClick={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==="ArrowUp"||e.key==="ArrowDown"){e.preventDefault();e.stopPropagation();useFxStore.getState().moveLayer(layer.id,e.key==="ArrowUp"?1:-1);}}}><GripVertical size={11}/></button>
+      {layer.effectId==="group"&&<button type="button" className="xd-fx-layer-collapse" aria-label={`${collapsed?"Expand":"Collapse"} ${layer.name}`} onClick={e=>{e.stopPropagation();onCollapse?.();}}>{collapsed?<ChevronDown size={11}/>:<ChevronUp size={11}/>}</button>}
+      <span className="xd-fx-layer-kind">{layer.effectId === "group" ? <Folder size={13} /> : layer.effectId === "srcText" ? <Type size={13} /> : layer.effectId === "srcImage" || isFxVideoLayer(layer) ? <ImageIcon size={13} /> : fxLayerEffect(layer)?.source ? <Square size={13} /> : <Layers3 size={13} />}</span>
       <button
         type="button"
         className="xd-fx-layer-eye"
@@ -833,6 +1043,7 @@ function LayerRow({ layer, isTop, isBottom }: { layer: FxLayer; isTop: boolean; 
           {layer.name}
         </span>
       )}
+      <button type="button" className="xd-fx-layer-lock" aria-label={layer.locked?"Unlock layer":"Lock layer"} onClick={e=>{e.stopPropagation();useFxStore.getState().patchLayer(layer.id,{locked:!layer.locked});}}>{layer.locked?<Lock size={11}/>:<Unlock size={11}/>}</button>
       <span className="xd-fx-layer-actions">
         <button
           type="button"
@@ -884,23 +1095,39 @@ function LayerRow({ layer, isTop, isBottom }: { layer: FxLayer; isTop: boolean; 
 
 function FxLayersPanel() {
   const layers = useFxStore((s) => s.scene.layers);
-  // Stack order: top of list = top of stack = last in render order.
-  const display = useMemo(() => [...layers].reverse(), [layers]);
+  const selected=useFxStore(s=>s.selectedLayerIds);
+  const [collapsed,setCollapsed]=useState<Set<string>>(new Set());
+  const reorder = useFxLayerReorder();
+  const display=useMemo(()=>{
+    const flatten=(nodes:FxCompositionNode[],depth=0):{layer:FxLayer;depth:number}[]=>[...nodes].reverse().flatMap(n=>[
+      {layer:n.layer,depth},...(!collapsed.has(n.layer.id)?[
+        ...[...n.effects].reverse().map(layer=>({layer,depth:depth+1})),...flatten(n.children,depth+1),
+      ]:[]),
+    ]);
+    return flatten(compositionPlan(layers));
+  },[layers,collapsed]);
 
   return (
     <aside className="xd-fx-layers">
       <div className="xd-fx-panel-head">
         <span>Layers</span>
-        <AddLayerButton />
+        <AddLayerButton label />
       </div>
-      <div className="xd-fx-layer-list">
+      <button type="button" className="xd-fx-scene-row" onClick={() => useFxStore.getState().selectLayer(null)}><Layers3 size={14} /> Scene <span>{layers.length} layers</span></button>
+      <div className="xd-fx-layer-tools"><button type="button" disabled={!selectionRoots(layers,selected).length} onClick={()=>useFxStore.getState().groupSelection()} title="Group selection · ⌘G"><Group size={12}/> Group</button><span>Shift-click to select</span></div>
+      <div className={`xd-fx-layer-list${reorder.draggingId ? " is-reordering" : ""}`} {...reorder.handlers}>
         {display.length === 0 && (
           <div className="xd-fx-empty">No layers — add a generator to start.</div>
         )}
-        {display.map((l, i) => (
+        {display.map(({layer:l,depth}, i) => (
           <LayerRow
             key={l.id}
             layer={l}
+            depth={depth}
+            dragging={reorder.draggingId === l.id}
+            dropPosition={reorder.drop?.id === l.id ? reorder.drop.position : undefined}
+            collapsed={collapsed.has(l.id)}
+            onCollapse={()=>setCollapsed(old=>{const next=new Set(old);if(next.has(l.id))next.delete(l.id);else next.add(l.id);return next;})}
             isTop={i === 0}
             isBottom={i === display.length - 1}
           />
@@ -911,6 +1138,15 @@ function FxLayersPanel() {
 }
 
 // ── Inspector ─────────────────────────────────────────────────────────────
+
+function ColorControl({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <span className="xd-fx-color-value">
+      <input type="color" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
+      <span aria-hidden="true">{value.toUpperCase()}</span>
+    </span>
+  );
+}
 
 function BindingRow({
   layerId,
@@ -927,6 +1163,7 @@ function BindingRow({
     <span className="xd-fx-bind-row">
       <select
         className="xd-fx-select xd-fx-bind-src"
+        aria-label="Interaction source"
         value={binding.source}
         onChange={(e) => patch({ source: e.target.value as FxBindSource })}
       >
@@ -943,6 +1180,7 @@ function BindingRow({
         step={0.01}
         value={binding.amount}
         title={`Amount ${Math.round(binding.amount * 100)}%`}
+        aria-label="Interaction amount"
         onChange={(e) => patch({ amount: Number(e.target.value) })}
       />
       <input
@@ -953,6 +1191,7 @@ function BindingRow({
         value={binding.smooth ?? 0.3}
         className="xd-fx-bind-smooth"
         title={`Smoothing ${Math.round((binding.smooth ?? 0.3) * 100)}%`}
+        aria-label="Interaction smoothing"
         onChange={(e) => patch({ smooth: Number(e.target.value) })}
       />
       <button
@@ -976,28 +1215,27 @@ function ParamControl({
 }: {
   layerId: string;
   spec: FxParamSpec;
-  value: number | string | undefined;
+  value: FxLayer["params"][string] | undefined;
   binding?: FxBinding;
   keyframes?: { t: number; v: number }[];
 }) {
-  const set = (v: number | string) =>
-    useFxStore.getState().setParam(layerId, spec.key, v);
+  const set = (v: FxLayer["params"][string]) => useFxStore.getState().setParam(layerId, spec.key, v);
 
-  if (spec.type === "color") {
+  if (spec.type === "boolean") {
+    return <div className="xd-fx-field"><span>{spec.label}</span><button type="button" className="xd-fx-toggle" role="switch" aria-label={spec.label} aria-checked={Boolean(value ?? spec.default)} onClick={() => set(value ? 0 : 1)}>{value ? "On" : "Off"}<span /></button></div>;
+  }
+
+  if (spec.type === "color" || spec.type === "vector" || spec.type === "gradient") {
     return (
-      <label className="xd-fx-field">
+      <div className="xd-fx-field">
         <span>{spec.label}</span>
-        <input
-          type="color"
-          value={typeof value === "string" ? value : spec.default}
-          onChange={(e) => set(e.target.value)}
-        />
-      </label>
+        <FxValueInput spec={spec} value={value??spec.default} onChange={set}/>
+      </div>
     );
   }
   if (spec.type === "text") {
     return (
-      <label className="xd-fx-field">
+      <label className="xd-fx-field xd-fx-field-text">
         <span>{spec.label}</span>
         <input
           type="text"
@@ -1011,9 +1249,9 @@ function ParamControl({
   if (spec.type === "image" || spec.type === "video") {
     const isVideo = spec.type === "video";
     const file = typeof value === "string" ? value : "";
-    const name = file ? file.split("/").pop() : null;
+    const name = file.startsWith("data:") ? (isVideo ? "Embedded video" : "Embedded image") : file.split("/").pop();
     return (
-      <label className="xd-fx-field">
+      <label className="xd-fx-field xd-fx-field-text">
         <span>{spec.label}</span>
         <button
           type="button"
@@ -1043,7 +1281,7 @@ function ParamControl({
             });
           }}
         >
-          {name ?? (isVideo ? "Choose video…" : "Choose image…")}
+          {name || (isVideo ? "Choose video…" : "Choose image…")}
         </button>
       </label>
     );
@@ -1068,38 +1306,30 @@ function ParamControl({
   }
   const num = typeof value === "number" ? value : spec.default;
   return (
-    <label className="xd-fx-field">
+    <div className="xd-fx-field xd-fx-field-number" role="group" aria-label={spec.label}>
       <span
         onDoubleClick={() => useFxStore.getState().resetParam(layerId, spec.key)}
         title="Double-click to reset"
       >
-        {spec.label}
+        {spec.label}{spec.unit ? ` (${spec.unit})` : ""}
       </span>
       <span className="xd-fx-slider-row">
         <input
           type="range"
+          aria-label={`${spec.label} slider`}
           min={spec.min}
           max={spec.max}
           step={spec.step}
           value={num}
           onChange={(e) => set(Number(e.target.value))}
         />
-        <input
-          className="xd-fx-num"
-          type="number"
-          min={spec.min}
-          max={spec.max}
-          step={spec.step}
-          value={num}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            if (Number.isFinite(v)) set(Math.min(spec.max, Math.max(spec.min, v)));
-          }}
-        />
+        <FxNumberInput className="xd-fx-num" label={spec.label} min={spec.min} max={spec.max} step={spec.step} value={num} onChange={set}/>
         <button
           type="button"
           className={`xd-fx-bind-btn${binding ? " on" : ""}`}
-          title={binding ? "Edit interaction binding" : "Bind to mouse / hover / appear"}
+          title={binding ? "Remove interaction binding" : "Add interaction binding"}
+          aria-label={`${binding ? "Remove" : "Add"} ${spec.label} interaction`}
+          aria-pressed={Boolean(binding)}
           onClick={(e) => {
             e.preventDefault();
             useFxStore
@@ -1117,11 +1347,12 @@ function ParamControl({
           type="button"
           className={`xd-fx-bind-btn${keyframes?.length ? " on" : ""}`}
           title="Add keyframe at the current time"
+          aria-label={`Add ${spec.label} keyframe`}
           onClick={(e) => {
             e.preventDefault();
-            const { scene } = useFxStore.getState();
+            const { scene, scrubTime } = useFxStore.getState();
             const dur = Math.max(0.1, scene.duration);
-            const t01 = (((fxClock.time % dur) + dur) % dur) / dur;
+            const t01 = scrubTime !== null ? Math.min(1, Math.max(0, scrubTime / dur)) : (((fxClock.time % dur) + dur) % dur) / dur;
             useFxStore.getState().addKeyframe(layerId, spec.key, { t: t01, v: num });
           }}
         >
@@ -1149,7 +1380,7 @@ function ParamControl({
           ))}
         </span>
       )}
-    </label>
+    </div>
   );
 }
 
@@ -1158,12 +1389,12 @@ function MaskSelect({ layer }: { layer: FxLayer }) {
   // Only true source layers (shape/text/image) make sense as masks — not
   // effects that merely carry an auxiliary texture (glyph dither's atlas).
   const candidates = layers.filter(
-    (l) => l.id !== layer.id && fxEffect(l.effectId)?.category === "source",
+    (l) => l.id !== layer.id && fxLayerEffect(l)?.category === "source",
   );
   if (candidates.length === 0) return null;
   return (
-    <label className="xd-fx-field">
-      <span>Mask (by source layer alpha)</span>
+    <div className="xd-fx-mask-controls"><label className="xd-fx-field">
+      <span title="Mask by source layer alpha">Mask</span>
       <select
         className="xd-fx-select"
         value={layer.maskLayerId ?? ""}
@@ -1178,20 +1409,113 @@ function MaskSelect({ layer }: { layer: FxLayer }) {
           </option>
         ))}
       </select>
-    </label>
+    </label>{layer.maskLayerId && <div className="xd-fx-field"><span>Invert mask</span><button type="button" className="xd-fx-toggle" role="switch" aria-label="Invert mask" aria-checked={Boolean(layer.maskInvert)} onClick={() => useFxStore.getState().patchLayer(layer.id, { maskInvert: !layer.maskInvert })}>{layer.maskInvert ? "On" : "Off"}<span /></button></div>}</div>
   );
 }
 
-function FxInspector() {
+function SelectionNumber({axis,value,onCommit}:{axis:"x"|"y"|"w"|"h";value:number;onCommit:(value:number)=>void}) {
+  const [draft,setDraft]=useState(String(value));
+  const focused=useRef(false),cancel=useRef(false);
+  useEffect(()=>{if(!focused.current)setDraft(String(value));},[value]);
+  return <input type="number" aria-label={`Selection ${axis}`} step="1" min={axis==="w"||axis==="h"?.1:undefined} value={focused.current?draft:value}
+    onFocus={()=>{focused.current=true;setDraft(String(value));}}
+    onChange={e=>setDraft(e.target.value)}
+    onBlur={()=>{focused.current=false;const next=Number(draft);if(!cancel.current&&draft.trim()&&Number.isFinite(next)&&next!==value)onCommit(next);cancel.current=false;setDraft(String(value));}}
+    onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();e.currentTarget.blur();}else if(e.key==="Escape"){e.preventDefault();e.stopPropagation();cancel.current=true;e.currentTarget.blur();}}}/>;
+}
+
+function SelectionControls() {
+  const scene=useFxStore(s=>s.scene),ids=useFxStore(s=>s.selectedLayerIds);
+  const [linked,setLinked]=useState(true);
+  const box=selectionBounds(scene,ids);
+  if(!box)return null;
+  const setDimension=(axis:"x"|"y"|"w"|"h",value:number)=>{
+    if(!Number.isFinite(value))return;
+    const center=[box.x+box.w/2,box.y+box.h/2];
+    let delta;
+    if(axis==="x"||axis==="y")delta=affine.translate(axis==="x"?value/scene.width-center[0]!:0,axis==="y"?value/scene.height-center[1]!:0);
+    else {
+      const scale=Math.max(.01,value/(axis==="w"?scene.width*box.w:scene.height*box.h));
+      delta=affine.around(center[0]!,center[1]!,linked||axis==="w"?scale:1,linked||axis==="h"?scale:1,0,scene.width/scene.height);
+    }
+    useFxStore.getState().transformLayers(ids,delta);
+  };
+  return <section className="xd-fx-selection-controls" aria-label="Selection transform">
+    <div className="xd-fx-selection-dimensions">{(["x","y","w","h"] as const).map(axis=><label key={axis}><span>{axis.toUpperCase()}</span><SelectionNumber axis={axis} value={Math.round((axis==="x"?box.x+box.w/2:axis==="y"?box.y+box.h/2:box[axis])*(axis==="x"||axis==="w"?scene.width:scene.height)*10)/10} onCommit={value=>setDimension(axis,value)}/></label>)}</div>
+    <button type="button" className="xd-fx-ratio" aria-pressed={linked} onClick={()=>setLinked(!linked)}>{linked?"Ratio locked":"Independent width / height"}</button>
+    <div className="xd-fx-align" role="group" aria-label={ids.length>1?"Align selection":"Align to artboard"}>{["Left","Center X","Right","Top","Center Y","Bottom"].map((label,index)=><button type="button" key={label} title={`Align ${label.toLowerCase()}`} aria-label={`Align ${label.toLowerCase()}`} onClick={()=>useFxStore.getState().alignLayers(index)}>{["⊢","↔","⊣","⊤","↕","⊥"][index]}</button>)}</div>
+    {selectionRoots(scene.layers,ids).length>=3&&<div className="xd-fx-distribute"><button type="button" onClick={()=>useFxStore.getState().distributeLayers("x")}>Distribute X</button><button type="button" onClick={()=>useFxStore.getState().distributeLayers("y")}>Distribute Y</button></div>}
+    <p>Shift: constrain / keep ratio. Option: bypass snap / resize from center.</p>
+  </section>;
+}
+
+function FxInspector({ paint, setPaint, onFluidBurst }: {
+  paint: boolean;
+  setPaint: (value: boolean) => void;
+  onFluidBurst: (layerId: string) => void;
+}) {
   const scene = useFxStore((s) => s.scene);
+  const breakpointId=useFxStore(s=>s.editBreakpointId),previewWidth=useFxStore(s=>s.previewWidth),variationId=useFxStore(s=>s.activeVariationId);
+  const [tab,setTab]=useState<"design"|"events">("design");
   const selectedId = useFxStore((s) => s.selectedLayerId);
+  const selectedIds = useFxStore((s) => s.selectedLayerIds);
   const [shaderModal, setShaderModal] = useState(false);
-  const layer = scene.layers.find((l) => l.id === selectedId) ?? null;
-  const spec = layer ? fxEffect(layer.effectId) : undefined;
+  const [copied, setCopied] = useState<{ effectId: string; params: FxLayer["params"] } | null>(null);
+  const resolved=fxRuntime.resolve(scene,previewWidth??scene.width,variationId??undefined);
+  const layer = resolved.layers.find((l) => l.id === selectedId) ?? null;
+  const spec = layer ? fxLayerEffect(layer) : undefined;
+  const isFluid = spec?.id === "fluidSimulation";
+  const layerFields = layer && spec ? <>
+    {spec.category === "effect" && <label className="xd-fx-field"><span>Apply to</span><select className="xd-fx-select" aria-label="Effect target" value={layer.targetLayerId ?? ""} onChange={e => useFxStore.getState().patchLayer(layer.id, { targetLayerId: e.target.value || undefined })}><option value="">Stack below</option>{scene.layers.filter(l => fxLayerEffect(l)?.category !== "effect").map(l => <option value={l.id} key={l.id}>{l.name}</option>)}</select></label>}
+    {spec.category !== "effect" && <>
+      <SelectionControls />
+      <label className="xd-fx-field"><span>Parent</span><select className="xd-fx-select" aria-label="Parent group" value={layer.parentId ?? ""} onChange={e=>useFxStore.getState().reparentLayer(layer.id,e.target.value||undefined)}><option value="">Scene</option>{scene.layers.filter(l=>l.effectId==="group"&&canReparent(scene.layers,layer.id,l.id)).map(l=><option value={l.id} key={l.id}>{l.name}</option>)}</select></label>
+      {layer.placement&&<div className="xd-fx-inspector-actions"><button type="button" title="Remove the placement applied by canvas edits and reparenting" onClick={()=>useFxStore.getState().patchLayer(layer.id,{placement:undefined})}>Reset canvas placement</button></div>}
+    </>}
+    {layer.effectId==="group"&&<button type="button" className="xd-fx-ungroup" disabled={layer.opacity!==1||Boolean(layer.blend&&layer.blend!=="normal")||Boolean(layer.maskLayerId||layer.params.clip||layer.bindings||layer.keyframes)||scene.layers.some(l=>l.targetLayerId===layer.id)} title="Ungroup requires normal blend, full opacity and no group effects, mask, clipping or motion" onClick={()=>useFxStore.getState().ungroupLayer(layer.id)}><Ungroup size={12}/> Ungroup</button>}
+    <label className="xd-fx-field">
+      <span>Blend</span>
+      <select
+        className="xd-fx-select"
+        value={layer.blend ?? "normal"}
+        onChange={(e) =>
+          useFxStore
+            .getState()
+            .patchLayer(layer.id, { blend: e.target.value as FxBlendMode })
+        }
+      >
+        {FX_BLEND_MODES.map((m) => (
+          <option key={m} value={m}>
+            {m[0]!.toUpperCase() + m.slice(1)}
+          </option>
+        ))}
+      </select>
+    </label>
+    <label className="xd-fx-field xd-fx-field-number xd-fx-field-opacity">
+      <span>Opacity</span>
+      <span className="xd-fx-slider-row">
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.01}
+          value={layer.opacity}
+          onChange={(e) =>
+            useFxStore
+              .getState()
+              .patchLayer(layer.id, { opacity: Number(e.target.value) })
+          }
+        />
+        <span className="xd-fx-num-label">
+          {Math.round(layer.opacity * 100)}%
+        </span>
+      </span>
+    </label>
+  </> : null;
 
   return (
     <aside className="xd-fx-inspector">
-      {layer && spec ? (
+      {selectedIds.length>1 ? <><div className="xd-fx-panel-head"><span>{selectedIds.length} selected</span></div><SelectionControls/><div className="xd-fx-inspector-actions"><button type="button" onClick={()=>useFxStore.getState().groupSelection()}>Group selection</button></div></> : layer && spec ? (
         <>
           <div className="xd-fx-panel-head">
             <span>{spec.label}</span>
@@ -1205,45 +1529,26 @@ function FxInspector() {
               <Dices size={13} />
             </button>
           </div>
+          <nav className="xd-fx-inspector-tabs" aria-label="Layer inspector"><button type="button" aria-pressed={tab==="design"} onClick={()=>setTab("design")}>Design</button><button type="button" aria-pressed={tab==="events"} onClick={()=>setTab("events")}>Events{layer.events?.length?` · ${layer.events.length}`:""}</button></nav>
+          {breakpointId&&<div className="xd-fx-context-notice">{scene.breakpoints?.find(b=>b.id===breakpointId)?.name} overrides <button type="button" onClick={()=>useFxStore.getState().setEditBreakpoint(null)}>Edit base</button></div>}
+          {tab==="events"?<FxEventsPanel layer={layer}/>:<>
+          <div className="xd-fx-inspector-actions">
+            <button type="button" aria-label="Copy settings" title="Copy settings" onClick={() => setCopied({ effectId: layer.effectId, params: { ...layer.params } })}>Copy</button>
+            <button type="button" disabled={copied?.effectId !== layer.effectId} onClick={() => copied && useFxStore.getState().setParams(layer.id, copied.params)}>Paste</button>
+            <button type="button" onClick={() => useFxStore.getState().resetLayer(layer.id)}>Reset</button>
+          </div>
           <div className="xd-fx-fields">
-            <label className="xd-fx-field">
-              <span>Blend</span>
-              <select
-                className="xd-fx-select"
-                value={layer.blend ?? "normal"}
-                onChange={(e) =>
-                  useFxStore
-                    .getState()
-                    .patchLayer(layer.id, { blend: e.target.value as FxBlendMode })
-                }
-              >
-                {FX_BLEND_MODES.map((m) => (
-                  <option key={m} value={m}>
-                    {m[0]!.toUpperCase() + m.slice(1)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="xd-fx-field">
-              <span>Opacity</span>
-              <span className="xd-fx-slider-row">
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  value={layer.opacity}
-                  onChange={(e) =>
-                    useFxStore
-                      .getState()
-                      .patchLayer(layer.id, { opacity: Number(e.target.value) })
-                  }
-                />
-                <span className="xd-fx-num-label">
-                  {Math.round(layer.opacity * 100)}%
-                </span>
-              </span>
-            </label>
+            {layer.effectId === "fluidSimulation" && (
+              <div className="xd-fx-fluid-actions">
+                <div className="xd-fx-inspector-actions">
+                  <button type="button" aria-pressed={paint} disabled={layer.hidden || layerLocked(scene.layers, layer.id)} onClick={() => setPaint(!paint)}>Paint fluid</button>
+                  <button type="button" disabled={layer.hidden || layerLocked(scene.layers, layer.id)} onClick={() => onFluidBurst(layer.id)}>Random splats</button>
+                </div>
+                {paint && <p>Move across the artboard to add dye. On touchscreens, swipe.</p>}
+              </div>
+            )}
+            {layer.effectId === "ascii" && <FxGlyphPreview layer={layer} />}
+            {!isFluid && layerFields}
             {layer.effectId === FX_CUSTOM_ID && (
               <button
                 type="button"
@@ -1253,8 +1558,8 @@ function FxInspector() {
                 Edit shader… (GLSL / Claude)
               </button>
             )}
-            <MaskSelect layer={layer} />
-            {spec.params.filter((p) => !p.hidden).map((p) => (
+            {!isFluid && <MaskSelect layer={layer} />}
+            {[...new Set(spec.params.filter(p => !p.hidden).map(p => p.section ?? "Properties"))].map(section => <details className="xd-fx-param-section" key={section} open={section !== "Advanced" && section !== "Sprite"}><summary>{section}</summary>{spec.params.filter(p => !p.hidden && (p.section ?? "Properties") === section && (!p.visibleWhen || p.visibleWhen.values.some(v => v === (layer.params[p.visibleWhen!.key] ?? spec.params.find(q => q.key === p.visibleWhen!.key)!.default)))).map((p) => (
               <ParamControl
                 key={p.key}
                 layerId={layer.id}
@@ -1263,8 +1568,10 @@ function FxInspector() {
                 binding={layer.bindings?.[p.key]}
                 keyframes={layer.keyframes?.[p.key]}
               />
-            ))}
+            ))}</details>)}
+            {isFluid && <details className="xd-fx-param-section"><summary>Layer</summary>{layerFields}<MaskSelect layer={layer} /></details>}
           </div>
+          </>}
           {shaderModal && layer.effectId === FX_CUSTOM_ID && (
             <FxShaderModal
               layerId={layer.id}
@@ -1276,118 +1583,79 @@ function FxInspector() {
       ) : (
         <>
           <div className="xd-fx-panel-head">
-            <span>Scene</span>
+            <span>Artboard</span>
           </div>
           <div className="xd-fx-fields">
+            <label className="xd-fx-field"><span>Canvas size</span><select aria-label="Artboard preset" className="xd-fx-select" value={FX_ARTBOARDS.find(a => a.width === scene.width && a.height === scene.height)?.label ?? "Custom"} onChange={e => { const a = FX_ARTBOARDS.find(a => a.label === e.target.value); if (a) useFxStore.getState().patchScene({ width: a.width, height: a.height }); }}><option value="Custom">Custom</option>{FX_ARTBOARDS.map(a => <option key={a.label} value={a.label}>{a.label} · {a.width} × {a.height}</option>)}</select></label>
             <label className="xd-fx-field">
               <span>Background</span>
-              <input
-                type="color"
+              <ColorControl
+                label="Background"
                 value={scene.background}
-                onChange={(e) =>
-                  useFxStore.getState().patchScene({ background: e.target.value })
+                onChange={(background) =>
+                  useFxStore.getState().patchScene({ background })
                 }
               />
             </label>
-            <p className="xd-fx-hint">
-              Select a layer to edit its parameters.
-            </p>
+            <div className="xd-fx-inspector-guide"><h3>Build in layers.</h3><p>Generators create visuals. Effects can transform one object or the stack below them. Media layers add text, shapes, images and video.</p><p><Zap size={12} /> Bind any numeric property to the pointer, hover, entrance, page scroll or audio.</p><p><Diamond size={12} /> Set keyframes and refine their timing below.</p></div>
           </div>
         </>
       )}
+      <FxCustomizationPanel layer={layer}/>
     </aside>
   );
 }
 
 // ── Shell ─────────────────────────────────────────────────────────────────
 
-// ── Timeline bar ────────────────────────────────────────────────
-
-function FxTimelineBar() {
-  const duration = useFxStore((s) => s.scene.duration);
-  const scrub = useFxStore((s) => s.scrubTime);
-  const [now, setNow] = useState(0);
-
-  useEffect(() => {
-    const iv = setInterval(() => {
-      setNow(((fxClock.time % duration) + duration) % duration);
-    }, 100);
-    return () => clearInterval(iv);
-  }, [duration]);
-
-  const shown = scrub !== null ? ((scrub % duration) + duration) % duration : now;
-
-  return (
-    <div className="xd-fx-timeline">
-      <span className="xd-fx-time">
-        {shown.toFixed(1)}s / {duration.toFixed(1)}s
-      </span>
-      <input
-        type="range"
-        className="xd-fx-scrub"
-        min={0}
-        max={duration}
-        step={0.01}
-        value={shown}
-        onPointerDown={() => useFxStore.getState().setScrub(shown)}
-        onChange={(e) => useFxStore.getState().setScrub(Number(e.target.value))}
-        onPointerUp={() => useFxStore.getState().setScrub(null)}
-        aria-label="Timeline scrubber"
-      />
-      <label className="xd-fx-dur" title="Loop duration (seconds)">
-        <input
-          className="xd-fx-dim"
-          type="number"
-          min={0.5}
-          max={120}
-          step={0.5}
-          value={duration}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            if (Number.isFinite(v) && v >= 0.5 && v <= 120) {
-              useFxStore.getState().patchScene({ duration: v });
-            }
-          }}
-        />
-        <span>s loop</span>
-      </label>
-    </div>
-  );
-}
-
-export function FxEditor() {
+export function FxEditor({ embedded = false }: { embedded?: boolean }) {
+  const [preview, setPreview] = useState(false);
+  const [library, setLibrary] = useState<FxLibraryGroup | null>(null);
+  const [paint, setPaint] = useState(true);
+  const fluidBursts = useRef(new Map<string, number>());
+  const paintableLayerId = useFxStore(s => {
+    if (s.selectedLayerIds.length !== 1) return null;
+    const layer = s.scene.layers.find(l => l.id === s.selectedLayerId);
+    return layer?.effectId === "fluidSimulation" && !layer.hidden && !layerLocked(s.scene.layers, layer.id) ? layer.id : null;
+  });
   const showPerf = useFxStore((s) => s.showPerf);
   return (
-    <div
-      className="xd-fx-shell"
-      // Focusable so ⌘Z works after clicking the canvas or a layer row, where
-      // nothing else would hold focus. Interactive children keep their own.
-      tabIndex={-1}
-      style={{ outline: "none" }}
-      onPointerDownCapture={(e) => {
-        if (!(e.target as Element).closest("input, textarea, select, button, [contenteditable]")) {
-          e.currentTarget.focus({ preventScroll: true });
-        }
-      }}
-      onKeyDown={(e) => {
-        const action = fxHistoryShortcut(e.nativeEvent);
-        if (!action) return;
-        e.preventDefault();
-        e.stopPropagation();
-        useFxStore.getState()[action]();
-      }}
-    >
-      <FxLayersPanel />
-      <div className="xd-fx-stage">
-        <FxToolbar />
-        <div className="xd-fx-stage-body">
-          <FxViewport />
-          {showPerf && <PerfHud />}
-          <FxAssistPanel />
+    <>
+      <div
+        className={`xd-fx-shell${embedded ? " embedded" : ""}${preview ? " preview-mode" : ""}`}
+        // Focusable so ⌘Z works after clicking the canvas or a layer row, where
+        // nothing else would hold focus. Interactive children keep their own.
+        tabIndex={-1}
+        style={{ outline: "none" }}
+        onPointerDownCapture={(e) => {
+          if (!(e.target as Element).closest("input, textarea, select, button, [contenteditable]")) {
+            e.currentTarget.focus({ preventScroll: true });
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && preview) { setPreview(false); return; }
+          const action = fxHistoryShortcut(e.nativeEvent);
+          if (!action) return;
+          e.preventDefault();
+          e.stopPropagation();
+          useFxStore.getState()[action]();
+        }}
+      >
+        <FxLayersPanel />
+        <div className="xd-fx-stage">
+          <FxToolbar preview={preview} setPreview={setPreview} openTemplates={() => setLibrary("templates")} />
+          {!preview&&<FxResponsiveControls/>}
+          <div className="xd-fx-stage-body">
+            <FxViewport preview={preview} paintLayer={paint && !preview ? paintableLayerId : null} fluidBursts={fluidBursts} openLibrary={setLibrary} />
+            {showPerf && <PerfHud />}
+          </div>
+          <FxTimelineEditor clock={fxClock} defaultExpanded={!embedded} />
         </div>
-        <FxTimelineBar />
+        <FxInspector paint={paint && paintableLayerId !== null} setPaint={setPaint}
+          onFluidBurst={id => fluidBursts.current.set(id, (fluidBursts.current.get(id) ?? 0) + 1)} />
+        {library && <FxEffectBrowser initialGroup={library} onClose={() => setLibrary(null)} />}
       </div>
-      <FxInspector />
-    </div>
+      <FxAssistPanel />
+    </>
   );
 }

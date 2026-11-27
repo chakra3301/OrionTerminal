@@ -15,7 +15,7 @@ pub(super) const HOST_ADAPTER_IDS: [&str; 4] = [
 pub(super) fn catalog() -> Vec<Value> {
     HOST_ADAPTER_IDS.iter().map(|id| {
         let (label,params) = match *id {
-            "layer.layerStyle.editEffect" => ("Edit individual effect", r#"{"layer":id?,"index":n,"path":[field…],"value":typed setting} (an empty path replaces all of the effect's settings)"#),
+            "layer.layerStyle.editEffect" => ("Edit individual effect", r#"{"layer":id?,"index":zero-based effect index,"path":[field…],"value":typed setting} (edit opacity at ["common","opacity"] with 0..1, or enabled at ["common","enabled"]; an empty path replaces all settings)"#),
             "layer.layerStyle.removeEffect" => ("Remove individual effect", r#"{"layer":id?,"index":n}"#),
             "layer.layerStyle.moveEffect" => ("Reorder individual effect", r#"{"layer":id?,"index":n,"to":n}"#),
             _ => ("Duplicate individual effect", r#"{"layer":id?,"index":n}"#),

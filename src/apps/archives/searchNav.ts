@@ -2,11 +2,11 @@ import { getChatById, type SearchHit } from "@/lib/db";
 import { useArchives } from "@/apps/archives/useArchives";
 import { useShell } from "@/shell/store/useShell";
 import { appRegistry } from "@/plugins/appRegistry";
-import { useChatStore } from "@/store/chatStore";
 import { useAppChat, type AppChatMessage, type AppChatThread } from "@/store/appChatStore";
 import { useWorkspace } from "@/components/workspace/workspaceStore";
 import { useLayoutStore } from "@/store/layoutStore";
 import { log } from "@/lib/log";
+import { getAppRunCheckpoint, restoreAppRun } from "@/features/agents/appChatSessions";
 
 /**
  * Resume a Claude conversation by chat id. Routes by `origin` first (set
@@ -45,16 +45,9 @@ export async function openChatById(chatId: string): Promise<void> {
       log.warn("openChatById: Orion editor plugin is disabled", chatId);
       return;
     }
-    useChatStore.getState().setActive({
-      id: row.id,
-      title: row.title,
-      sessionId: row.session_id,
-      projectId: row.project_id,
-      messages: Array.isArray(messages) ? (messages as never[]) : [],
-      totalCostUsd: row.total_cost_usd,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    });
+    const { openOrionChat } = await import("@/apps/orion/chatSessions");
+    const { chatFromRow } = await import("@/apps/orion/PastChats");
+    await openOrionChat(chatFromRow(row));
     useShell.getState().openApp("orion");
     useWorkspace.getState().openTab({ kind: "claude" });
     useLayoutStore.getState().setRightOpen(true);
@@ -64,7 +57,7 @@ export async function openChatById(chatId: string): Promise<void> {
   const appChatMessages: AppChatMessage[] = Array.isArray(messages)
     ? (messages as Array<unknown>)
         .filter(
-          (m): m is { id: string; role: "user" | "assistant"; content: string } =>
+          (m): m is AppChatMessage =>
             !!m &&
             typeof m === "object" &&
             (("role" in (m as object) && (m as { role: string }).role === "user") ||
@@ -75,6 +68,11 @@ export async function openChatById(chatId: string): Promise<void> {
           id: typeof m.id === "string" ? m.id : crypto.randomUUID(),
           role: m.role,
           content: m.content,
+          pending: m.pending === true,
+          checkpointTurnId: typeof m.checkpointTurnId === "string" ? m.checkpointTurnId : undefined,
+          recoveryCanvas: typeof m.recoveryCanvas === "string" ? m.recoveryCanvas : undefined,
+          recoveryGeneration: typeof m.recoveryGeneration === "string" ? m.recoveryGeneration : undefined,
+          editResult: m.role === "assistant" && typeof m.editResult === "string" ? m.editResult : undefined,
         }))
     : [];
 
@@ -91,17 +89,21 @@ export async function openChatById(chatId: string): Promise<void> {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
-  if (row.origin === "xdesign") {
-    if (!appRegistry.has("xdesign")) {
-      log.warn("openChatById: XDesign plugin is disabled", chatId);
-      return;
-    }
-    useAppChat.getState().restoreThread("xdesign", restored);
-    useShell.getState().openApp("xdesign");
+  const app = row.origin === "xdesign" ? "xdesign" : "archives";
+  if (app === "xdesign" && !appRegistry.has(app)) {
+    log.warn("openChatById: XDesign plugin is disabled", chatId);
     return;
   }
-  useAppChat.getState().restoreThread("archives", restored);
-  useShell.getState().openApp("archives");
+  const previous = useAppChat.getState().threads[app].threadId;
+  const checkpoint = await getAppRunCheckpoint(app, row.id).catch(error => {
+    log.warn("Agent run checkpoint unavailable", error);
+    return null;
+  });
+  const current = useAppChat.getState().threads[app];
+  if (!current.running && current.threadId === previous) {
+    useAppChat.getState().restoreThread(app, restoreAppRun(app, restored, checkpoint));
+  }
+  useShell.getState().openApp(app);
 }
 
 /**

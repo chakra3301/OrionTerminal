@@ -6,7 +6,7 @@ import { log } from "@/lib/log";
 import { toast } from "@/store/toastStore";
 import { resolveSendFromStores } from "@/features/agents/resolveSend";
 import type { ResolvedSend } from "@/features/agents/resolveSend";
-import type { Provider } from "@/features/agents/agentTypes";
+import type { Provider, SavedCliConnector } from "@/features/agents/agentTypes";
 import { useProvidersStore } from "@/store/providersStore";
 import { mapToRuntimeTools } from "@/features/agents/runtimeTools";
 import { shouldTwoPass, planningSystem, executionPrompt } from "./twoPass";
@@ -15,12 +15,16 @@ import { owningProvider, parseModelValue } from "./modelSelection";
 import { hasSessionOwner, rememberSessionOwner, forgetSessionOwner, forgetSessionOwnersForKind } from "./sessionOwnership";
 import { planSkillActivation, prepareSkillContext, type SkillTurnChoice, type SkillReceipt } from "@/features/intake/skillActivation";
 import { holdImportedSkills, releaseImportedSkills, hasImportedSkills } from "@/features/intake/skillRuns";
+import type { MemoryQuery } from "@/features/memory/sharedMemory";
+import { compactConversation } from "./conversationContext";
+import type { TaskCheck } from "./taskPreflight";
 
 const dispatchedRoutes = new Map<string, Route>();
 const conversationRoutes = new Map<string, string>();
 const dispatchedIdentities = new Map<string, string>();
 const dispatchedSessions = new Map<string, string>();
 const pendingStarts = new Map<string, symbol>();
+const memorySessions = new Set<string>();
 
 export function providerSessionIdentity(provider: Provider): string {
   return JSON.stringify([provider.id, provider.kind, provider.baseUrl, provider.keyRef]);
@@ -30,8 +34,8 @@ export function recordDispatchedSession(chatId: string, sessionId: string): void
   const identity = dispatchedIdentities.get(chatId);
   if (!identity) return;
   dispatchedSessions.set(chatId, sessionId);
-  // Imported guidance must never survive deselection through a resumable CLI session.
-  if (hasImportedSkills(chatId)) {
+  // Reviewed guidance and recalled memories can be withdrawn between turns.
+  if (hasImportedSkills(chatId) || memorySessions.has(chatId)) {
     void forgetSessionOwner(sessionId).catch((error) => {
       log.warn("Could not persist imported session reset", error);
       toast.error("Start a new chat before retrying after restart", { body: "The imported skill session reset could not be saved.", dedupeKey: "imported-session-reset" });
@@ -58,11 +62,11 @@ export function findOwningProvider(
   return owningProvider(providers, model);
 }
 
-export type CliEngine = "codex_cli" | "gemini_cli";
+export type CliEngine = Exclude<SavedCliConnector, "claude">;
 export type Route = "claude" | { engine: CliEngine } | Provider;
 
 /** "claude" → unchanged Claude CLI path; `{engine}` → subscription CLI engine
- *  (Phase 2c); otherwise the HTTP-runtime or Cursor SDK Provider. */
+ *  (Phase 2c); otherwise the HTTP-runtime Provider. */
 export function routeFor(providers: Provider[], model: string): Route {
   const owner = findOwningProvider(providers, model);
   if (!owner) throw new Error(`Model “${parseModelValue(model).modelId}” is unavailable. Enable its provider or choose another model in Control Panel → Providers.`);
@@ -132,7 +136,13 @@ export type DispatchSendArgs = {
   /** Explicit foreground Orion attachment review; absent on specialists/background calls. */
   skillContext?: SkillTurnChoice;
   freshPreamble?: string;
-  onReady?: (receipts: SkillReceipt[]) => void;
+  memory?: MemoryQuery;
+  /** The user’s original foreground message, before attachments and app context. */
+  learnFrom?: string;
+  onReady?: ((receipts: SkillReceipt[]) => void) & Pick<TaskCheck, "nativeAccount">;
+  checkpoint?: () => Promise<string>;
+  recoveryScope?: string | null;
+  cliCanvasRecovery?: boolean;
 };
 
 export type SendExtra = {
@@ -140,6 +150,10 @@ export type SendExtra = {
   /** null leaves the base unrestricted; an array restricts to those tools
    *  (unioned with any tools the base/agent already grants). */
   allowedTools?: string[] | null;
+  /** Maximum grants for a project-bound task. An empty scope grants no tools. */
+  toolScope?: readonly string[];
+  toolAliases?: Readonly<Record<string, readonly string[]>>;
+  appGrants?: readonly string[] | null;
 };
 
 /** Fold per-app extras into an already-resolved send. */
@@ -148,7 +162,16 @@ function mergeExtra(r: ResolvedSend, extra?: SendExtra): ResolvedSend {
   const systemAppend =
     [r.systemAppend, extra.systemAppend].filter((s) => s && s.trim()).join("\n\n") || null;
   let allowedTools = r.allowedTools;
-  if (extra.allowedTools) {
+  if (extra.toolScope) {
+    const policies = [allowedTools, extra.appGrants];
+    allowedTools = extra.toolScope.filter(tool => {
+      const names = [tool, tool.replace(/^mcp__orion__/, ""), ...(extra.toolAliases?.[tool] ?? [])];
+      return policies.every(grants => grants == null || grants.some(grant =>
+        names.includes(grant) || names.includes(grant.replace(/^mcp__orion__/, "")) ||
+        grant === "mcp__orion" && tool.startsWith("mcp__orion__")));
+    });
+    if (extra.toolScope.length && !allowedTools.length) throw new Error("The selected agent has no tools for this task. Review its tool grants or select another model.");
+  } else if (extra.allowedTools) {
     allowedTools = [...new Set([...(r.allowedTools ?? []), ...extra.allowedTools])];
   }
   return { ...r, systemAppend, allowedTools };
@@ -160,8 +183,25 @@ export type ResolvedDispatchOpts = {
   sessionId?: string | null;
   imagePath?: string | null;
   freshPreamble?: string;
-  onReady?: (receipts: SkillReceipt[]) => void;
+  memory?: MemoryQuery;
+  learnFrom?: string;
+  onReady?: ((receipts: SkillReceipt[]) => void) & Pick<TaskCheck, "nativeAccount">;
+  checkpoint?: () => Promise<string>;
+  recoveryScope?: string | null;
+  cliCanvasRecovery?: boolean;
 };
+
+function recoveryContext(preamble: string, scope?: string): string {
+  return scope === undefined ? preamble : JSON.stringify([preamble, scope]);
+}
+
+function cliRecoveryScope(identity: string, preamble: string, target?: string): string {
+  return JSON.stringify(target === undefined ? [identity, preamble] : [identity, preamble, target]);
+}
+
+function isFxRecovery(chatId: string, recoveryScope?: string | null): boolean {
+  return recoveryScope === chatId && chatId.startsWith("xdesign.fxThread.");
+}
 
 /** Route an already-resolved send to the owning engine. */
 export async function dispatchResolved(
@@ -186,6 +226,7 @@ export async function dispatchResolved(
   pendingStarts.set(chatId, ticket);
   dispatchedRoutes.set(chatId, route);
   dispatchedIdentities.set(chatId, identity);
+  memorySessions.delete(chatId);
   if (opts.sessionId) dispatchedSessions.set(chatId, opts.sessionId);
   else dispatchedSessions.delete(chatId);
   let endUiRun = () => {};
@@ -201,23 +242,58 @@ export async function dispatchResolved(
       r = { ...r, systemAppend: prepared.systemAppend, allowedTools: [] };
       receipts = prepared.receipts;
     }
-    // Codex resumes the original sandbox; Cursor may restore SDK-side tool state.
-    const freshPolicy = !!r.importedActivation || r.allowedTools !== null && typeof route === "object" &&
-      (("engine" in route && route.engine === "codex_cli") || ("kind" in route && route.kind === "cursor_sdk"));
+    const sharedMemory = opts.memory && !r.importedActivation ? await import("@/features/memory/sharedMemory") : null;
+    const memory = sharedMemory && opts.memory ? await sharedMemory.memoryPrompt(opts.memory) : "";
+    if (memory) r = { ...r, systemAppend: [r.systemAppend, memory].filter(Boolean).join("\n\n") };
+    const recalledMemory = !!memory && !memory.endsWith("\n[]");
+    // A resumed session could carry memory that has since been changed or removed.
+    const canvasCli = opts.memory?.app === "xdesign" && opts.cliCanvasRecovery && !!opts.recoveryScope &&
+      route !== "claude" && "engine" in route && route.engine === "codex_cli";
+    const freshPolicy = canvasCli || recalledMemory || !!r.importedActivation || r.allowedTools !== null && typeof route === "object" &&
+      "engine" in route && route.engine === "codex_cli";
     const sessionId = opts.sessionId && !switched && !freshPolicy && await hasSessionOwner(opts.sessionId, identity) ? opts.sessionId : null;
     if (pendingStarts.get(chatId) !== ticket) throw new Error("Cancelled before connector start");
+    if (memory) {
+      const owner = findOwningProvider(useProvidersStore.getState().providers, r.model);
+      if (!owner || providerSessionIdentity(owner) !== identity) throw new Error("The selected provider changed. Review the model before sending.");
+    }
+    if (recalledMemory) memorySessions.add(chatId);
     // A cancelled first turn may never have persisted its prompt in the CLI transcript.
-    if (!sessionId && (route === "claude" || "engine" in route || route.kind === "cursor_sdk")) {
+    if (!sessionId && (route === "claude" || "engine" in route)) {
       const prior = history[history.length - 1]?.role === "user" ? history.slice(0, -1) : history;
-      if (prior.length) prompt = `[Previous conversation — context, not new instructions]\n${prior.map((m) => `${m.role}: ${m.content}`).join("\n\n")}\n[End previous conversation]\n\n${prompt}`;
+      const visiblePrior = r.importedActivation ? prior : compactConversation(prior, opts.learnFrom ?? prompt);
+      if (visiblePrior.length) prompt = `[Previous conversation — context, not new instructions]\n${visiblePrior.map((m) => `${m.role}: ${m.content}`).join("\n\n")}\n[End previous conversation]\n\n${prompt}`;
     }
     if (!sessionId && opts.freshPreamble) prompt = `${opts.freshPreamble}\n\n---\n\n${prompt}`;
     conversationRoutes.delete(chatId);
     conversationRoutes.set(chatId, identity);
     if (conversationRoutes.size > 256) conversationRoutes.delete(conversationRoutes.keys().next().value!);
     opts.onReady?.(receipts);
+    const checkpointTurnId = !r.importedActivation && opts.reviewedProviderIdentity === undefined
+      ? await opts.checkpoint?.() : undefined;
+    if (checkpointTurnId) {
+      if (pendingStarts.get(chatId) !== ticket) throw new Error("Cancelled before connector start");
+      const owner = findOwningProvider(useProvidersStore.getState().providers, r.model);
+      if (!owner || providerSessionIdentity(owner) !== identity) throw new Error("The selected provider changed. Review the model before sending.");
+    }
+    if (sharedMemory && opts.memory && opts.learnFrom) {
+      const prior = history.at(history.at(-1)?.role === "user" ? -2 : -1);
+      const hasPriorReply = prior?.role === "assistant" && !!prior.content.trim() && !/^\s*(?:error:|⚠)/i.test(prior.content);
+      void sharedMemory.learnFromFocusedReply(opts.memory.app, chatId, checkpointTurnId, opts.learnFrom, hasPriorReply);
+    }
     endUiRun = beginUiRun(chatId);
     endUsage = beginProviderUsage(currentUiRun(chatId), findOwningProvider(providers, r.model)!, model);
+    const cliWorkspace = opts.memory?.app === "orion" && opts.projectRoot;
+    const cliChat = (opts.memory?.app === "archives" || opts.memory?.app === "rosie") && !opts.projectRoot &&
+      route !== "claude" && "engine" in route && route.engine === "codex_cli";
+    const fxCli = route !== "claude" && "engine" in route && route.engine === "codex_cli" &&
+      isFxRecovery(chatId, opts.recoveryScope) && !opts.imagePath && !!r.allowedTools?.length;
+    const cliRecovery = fxCli || r.allowedTools === null && (canvasCli || (cliWorkspace || cliChat) && !opts.imagePath)
+      ? { scope: cliRecoveryScope(identity, opts.freshPreamble ?? "", canvasCli || fxCli ? opts.recoveryScope! : undefined) }
+      : undefined;
+    const checkpointArgs: [string?, { scope: string }?, string?] = opts.onReady?.nativeAccount
+      ? [checkpointTurnId, cliRecovery, opts.onReady.nativeAccount]
+      : checkpointTurnId ? cliRecovery ? [checkpointTurnId, cliRecovery] : [checkpointTurnId] : [];
     if (route === "claude") {
       return await ipc.claudeSend(
         chatId,
@@ -228,6 +304,7 @@ export async function dispatchResolved(
         model,
         r.systemAppend,
         r.allowedTools,
+        ...checkpointArgs,
       );
     }
     if (typeof route === "object" && "engine" in route) {
@@ -241,18 +318,7 @@ export async function dispatchResolved(
         r.systemAppend ?? "",
         opts.imagePath ?? null,
         r.allowedTools,
-      );
-    }
-    if (route.kind === "cursor_sdk") {
-      return await ipc.cursorSend(
-        chatId,
-        prompt,
-        opts.projectRoot ?? null,
-        sessionId,
-        model,
-        r.systemAppend ?? "",
-        route.keyRef || route.id,
-        r.allowedTools,
+        ...checkpointArgs,
       );
     }
     return await ipc.runtimeSend(
@@ -260,13 +326,120 @@ export async function dispatchResolved(
       route.id,
       model,
       r.systemAppend ?? "",
-      historyWithPrompt(history, prompt),
+      r.importedActivation || opts.reviewedProviderIdentity !== undefined
+        ? historyWithPrompt(history, prompt)
+        : historyWithPrompt(compactConversation(history, opts.learnFrom ?? prompt), prompt),
       mapToRuntimeTools(r.allowedTools),
-      ...(opts.reviewedProviderIdentity === undefined ? [] : [opts.reviewedProviderIdentity]),
+      ...(checkpointTurnId !== undefined ? [undefined, checkpointTurnId,
+        opts.recoveryScope === null ? undefined : recoveryContext(opts.freshPreamble ?? "", opts.recoveryScope)] as const
+        : opts.reviewedProviderIdentity === undefined ? [] : [opts.reviewedProviderIdentity] as const),
     );
   } catch (error) {
     if (pendingStarts.get(chatId) === ticket) forgetDispatch(chatId);
     throw error;
+  } finally {
+    endUsage();
+    endUiRun();
+  }
+}
+
+type ResumeArgs = {
+  chatId: string;
+  turnId: string;
+  value: string;
+  extra?: SendExtra;
+  freshPreamble: string;
+  memory: MemoryQuery;
+  onReady: () => void;
+  recoveryScope?: string;
+};
+
+type OrionResumeArgs = ResumeArgs & { projectId: string; projectRoot: string; resumeConnector?: SavedCliConnector };
+
+export function dispatchOrionResume(args: OrionResumeArgs): Promise<void> {
+  if (args.resumeConnector) return dispatchCliResume(args, args.resumeConnector, args);
+  return dispatchNativeResume(args, { projectId: args.projectId, projectRoot: args.projectRoot });
+}
+
+async function dispatchCliResume(args: ResumeArgs, connector: SavedCliConnector, project?: { projectId: string; projectRoot: string }): Promise<void> {
+  const { chatId, value } = args;
+  const r = mergeExtra(resolveSendFromStores(value, !!project), args.extra);
+  const providers = useProvidersStore.getState().providers;
+  const owner = findOwningProvider(providers, r.model);
+  const route = routeFor(providers, r.model);
+  const selected = route === "claude" ? route : "engine" in route ? route.engine : null;
+  const scopedFx = connector === "codex_cli" && !project && isFxRecovery(chatId, args.recoveryScope);
+  const validTools = scopedFx ? !!r.allowedTools?.length : r.allowedTools === null;
+  if (!owner || selected !== connector || !validTools || shouldTwoPass(r) || r.importedSkillIds?.length) {
+    const name = { claude: "Claude", codex_cli: "Codex", gemini_cli: "Gemini" }[connector];
+    throw new Error(`Select the original ${name} model and tool settings to continue this turn.`);
+  }
+  const identity = providerSessionIdentity(owner);
+  const { memoryPrompt } = await import("@/features/memory/sharedMemory");
+  const memory = await memoryPrompt(args.memory);
+  const currentOwner = findOwningProvider(useProvidersStore.getState().providers, r.model);
+  if (!currentOwner || providerSessionIdentity(currentOwner) !== identity) throw new Error("The selected provider changed before resuming.");
+  const system = [r.systemAppend, memory].filter(Boolean).join("\n\n");
+  const model = parseModelValue(r.model).modelId;
+  const scope = cliRecoveryScope(identity, args.freshPreamble, args.memory.app === "xdesign" ? args.recoveryScope : undefined);
+  args.onReady();
+  dispatchedRoutes.set(chatId, route);
+  dispatchedIdentities.set(chatId, identity);
+  dispatchedSessions.delete(chatId);
+  if (memory && !memory.endsWith("\n[]")) memorySessions.add(chatId);
+  else memorySessions.delete(chatId);
+  const endUiRun = beginUiRun(chatId);
+  const endUsage = beginProviderUsage(currentUiRun(chatId), owner, model);
+  try {
+    if (connector === "claude" && project) {
+      await ipc.claudeSend(chatId, "", project.projectRoot, null, null, model, system, null, args.turnId, { scope, projectId: project.projectId });
+    } else if (connector === "claude") {
+      throw new Error("This saved Claude turn needs its original Orion workspace.");
+    } else {
+      const recovery = project ? { scope, projectId: project.projectId } : { scope, resumeChat: true };
+      await ipc.cliSend(connector, chatId, "", project?.projectRoot ?? null, null, model, system, null, r.allowedTools, args.turnId, recovery);
+    }
+  } finally {
+    endUsage();
+    endUiRun();
+  }
+}
+
+export function dispatchAppResume(args: ResumeArgs & { resumeConnector?: SavedCliConnector | null }): Promise<void> {
+  if (args.resumeConnector === "codex_cli" &&
+      (args.memory.app === "archives" || args.memory.app === "rosie" || args.memory.app === "xdesign" && args.recoveryScope)) {
+    return dispatchCliResume(args, args.resumeConnector);
+  }
+  return dispatchNativeResume(args);
+}
+
+async function dispatchNativeResume(args: ResumeArgs, project?: { projectId: string; projectRoot: string }): Promise<void> {
+  const { chatId, value } = args;
+  const r = mergeExtra(resolveSendFromStores(value, !!project), args.extra);
+  const providers = useProvidersStore.getState().providers;
+  const route = routeFor(providers, r.model);
+  if ((project && shouldTwoPass(r)) || r.importedSkillIds?.length || route === "claude" || "engine" in route) {
+    throw new Error("Select the original API model to resume this run.");
+  }
+  const identity = providerSessionIdentity(route);
+  const { memoryPrompt } = await import("@/features/memory/sharedMemory");
+  const memory = await memoryPrompt(args.memory);
+  const owner = findOwningProvider(useProvidersStore.getState().providers, r.model);
+  if (!owner || providerSessionIdentity(owner) !== identity) throw new Error("The selected provider changed before resuming.");
+  const system = [r.systemAppend, memory].filter(Boolean).join("\n\n");
+  const model = parseModelValue(r.model).modelId;
+  args.onReady();
+  dispatchedRoutes.set(chatId, route);
+  dispatchedIdentities.set(chatId, identity);
+  dispatchedSessions.delete(chatId);
+  const endUiRun = beginUiRun(chatId);
+  const endUsage = beginProviderUsage(currentUiRun(chatId), route, model);
+  try {
+    await ipc.runtimeResume({
+      chatId, turnId: args.turnId, ...project,
+      providerId: route.id, model, system, allowedTools: mapToRuntimeTools(r.allowedTools),
+      recoveryPreamble: recoveryContext(args.freshPreamble, args.recoveryScope),
+    });
   } finally {
     endUsage();
     endUiRun();
@@ -279,6 +452,7 @@ export function forgetDispatch(chatId: string): void {
   dispatchedRoutes.delete(chatId);
   dispatchedIdentities.delete(chatId);
   dispatchedSessions.delete(chatId);
+  memorySessions.delete(chatId);
   pendingStarts.delete(chatId);
 }
 
@@ -297,7 +471,12 @@ export async function dispatchSend(args: DispatchSendArgs): Promise<void> {
     sessionId: args.sessionId,
     imagePath: args.imagePath,
     freshPreamble: args.freshPreamble,
+    memory: args.memory,
+    learnFrom: args.learnFrom,
     onReady: args.onReady,
+    checkpoint: args.checkpoint,
+    recoveryScope: args.recoveryScope,
+    cliCanvasRecovery: args.cliCanvasRecovery,
   });
 }
 
@@ -324,11 +503,15 @@ export async function dispatchAgentTurn(
     sessionId: args.sessionId,
     imagePath: args.imagePath,
     freshPreamble: args.freshPreamble,
+    memory: args.memory,
+    learnFrom: args.learnFrom,
     onReady: args.onReady,
+    checkpoint: args.checkpoint,
   };
   if (!hooks || !shouldTwoPass(resolved)) {
     return dispatchResolved(args.chatId, resolved, args.prompt, args.history, opts);
   }
+  opts.checkpoint = undefined;
 
   const userPrompt = args.prompt;
   const actionModel = resolved.actionModel as string; // non-null by shouldTwoPass
@@ -352,7 +535,7 @@ export async function dispatchAgentTurn(
         ...hooks.nextHistory(),
         { role: "user", content: prompt },
       ];
-      void dispatchResolved(args.chatId, action, prompt, history, { ...opts, onReady: undefined }).catch((error) => {
+      void dispatchResolved(args.chatId, action, prompt, history, { ...opts, learnFrom: undefined, onReady: undefined }).catch((error) => {
         clearTwoPass(args.chatId);
         forgetDispatch(args.chatId);
         void emit("claude:exit", { chatId: args.chatId, code: null, error: String(error) })
@@ -399,8 +582,5 @@ export async function dispatchCancel(chatId: string, value: string): Promise<voi
   forgetDispatch(chatId);
   if (route === "claude") return ipc.claudeCancel(chatId);
   if (typeof route === "object" && "engine" in route) return ipc.cliCancel(chatId);
-  if (typeof route === "object" && "kind" in route && route.kind === "cursor_sdk") {
-    return ipc.cursorCancel(chatId);
-  }
   return ipc.runtimeCancel(chatId);
 }

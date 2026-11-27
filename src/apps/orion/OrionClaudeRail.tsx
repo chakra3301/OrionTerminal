@@ -13,8 +13,10 @@ import {
 import { useChatStore, type ChatMessage } from "@/store/chatStore";
 import { useProjectStore } from "@/store/projectStore";
 import { useModelPrefs } from "@/store/modelPrefsStore";
-import { dispatchAgentTurn, dispatchCancel, forgetDispatch, toRuntimeHistory } from "@/features/agents/dispatchSend";
+import { dispatchAgentTurn, dispatchCancel, dispatchOrionResume, forgetDispatch, toRuntimeHistory } from "@/features/agents/dispatchSend";
 import { log } from "@/lib/log";
+import { ipc } from "@/lib/ipc";
+import { forkOrionChat, lastOrionPrompt, openOrionChat, persistOrionChat } from "./chatSessions";
 import { useAppConfig, resolveConfig, appFirstTurnPreamble, appAllowedTools } from "@/store/appConfigStore";
 import {
   searchContextSuggestions,
@@ -50,6 +52,8 @@ function blocksToText(msg: ChatMessage): string {
 export function OrionClaudeRail() {
   const active = useChatStore((s) => s.active);
   const running = useChatStore((s) => s.running);
+  const turnError = useChatStore((s) => s.turnError);
+  const steeringReady = useChatStore((s) => s.steeringReady);
   const newChat = useChatStore((s) => s.newChat);
   const appendUserMessage = useChatStore((s) => s.appendUserMessage);
   const setRunning = useChatStore((s) => s.setRunning);
@@ -85,8 +89,13 @@ export function OrionClaudeRail() {
     if (!active) {
       newChat(project?.id ?? null);
     }
-    const chat = useChatStore.getState().active;
-    if (!chat || !project) throw new Error("Open a project before sending.");
+    const savedChat = useChatStore.getState().active;
+    if (!savedChat || !project) throw new Error("Open a project before sending.");
+    const chat = savedChat.projectId === null
+      ? { ...savedChat, projectId: project.id, sessionId: null, updatedAt: Date.now() }
+      : savedChat;
+    if (chat.projectId !== project.id) throw new Error("Open this conversation’s project, or start a new chat here.");
+    if (chat !== savedChat) useChatStore.getState().setActive(chat);
     const selection = skillChoice, generation = ++turnSequence.current;
     connectorStarted.current = false;
     pendingChat.current = chat.id;
@@ -108,7 +117,10 @@ export function OrionClaudeRail() {
           /* index not ready yet — send without */
         }
       }
-      const prompt = resolved.length > 0 ? `${buildContextBlock(resolved)}\n\n${text}` : text;
+      const interrupted = chat.interrupted
+        ? `[Orion runtime] The previous turn stopped early. Inspect current files before continuing or repeating any changes.${chat.interrupted.toolInFlight ? ` The last action without a recorded result was ${chat.interrupted.toolInFlight}.` : ""}`
+        : "";
+      const prompt = [interrupted, resolved.length > 0 && buildContextBlock(resolved), text].filter(Boolean).join("\n\n");
       if (!alive.current || generation !== turnSequence.current || !useChatStore.getState().running) throw new Error("Cancelled before connector start");
       await dispatchAgentTurn(
         {
@@ -117,15 +129,27 @@ export function OrionClaudeRail() {
           prompt,
           history: [...toRuntimeHistory(chat.messages), { role: "user", content: text }],
           projectRoot: project.root_path,
-          sessionId: chat.sessionId,
+          sessionId: chat.interrupted ? null : chat.sessionId,
           imagePath: null,
           extra: { allowedTools: appAllowedTools("orion") },
           freshPreamble: appFirstTurnPreamble("orion"),
+          memory: { app: "orion", text: `${project.name}\n${text}` },
+          learnFrom: text,
           skillContext: selection,
           onReady: (receipts) => {
             if (!alive.current || generation !== turnSequence.current || useChatStore.getState().active?.id !== chat.id || useProjectStore.getState().active?.id !== project.id || useProjectStore.getState().active?.root_path !== project.root_path) throw new Error("Chat or project changed before sending.");
             connectorStarted.current = true;
             appendUserMessage(text, [...resolved.map(toPill), ...receipts.map((p) => ({ ...p, kind: "skill", truncated: false }))]);
+          },
+          checkpoint: async () => {
+            const current = useChatStore.getState().active;
+            const message = current?.messages.at(-1);
+            if (current?.id !== chat.id || message?.role !== "user") throw new Error("The conversation changed before saving the turn.");
+            await persistOrionChat(current);
+            if (useProjectStore.getState().active?.id !== project.id || useChatStore.getState().active?.id !== chat.id) {
+              throw new Error("The project or conversation changed before sending.");
+            }
+            return message.id;
           },
         },
         {
@@ -135,6 +159,7 @@ export function OrionClaudeRail() {
         },
       );
       if (alive.current && generation === turnSequence.current) setSkillChoice((current) => current !== selection ? current : value.startsWith("agent:") ? { ...current, contextLimit: 0, selections: current.selections.map((s) => ({ ...s, paths: [] })) } : EMPTY_SKILL_CHOICE);
+      return alive.current && generation === turnSequence.current && !useChatStore.getState().turnError;
     } catch (e) {
       log.error("claude_send failed", e);
       if (alive.current && generation === turnSequence.current) {
@@ -143,6 +168,49 @@ export function OrionClaudeRail() {
         if (useChatStore.getState().active?.id === chat.id) setRunning(false);
       }
       throw e;
+    }
+  };
+
+  const handleResume = async () => {
+    const { active: chat, running } = useChatStore.getState();
+    const target = useProjectStore.getState().active;
+    const turnId = chat?.interrupted?.resumeTurnId;
+    if (running || !chat || !turnId || !target || chat.projectId !== target.id) return;
+    const prompt = lastOrionPrompt(chat);
+    if (prompt?.id !== turnId) return;
+    const generation = ++turnSequence.current;
+    connectorStarted.current = false;
+    pendingChat.current = chat.id;
+    setRunning(true);
+    try {
+      await dispatchOrionResume({
+        chatId: chat.id,
+        turnId,
+        value: useModelPrefs.getState().modelFor("orion"),
+        projectId: target.id,
+        projectRoot: target.root_path,
+        resumeConnector: chat.interrupted?.resumeConnector,
+        extra: { allowedTools: appAllowedTools("orion") },
+        freshPreamble: appFirstTurnPreamble("orion"),
+        memory: { app: "orion", text: `${target.name}\n${blocksToText(prompt)}` },
+        onReady: () => {
+          const current = useChatStore.getState();
+          const project = useProjectStore.getState().active;
+          if (!alive.current || generation !== turnSequence.current || !current.running
+            || current.active?.id !== chat.id || project?.id !== target.id || project.root_path !== target.root_path) {
+            throw new Error("Chat or project changed before resuming.");
+          }
+          connectorStarted.current = true;
+        },
+      });
+    } catch (error) {
+      if (alive.current && generation === turnSequence.current && useChatStore.getState().active?.id === chat.id) {
+        forgetDispatch(chat.id);
+        setRunning(false);
+        useChatStore.setState({ turnError: error instanceof Error ? error.message : String(error) });
+      }
+    } finally {
+      if (generation === turnSequence.current) pendingChat.current = null;
     }
   };
 
@@ -162,7 +230,7 @@ export function OrionClaudeRail() {
 
   const disabledReason = !project
     ? "Open a project first"
-    : null;
+    : active?.projectId && active.projectId !== project.id ? "Open this conversation’s project, or start a new chat here" : null;
 
   const { openFromButton, menu } = useContextMenu();
   const openHistory = (el: HTMLElement) => {
@@ -177,7 +245,7 @@ export function OrionClaudeRail() {
             hint: relativeTime(r.updated_at, now),
             checked: r.id === active?.id,
             disabled: running,
-            onClick: () => useChatStore.getState().setActive(chatFromRow(r)),
+            onClick: () => void openOrionChat(chatFromRow(r)),
           }));
         openFromButton(el, items.length ? items : [{ label: "No past chats", disabled: true, onClick: () => {} }]);
       })
@@ -194,6 +262,15 @@ export function OrionClaudeRail() {
           <History size={14} />
         </button>
       }
+      sessionScope={JSON.stringify([project?.id, active?.id])}
+      sessionOwnerId={active?.id}
+      persistFollowUpChat={async createOnly => {
+        const latest = useChatStore.getState().active;
+        if (!latest || latest.id !== active?.id) throw new Error("The conversation changed before it was saved.");
+        await persistOrionChat(latest, createOnly);
+      }}
+      onSteer={active && steeringReady ? (text) => ipc.runtimeSteer(active.id, text) : undefined}
+      onFork={forkOrionChat}
       emptyState={<PastChats projectId={project?.id ?? null} />}
       appId="orion"
       name={acfg.name}
@@ -208,9 +285,24 @@ export function OrionClaudeRail() {
       disabledReason={disabledReason}
       messages={messages}
       running={running}
+      turnError={turnError}
       cost={active?.totalCostUsd}
       onSend={handleSend}
-      composerAccessory={(disabled) => <SkillTurnPicker value={value} chatKey={active?.id ?? "new"} choice={skillChoice} onChange={setSkillChoice} disabled={disabled} />}
+      composerAccessory={(disabled) => <>
+        {active?.interrupted && !running && <div className="ot-agent-notice ot-agent-resume">
+          <div role="status">
+            The previous run stopped early.
+            {active.interrupted.toolsFinished > 0 && ` Tools completed · ${active.interrupted.toolsFinished}.`}
+            {active.interrupted.toolInFlight
+              ? ` Check the outcome of ${active.interrupted.toolInFlight} before continuing.`
+              : null}
+          </div>
+          {active.interrupted.resumeTurnId && <button type="button" className="ui-button" disabled={disabled || !!disabledReason} onClick={() => void handleResume()}>
+            Resume saved run
+          </button>}
+        </div>}
+        <SkillTurnPicker value={value} chatKey={active?.id ?? "new"} choice={skillChoice} onChange={setSkillChoice} disabled={disabled} />
+      </>}
       onCancel={cancel}
       onNewChat={() => newChat(project?.id ?? null)}
       contextSearch={(q) =>

@@ -22,6 +22,8 @@ import { useArchives } from "@/apps/archives/useArchives";
 import { useQuickCapture } from "@/features/notes/quickCapture";
 import { useAskArchive } from "@/features/notes/askArchive";
 import { useTemplatePicker } from "@/features/notes/templates";
+import { startWikiRuntime } from "@/features/rosie/wikiTopics";
+import { wikiSourcesChanged } from "@/features/rosie/wikiEvents";
 import {
   LinkInsertPalette,
   useLinkPaletteStore,
@@ -83,6 +85,7 @@ function scheduleNotesRefresh(): void {
   if (notesRefreshTimer) clearTimeout(notesRefreshTimer);
   notesRefreshTimer = setTimeout(() => {
     notesRefreshTimer = null;
+    wikiSourcesChanged();
     void useNotesStore.getState().load();
     void countNotes()
       .then((notes) => useArchives.getState().setCounts({ notes }))
@@ -467,6 +470,7 @@ export function registerArchivesContributions(
 ): void {
   setArchivesEmbeddingEnabled(true);
   setNoteAutoTagEnabled(true);
+  subscriptions.add(startWikiRuntime());
   subscriptions.add(disposeArchivesRuntime);
   registerActivitySources(subscriptions);
 

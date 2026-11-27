@@ -5,7 +5,7 @@
 .xd-ls-kind { display:flex;flex-direction:column; }
 .xd-ls-item { display:flex;align-items:center;gap:6px;padding:3px 8px;text-align:left; }
 .xd-ls-item.is-sub { padding-left:26px; }
-.xd-ls-item.is-selected { background:rgba(var(--xd-accent-rgb),.25); }
+.xd-ls-item.is-selected { background:var(--work-selected); }
 .xd-photo .xd-ps-dialog .xd-ls-list button { border:0;border-radius:0;background:transparent;padding:0;text-align:left;justify-content:flex-start; }
 .xd-photo .xd-ps-dialog .xd-ls-list > button.xd-ls-item { padding:4px 8px;width:100%; }
 .xd-photo .xd-ps-dialog .xd-ls-item > button.xd-ls-name { flex:1;min-width:0; }

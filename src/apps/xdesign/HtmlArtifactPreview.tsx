@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
@@ -20,6 +21,7 @@ import {
   Type,
   PaintBucket,
   Sparkles,
+  GripHorizontal,
   ChevronUp,
   ChevronDown,
 } from "lucide-react";
@@ -46,6 +48,8 @@ import { ipc } from "@/lib/ipc";
 import { toast } from "@/store/toastStore";
 import { log } from "@/lib/log";
 import { trackXDesignActivity } from "@/apps/xdesign/runtimeActivity";
+import { useAssistantDrag, type AssistantPosition } from "./useAssistantDrag";
+import { WindowOcclusionContext } from "@/shell/WindowOcclusionContext";
 
 const VIEWPORTS: { id: ArtifactViewport; icon: typeof Monitor; w: number | null; label: string }[] = [
   { id: "desktop", icon: Monitor, w: null, label: "Desktop" },
@@ -54,6 +58,7 @@ const VIEWPORTS: { id: ArtifactViewport; icon: typeof Monitor; w: number | null;
 ];
 
 type ToolbarPos = { top: number; left: number };
+type RefinePrompt = { kind: "page" | "element"; position: AssistantPosition };
 type RecordedPreview = { bytes: Uint8Array; ext: "mp4" | "webm" };
 type PendingRecording = {
   resolve: (result: RecordedPreview) => void;
@@ -61,22 +66,28 @@ type PendingRecording = {
   timer: number;
 };
 
-export function HtmlArtifactPreview() {
+type PreviewSource = { html: string; title: string; save: (html: string) => boolean };
+
+export function HtmlArtifactPreview({embedded=false,source,showClose=true}:{embedded?:boolean;source?:PreviewSource;showClose?:boolean}) {
+  const occluded = useContext(WindowOcclusionContext);
   const projectId = useHtmlArtifact((s) => s.projectId);
   const pageSave = useXDesignSaveState((s) => projectId ? s.documents[projectId] : undefined);
   const transitioning = useXDProjects((s) => s.transitioning);
-  const open = useHtmlArtifact((s) => s.open);
-  const html = useHtmlArtifact((s) => s.html);
-  const title = useHtmlArtifact((s) => s.title);
+  const open = useHtmlArtifact((s) => !!source || s.open);
+  const html = useHtmlArtifact((s) => source?.html ?? s.html);
+  const title = useHtmlArtifact((s) => source?.title ?? s.title);
   const viewport = useHtmlArtifact((s) => s.viewport);
   const setViewport = useHtmlArtifact((s) => s.setViewport);
   const close = useHtmlArtifact((s) => s.close);
-  const builder = useHtmlArtifact((s) => s.builder);
-  const refiner = useHtmlArtifact((s) => s.refiner);
-  const elementRefiner = useHtmlArtifact((s) => s.elementRefiner);
+  const builder = useHtmlArtifact((s) => source ? null : s.builder);
+  const refiner = useHtmlArtifact((s) => source ? null : s.refiner);
+  const elementRefiner = useHtmlArtifact((s) => source ? null : s.elementRefiner);
+  const saveSource = source?.save;
   const running = useAppChat((s) => s.threads.xdesign.running);
   const [instruction, setInstruction] = useState("");
-  const [aiOpen, setAiOpen] = useState(false);
+  const [refinePrompt, setRefinePrompt] = useState<RefinePrompt | null>(null);
+  const aiRef = useRef<HTMLDivElement>(null);
+  const aiDrag = useAssistantDrag(aiRef, position => setRefinePrompt(prompt => prompt && { ...prompt, position }));
   const [aiText, setAiText] = useState("");
   const [recording, setRecording] = useState(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -103,6 +114,7 @@ export function HtmlArtifactPreview() {
       editModeRef.current = false;
       persistAllowedUntil.current = 0;
       setEditMode(false);
+      setRefinePrompt(null);
     }
     if (changedView || (html !== null && html !== selfSavedRef.current)) {
       setLiveHtml(html);
@@ -138,9 +150,17 @@ export function HtmlArtifactPreview() {
   const vp = VIEWPORTS.find((v) => v.id === viewport)!;
   const isDeck = !!html && isDeckHtml(html);
   const hasCanvas = !isDeck && !!html && /<canvas/i.test(html);
-  const canEdit = !hasCanvas;
+  const canEdit = useMemo(() => {
+    if (!hasCanvas) return true;
+    if (!html?.includes("data-orion-fx-board")) return false;
+    const document = new DOMParser().parseFromString(html, "text/html");
+    return [...document.querySelectorAll("canvas")].every(canvas => canvas.closest("[data-orion-fx-board]"));
+  }, [hasCanvas, html]);
 
   const sendToPreview = useCallback((command: PreviewCommand) => {
+    if (command.type === "set-edit" && command.enabled) {
+      command = {...command,accent:getComputedStyle(document.documentElement).getPropertyValue("--ui-accent").trim()};
+    }
     iframeRef.current?.contentWindow?.postMessage(previewCommand(command), "*");
   }, []);
 
@@ -148,6 +168,7 @@ export function HtmlArtifactPreview() {
     setSelection(next);
     if (!next) {
       setToolbarPos(null);
+      setRefinePrompt(prompt => prompt?.kind === "element" ? null : prompt);
       return;
     }
     const frame = iframeRef.current;
@@ -182,7 +203,8 @@ export function HtmlArtifactPreview() {
       } else if (message.type === "persist") {
         if (!editModeRef.current && Date.now() > persistAllowedUntil.current) return;
         if (useXDProjects.getState().transitioning) return;
-        if (useHtmlArtifact.getState().setArtifact(message.html, title, projectId)) selfSavedRef.current = message.html;
+        const saved = saveSource ? saveSource(message.html) : useHtmlArtifact.getState().setArtifact(message.html, title, projectId);
+        if (saved) selfSavedRef.current = message.html;
       } else if (message.type === "external-link") {
         void confirmAction({
           title: "Open external link?",
@@ -207,7 +229,7 @@ export function HtmlArtifactPreview() {
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [sendToPreview, title, updateSelection, projectId]);
+  }, [sendToPreview, title, updateSelection, projectId, saveSource]);
 
   const recordPreviewCanvas = useCallback(
     (durationMs: number): Promise<RecordedPreview> =>
@@ -264,7 +286,7 @@ export function HtmlArtifactPreview() {
     if (!text || !selection || running || !elementRefiner) return;
     elementRefiner(selection.outerHTML, text);
     setAiText("");
-    setAiOpen(false);
+    setRefinePrompt(null);
   };
 
   const toggleEdit = () => {
@@ -340,10 +362,24 @@ export function HtmlArtifactPreview() {
     setInstruction("");
   };
 
+  const toggleRefinePrompt = (kind: RefinePrompt["kind"], anchor: DOMRect) => {
+    setRefinePrompt(prompt => prompt?.kind === kind ? null : {
+      kind,
+      position: {
+        top: Math.max(8, Math.min(anchor.bottom + 4, window.innerHeight - 48)),
+        left: Math.max(8, Math.min(anchor.left, window.innerWidth - Math.min(340, window.innerWidth * 0.7) - 8)),
+      },
+    });
+  };
   if (!open || !html) return null;
 
+  const elementPrompt = refinePrompt?.kind === "element";
+  const showRefinePrompt = !occluded && refinePrompt && (elementPrompt ? editMode && selection && elementRefiner : refiner);
+  const refineText = elementPrompt ? aiText : instruction;
+  const submitPrompt = elementPrompt ? submitElementRefine : submitRefine;
+
   return (
-    <div className="xd-artifact-overlay">
+    <div className={`xd-artifact-overlay${embedded?" xd-artifact-embedded":""}`}>
       <header className="xd-artifact-bar">
         <span className="xd-artifact-title">{title}</span>
         <span className="xd-artifact-save-status" role="status">{pageSave?.error ? "Page not saved" : pageSave ? "Unsaved page" : "Page saved in project"}</span>
@@ -387,6 +423,13 @@ export function HtmlArtifactPreview() {
             <RefreshCw size={12} /> Regenerate
           </button>
         )}
+        {refiner && (
+          <button type="button" className="xd-artifact-btn" aria-expanded={refinePrompt?.kind === "page"}
+            onClick={event => toggleRefinePrompt("page", event.currentTarget.getBoundingClientRect())}>
+            <Sparkles size={12} /> Refine page
+          </button>
+        )}
+        {running && !showRefinePrompt && <AiActivity label="Working…" working accent="var(--ui-accent)" />}
         {isDeck && (
           <button type="button" className="xd-artifact-btn" onClick={() => void handleExportPptx()} title="Export editable .pptx">
             <Presentation size={12} /> PPTX
@@ -400,9 +443,9 @@ export function HtmlArtifactPreview() {
         <button type="button" className="xd-artifact-btn" onClick={handleExport} title="Export .html">
           <Download size={12} /> {isDeck ? "HTML" : "Export"}
         </button>
-        <button type="button" className="xd-artifact-btn icon" onClick={close} title="Close">
+        {showClose&&<button type="button" className="xd-artifact-btn icon" onClick={close} title="Close">
           <X size={14} />
-        </button>
+        </button>}
       </header>
 
       <div className="xd-artifact-main">
@@ -460,8 +503,12 @@ export function HtmlArtifactPreview() {
             {elementRefiner && (
               <button
                 type="button"
-                className={aiOpen ? "active" : ""}
-                onClick={() => setAiOpen((v) => !v)}
+                className={elementPrompt ? "active" : ""}
+                aria-expanded={elementPrompt}
+                onClick={(event) => {
+                  const toolbar = event.currentTarget.parentElement?.getBoundingClientRect();
+                  if (toolbar) toggleRefinePrompt("element", toolbar);
+                }}
                 title="AI: rewrite this element"
               >
                 <Sparkles size={12} />
@@ -469,28 +516,40 @@ export function HtmlArtifactPreview() {
             )}
           </div>
         )}
-        {editMode && selection && toolbarPos && aiOpen && (
+        {showRefinePrompt && createPortal(
           <div
+            ref={aiRef}
             className="xd-edit-ai"
-            style={{ top: toolbarPos.top + 30, left: toolbarPos.left }}
+            style={refinePrompt.position}
+            onKeyDown={event => {
+              if (event.key !== "Escape") return;
+              event.stopPropagation();
+              setRefinePrompt(null);
+            }}
             onMouseDown={(e) => e.stopPropagation()}
           >
-            <Sparkles size={12} className="xd-edit-icon" />
-            <input
+            <div className="xd-assistant-grip" role="group" aria-label={elementPrompt ? "Move element assistant" : "Move page assistant"} {...aiDrag}>
+              <GripHorizontal size={14} aria-hidden="true" />
+            </div>
+            {running ? <AiActivity label="Working…" working accent="var(--ui-accent)" /> : <input
+              key={refinePrompt.kind}
               autoFocus
-              value={aiText}
-              placeholder={running ? "Working…" : "Fix this element — e.g. 'smooth radial gradient, no seam'"}
-              onChange={(e) => setAiText(e.target.value)}
+              value={refineText}
+              aria-label={elementPrompt ? "Refine this element" : "Refine this page"}
+              placeholder="Describe the edit…"
+              onChange={(e) => (elementPrompt ? setAiText : setInstruction)(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") submitElementRefine();
-                if (e.key === "Escape") setAiOpen(false);
+                if (e.key === "Enter") submitPrompt();
               }}
-              disabled={running}
-            />
-            <button type="button" onClick={submitElementRefine} disabled={!aiText.trim() || running} title="Apply">
+            />}
+            {!running && <button type="button" onClick={submitPrompt} disabled={!refineText.trim()} title="Apply edit" aria-label="Apply edit">
               <Send size={12} />
+            </button>}
+            <button className="xd-edit-ai-close" type="button" onClick={() => setRefinePrompt(null)} title="Close assistant" aria-label="Close assistant">
+              <X size={12} />
             </button>
-          </div>
+          </div>,
+          document.body,
         )}
       </div>
       {editMode && selection && (
@@ -505,34 +564,6 @@ export function HtmlArtifactPreview() {
       )}
       </div>
 
-      <footer className="xd-artifact-refine">
-        {running ? (
-          <div className="xd-artifact-running">
-            <AiActivity label="Working…" working accent="var(--neon-magenta)" />
-          </div>
-        ) : (
-          <>
-            <input
-              className="xd-artifact-input"
-              value={instruction}
-              placeholder="Refine — e.g. 'make the hero full-bleed with a bigger headline'…"
-              onChange={(e) => setInstruction(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") submitRefine();
-              }}
-              disabled={!refiner}
-            />
-            <button
-              type="button"
-              className="xd-artifact-btn"
-              onClick={submitRefine}
-              disabled={!instruction.trim() || !refiner}
-            >
-              <Send size={12} /> Refine
-            </button>
-          </>
-        )}
-      </footer>
     </div>
   );
 }

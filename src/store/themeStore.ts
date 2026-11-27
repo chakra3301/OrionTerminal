@@ -4,6 +4,9 @@ import { serialQueue } from "@/lib/serialQueue";
 import { toast } from "@/store/toastStore";
 import { MAX_CUSTOM_THEMES, themeVariables, validateCustomTheme, type CustomTheme, type CustomThemeId } from "@/features/settings/themeDesign";
 
+import { useThemeColors } from "./themeColorsStore";
+import { themeColorVariables } from "@/features/settings/themeColors";
+
 const saveInOrder = serialQueue();
 function savePreference(key: "theme" | "reduce_glass", value: string | boolean) {
   void saveInOrder(() => setAppState(key, value)).catch(() => {
@@ -19,7 +22,7 @@ export const LIGHT_THEMES: { id: LightThemeName; label: string; blurb: string }[
 export const THEMES: { id: BuiltinThemeName; label: string; blurb: string }[] = [
   { id: "liquid", label: "Liquid", blurb: "See-through icy glass, soft highlights and refined controls." },
   { id: "minimal", label: "Minimal", blurb: "Calm monochrome, no glow, flatter." },
-  { id: "bmw-m", label: "BMW M", blurb: "Motorsport black — M tricolor, zero radius." },
+  { id: "bmw-m", label: "BMW M", blurb: "Motorsport black, sharp controls and M tricolour." },
   ...LIGHT_THEMES,
 ];
 const KNOWN = new Set<string>(THEMES.map(t => t.id));
@@ -49,6 +52,12 @@ function applyToDOM(theme: ThemeName, custom = customThemeFor(theme)) {
     appliedTokens = Object.keys(vars);
     for (const [key, value] of Object.entries(vars)) root.style.setProperty(key, value);
   } else delete root.dataset.customSurface;
+  const patch = useThemeColors.getState().themes[theme] ?? {};
+  if ((patch.glassOpacity !== undefined || patch.background) && (theme === "liquid" || theme === "ivory-keep" || custom?.finish === "glass")) root.dataset.glassTint = "true";
+  else delete root.dataset.glassTint;
+  const colors = themeColorVariables(theme, patch, custom);
+  appliedTokens.push(...Object.keys(colors));
+  for (const [key, value] of Object.entries(colors)) root.style.setProperty(key, value);
 }
 function applyGlassToDOM(reduce: boolean) {
   document.documentElement.classList.toggle("ot-reduce-glass", reduce);
@@ -56,6 +65,7 @@ function applyGlassToDOM(reduce: boolean) {
 type ThemeState = {
   theme: ThemeName;
   selectionRevision: number;
+  appearanceRevision: number;
   reduceGlass: boolean;
   customThemes: CustomTheme[];
   customLoadError: string | null;
@@ -65,7 +75,7 @@ type ThemeState = {
   set: (theme: ThemeName) => void;
   setReduceGlass: (reduce: boolean) => void;
   toggle: () => void;
-  hydrate: (value: string | null | undefined) => void;
+  hydrate: (value: string | null | undefined, applyOverrides?: () => void) => void;
   hydrateGlass: (value: boolean | null | undefined) => void;
   hydrateCustom: (value: unknown) => void;
   saveCustom: (theme: CustomTheme) => Promise<void>;
@@ -90,7 +100,7 @@ export const useThemeStore = create<ThemeState>((set, get) => {
     } finally { set({ customSaving: false }); }
   };
   return {
-    theme: "liquid", selectionRevision: 0, reduceGlass: false, customThemes: [], customLoadError: null, customSaving: false, previewTheme: null, previewPrevious: null,
+    theme: "liquid", selectionRevision: 0, appearanceRevision: 0, reduceGlass: false, customThemes: [], customLoadError: null, customSaving: false, previewTheme: null, previewPrevious: null,
     set: (value) => {
       const theme = normalize(value);
       applyToDOM(theme);
@@ -104,9 +114,10 @@ export const useThemeStore = create<ThemeState>((set, get) => {
       const order = allThemes().map(t => t.id);
       get().set(order[(order.indexOf(get().theme) + 1) % order.length]!);
     },
-    hydrate: (value) => {
+    hydrate: (value, applyOverrides) => {
       const theme = normalize(value);
       applyToDOM(theme);
+      applyOverrides?.();
       set({ theme, previewTheme: null, previewPrevious: null, selectionRevision: get().selectionRevision + 1 });
     },
     hydrateGlass: (value) => {
@@ -153,3 +164,13 @@ export const useThemeStore = create<ThemeState>((set, get) => {
     },
   };
 });
+
+const unsubscribeColors = useThemeColors.subscribe((state, previous) => {
+  const theme = useThemeStore.getState().theme;
+  if (state.themes[theme] !== previous.themes[theme]) {
+    applyToDOM(theme);
+    useThemeStore.setState(s => ({ appearanceRevision: s.appearanceRevision + 1 }));
+  }
+});
+
+import.meta.hot?.dispose(unsubscribeColors);

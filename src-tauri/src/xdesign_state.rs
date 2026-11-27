@@ -57,6 +57,8 @@ pub(crate) fn commit_with_import(conn: &mut Connection, writes: &[StateWrite], l
                 for prefix in ["xdesign.roomGrants.", "xdesign.roomComments.", "xdesign.roomLibraryPending.", "xdesign.roomImagePending."] {
                     tx.execute("DELETE FROM app_state WHERE key=?1", [format!("{prefix}{project}")]).map_err(|e| e.to_string())?;
                 }
+                let threads = format!("xdesign.fxThread.{project}.");
+                tx.execute("DELETE FROM app_state WHERE substr(key, 1, length(?1)) = ?1", [threads]).map_err(|e| e.to_string())?;
                 let exists: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='xdesign_checkpoints')", [], |row| row.get(0)).map_err(|e| e.to_string())?;
                 if exists { tx.execute("DELETE FROM xdesign_checkpoints WHERE project_id=?1", [project]).map_err(|e| e.to_string())?; }
             }
@@ -100,12 +102,19 @@ mod tests {
         assert_eq!(db.query_row("SELECT count(*) FROM app_state", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
     }
     #[test]
-    fn project_deletion_removes_only_its_checkpoints_in_the_registry_transaction() {
+    fn project_deletion_removes_only_its_checkpoints_and_fx_threads() {
         let mut db=db();let key=format!("xdesign.project.{ID}");
         db.execute_batch("CREATE TABLE xdesign_checkpoints(project_id TEXT);").unwrap();
         db.execute("INSERT INTO xdesign_checkpoints(project_id) VALUES (?1),('other')",[ID]).unwrap();
+        let standalone = format!("xdesign.fxThread.{ID}.scene");
+        let board = format!("xdesign.fxThread.{ID}.board.first");
+        let other = "xdesign.fxThread.other.scene";
+        db.execute("INSERT INTO app_state(key, value) VALUES (?1,'{}'),(?2,'{}'),(?3,'{}')", [standalone.as_str(), board.as_str(), other]).unwrap();
         commit(&mut db,&[write(&key,None),write("xdesign.projects",Some("{\"registry\":[]}"))]).unwrap();
         assert_eq!(db.query_row("SELECT project_id FROM xdesign_checkpoints",[],|row|row.get::<_,String>(0)).unwrap(),"other");
+        let mut threads = db.prepare("SELECT key FROM app_state WHERE key LIKE 'xdesign.fxThread.%'").unwrap();
+        let remaining = threads.query_map([], |row| row.get::<_, String>(0)).unwrap().collect::<Result<Vec<_>, _>>().unwrap();
+        assert_eq!(remaining, [other]);
     }
     #[test]
     fn registry_failure_rolls_back_document_creation_and_deletion() {

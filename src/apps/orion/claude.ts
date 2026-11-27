@@ -8,10 +8,5 @@ export const orionClaude = {
     "code. Reply concisely. Reference code by line or symbol when relevant.",
   openingLine:
     "Ready when you are. Open a file or select some code to get started.",
-  suggestionChips: [
-    "Explain this file",
-    "Review this code",
-    "Add tests",
-    "Fix the warning",
-  ],
+  suggestionChips: [],
 };

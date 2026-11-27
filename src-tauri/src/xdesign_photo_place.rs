@@ -89,6 +89,15 @@ fn run_with(engine: &mut Session, command: &str, params: &Value, path: &str,
     })).map_err(|_| format!("`{command}` failed with an internal error (logged); the document is unchanged"))?
 }
 
+pub(super) fn place_embedded_bytes(
+    engine: &mut Session,
+    name: &str,
+    bytes: &[u8],
+    params: &Value,
+) -> Result<Value, String> {
+    run_with(engine, EMBEDDED, params, name, |_| Ok(bytes.to_vec()))
+}
+
 #[cfg(test)]
 #[path = "xdesign_photo_place_tests.rs"]
 mod tests;

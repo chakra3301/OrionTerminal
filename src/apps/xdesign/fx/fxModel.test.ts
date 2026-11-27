@@ -11,7 +11,7 @@ import {
   fnv1a,
   FX_BLEND_MODES,
 } from "./fxModel";
-import { FX_EFFECTS, fxEffect } from "./fxRegistry";
+import { FX_EFFECTS, fxEffect, fxLayerEffect } from "./fxRegistry";
 
 describe("hexToVec3", () => {
   it("parses 6-digit hex", () => {
@@ -57,7 +57,11 @@ describe("registry", () => {
   it("every u_ reference in a frag body has a matching param", () => {
     for (const spec of FX_EFFECTS) {
       const declared = new Set(
-        spec.params.filter(isUniformParam).map((p) => uniformName(p.key)),
+        spec.params.filter(isUniformParam).flatMap((p) => {
+          const name = uniformName(p.key);
+          if (p.type === "gradient") return [`${name}Colors`, `${name}Offsets`, `${name}Count`];
+          return p.type === "color" ? [name, `${name}Alpha`] : [name];
+        }),
       );
       const used = new Set(spec.frag.match(/u_[A-Za-z0-9]+/g) ?? []);
       for (const u of used) {
@@ -78,6 +82,18 @@ describe("registry", () => {
     expect(fxEffect("gradient")?.label).toBe("Gradient");
     expect(fxEffect("nope")).toBeUndefined();
   });
+
+  it("keeps restored astro Nebula separate from existing and volumetric scenes", () => {
+    const original = fxEffect("nebula2")!;
+    const upgraded = fxEffect("nebula")!;
+    expect(original.params).toEqual(upgraded.legacyParams);
+    expect(upgraded.frag).toContain(original.frag.replace(/fxMain\(/g, "fxLegacyMain("));
+    const saved = { id: "saved-nebula", effectId: "nebula", name: "Saved", opacity: 1, params: { scale: 2.4, warp: 1.8, density: .55, stars: .5 } };
+    expect(fxLayerEffect(saved)?.params.find(p => p.key === "scale")).toEqual(original.params.find(p => p.key === "scale"));
+    expect(defaultParams(upgraded).renderVersion).toBe(2);
+    expect(defaultParams(original)).not.toHaveProperty("renderVersion");
+    expect(defaultParams(fxEffect("nebula3")!)).toMatchObject({ base: "#ff911f", emission: "#0079ff", direction: [0, 0, 1], depth: 0 });
+  });
 });
 
 describe("buildFragment", () => {
@@ -86,10 +102,11 @@ describe("buildFragment", () => {
       const src = buildFragment(spec);
       for (const p of spec.params) {
         if (!isUniformParam(p)) {
-          expect(src).not.toContain(uniformName(p.key));
+          expect(src).not.toMatch(new RegExp(`uniform \\w+ ${uniformName(p.key)};`));
           continue;
         }
-        const type = p.type === "color" ? "vec3" : "float";
+        if(p.type==="gradient"){expect(src).toContain(`uniform vec4 u_${p.key}Colors[8]`);expect(src).toContain(`vec4 fxGradient_${p.key}(float t)`);continue;}
+        const type = p.type === "color" ? "vec3" : p.type === "vector" ? `vec${p.default.length}` : "float";
         expect(src).toContain(`uniform ${type} ${uniformName(p.key)};`);
       }
     }
@@ -119,7 +136,9 @@ describe("buildFragment", () => {
     expect(blendIndex(undefined)).toBe(0);
     expect(blendIndex("normal")).toBe(0);
     expect(blendIndex("add")).toBe(1);
-    expect(blendIndex("darken")).toBe(FX_BLEND_MODES.length - 1);
+    expect(blendIndex("darken")).toBe(8);
+    expect(blendIndex("vividLight")).toBe(17);
+    expect(FX_BLEND_MODES).toHaveLength(18);
   });
 });
 

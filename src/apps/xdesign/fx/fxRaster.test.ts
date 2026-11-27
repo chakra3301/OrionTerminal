@@ -37,10 +37,10 @@ describe("glyph dither spec wiring", () => {
     expect(spec.label).toBe("Glyph dither");
   });
 
-  it("samples the atlas with the 16-slot layout the builder produces", () => {
+  it("retains legacy sampling alongside the new 64-slot procedural layout", () => {
     const spec = fxEffect("ascii")!;
-    expect(spec.frag).toContain("15.999"); // slot quantisation
-    expect(spec.frag).toContain("/ 16.0"); // atlas column addressing
+    expect(spec.frag).toContain("modern ? 64.0 : 16.0");
+    expect(spec.frag).toContain("/ slots");
     expect(spec.frag).toContain("texture(uSrc");
   });
 });

@@ -2,7 +2,7 @@ import type { ProviderKind } from "./agentTypes";
 
 export type TokenTotals = { input: number; output: number; total: number; cached: number | null; cacheWrite: number | null };
 export type UsageRecord = {
-  id: string; providerId: string; kind: ProviderKind; model: string;
+  id: string; providerId: string; kind: ProviderKind | "cursor_sdk"; model: string;
   startedAt: number; updatedAt: number; endedAt: number | null; tokens: TokenTotals | null;
 };
 export const USAGE_RETENTION_MS = 48 * 3_600_000;
@@ -14,18 +14,11 @@ export const count = (v: unknown): number | null => typeof v === "number" && Num
 export function parseProviderTokens(kind: ProviderKind, value: unknown): TokenTotals | null {
   const v = obj(value);
   if (!v) return null;
-  if (kind === "cursor_sdk") {
-    const input = count(v.inputTokens), output = count(v.outputTokens);
-    const cached = count(v.cacheReadTokens), cacheWrite = count(v.cacheWriteTokens);
-    if (input == null || output == null || cached == null || cacheWrite == null) return null;
-    const allInput = input + cached + cacheWrite;
-    return { input: allInput, output, cached, cacheWrite, total: count(v.totalTokens) ?? allInput + output };
-  }
   if (kind === "anthropic") return null;
   const input = count(v.input_tokens), output = count(v.output_tokens);
   if (input == null || output == null) return null;
   const cached = count(kind === "gemini_cli" ? v.cached : v.cached_input_tokens);
-  return { input, output, cached, cacheWrite: null, total: count(v.total_tokens) ?? input + output };
+  return { input, output, cached, cacheWrite: count(v.cache_write_tokens), total: count(v.total_tokens) ?? input + output };
 }
 
 export function addTokenTotals(a: TokenTotals | null, b: TokenTotals): TokenTotals {
@@ -50,6 +43,7 @@ export function parseUsageHistory(value: unknown): { since: number; limitedUntil
   if (value == null) return { since: Date.now(), limitedUntil: 0, records: [] };
   const v = obj(value);
   if (!v || v.version !== 1 || count(v.since) == null || !Array.isArray(v.records) || v.records.length > MAX_USAGE_RECORDS) throw new Error("Invalid usage history");
+  // Keep reading usage records saved before the Cursor SDK connector was removed.
   const kinds = ["anthropic", "openai", "google", "openai_compat", "custom", "codex_cli", "gemini_cli", "cursor_sdk", "nous_oauth"];
   const ids = new Set<string>();
   const records = v.records.map(raw => {
@@ -58,7 +52,7 @@ export function parseUsageHistory(value: unknown): { since: number; limitedUntil
     ids.add(r.id);
     const t = obj(r.tokens);
     if (r.tokens != null && (!t || [t.input, t.output, t.total].some(n => count(n) == null) || [t.cached, t.cacheWrite].some(n => n != null && count(n) == null))) throw new Error("Invalid usage totals");
-    return { id: r.id, providerId: r.providerId, kind: r.kind as ProviderKind, model: r.model, startedAt: r.startedAt as number, updatedAt: r.updatedAt as number, endedAt: r.endedAt as number | null, tokens: t ? { input: t.input as number, output: t.output as number, total: t.total as number, cached: t.cached as number | null, cacheWrite: t.cacheWrite as number | null } : null };
+    return { id: r.id, providerId: r.providerId, kind: r.kind as UsageRecord["kind"], model: r.model, startedAt: r.startedAt as number, updatedAt: r.updatedAt as number, endedAt: r.endedAt as number | null, tokens: t ? { input: t.input as number, output: t.output as number, total: t.total as number, cached: t.cached as number | null, cacheWrite: t.cacheWrite as number | null } : null };
   });
   return { since: v.since as number, limitedUntil: count(v.limitedUntil) ?? 0, records };
 }

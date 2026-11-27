@@ -223,6 +223,21 @@ pub fn status() -> SubscriptionStatus {
     }
 }
 
+pub(crate) fn recovery_identity() -> Option<String> {
+    let home = codex_home().ok()?.canonicalize().ok()?;
+    let session = session_from(read_auth_document().ok()?).ok()?;
+    let subject = [session.id_token.as_deref(), Some(&session.access_token)]
+        .into_iter()
+        .flatten()
+        .filter_map(jwt_claims)
+        .find_map(|claims| {
+            string_at(&claims, "/https:~1~1api.openai.com~1auth/chatgpt_user_id")
+                .or_else(|| string_at(&claims, "/sub"))
+        })?;
+    let scope = serde_json::json!([home, session.account_id, subject]);
+    Some(format!("{:x}", Sha256::digest(scope.to_string())))
+}
+
 fn set_token_fields(
     document: &mut Value,
     access_token: &str,

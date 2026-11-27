@@ -6,16 +6,20 @@ import { log } from "@/lib/log";
 import { createQuitCoordinator } from "./quitCoordinator";
 import { quitRisks } from "./quitRisks";
 
-export function useQuitGuard(bootReady: boolean): void {
+export function useQuitGuard(
+  bootReady: boolean,
+  getRisks = quitRisks,
+  appName = "Orion Studio",
+): void {
   const ready = useRef(bootReady); ready.current = bootReady;
   useEffect(() => {
     if (!isTauri()) return;
     let disposed = false, off: (() => void) | undefined;
     const coordinator = createQuitCoordinator({
-      risks: () => quitRisks(ready.current),
+      risks: () => getRisks(ready.current),
       confirm: (risks) => confirm(
         `${risks.map((r) => `• ${r}`).join("\n")}\n\nQuit without saving? Memory-only drafts will be lost. Running operations may finish or be interrupted; quitting is not rollback. Keep working to save or stop them first.`,
-        { title: "Quit Orion Studio?", kind: "warning", okLabel: "Quit without saving", cancelLabel: "Keep working" },
+        { title: `Quit ${appName}?`, kind: "warning", okLabel: "Quit without saving", cancelLabel: "Keep working" },
       ),
       decide: (requestId, allow) => invoke("app_quit_decide", { requestId, allow }),
       freeze: () => {
@@ -24,7 +28,7 @@ export function useQuitGuard(bootReady: boolean): void {
       },
       report: (error) => {
         log.error("Quit check failed", error);
-        void message("Orion could not complete its quit check and has stayed open. Save your work before trying again.", { title: "Quit paused", kind: "error" }).catch(() => {});
+        void message(`${appName} could not complete its quit check and has stayed open. Save your work before trying again.`, { title: "Quit paused", kind: "error" }).catch(() => {});
       },
     });
     void (async () => {
@@ -35,5 +39,5 @@ export function useQuitGuard(bootReady: boolean): void {
       if (pending && !disposed) await coordinator.request(pending);
     })().catch((error) => log.error("Quit listener failed; native exit remains guarded", error));
     return () => { disposed = true; coordinator.dispose(); off?.(); };
-  }, []);
+  }, [getRisks, appName]);
 }

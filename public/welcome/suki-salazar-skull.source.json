@@ -1,0 +1,17 @@
+{
+  "asset": "Skull Salazar (Downloadable)",
+  "author": "jvitorsouzadesign",
+  "authorUrl": "https://sketchfab.com/jvitorsouzadesign",
+  "license": "CC-BY-4.0",
+  "source": "https://sketchfab.com/3d-models/skull-salazar-downloadable-eeed09437afb4e1ea8a6ff3b0e9964ad",
+  "originalFile": "/Users/lucaorion/Downloads/skull_salazar_downloadable.glb",
+  "sourceSha256": "ad47f05b6a24982bab30600ca7f2fbca4a54e2316243a91b37a885d6cc0c2ac4",
+  "derivedFile": "suki-salazar-skull.glb",
+  "derivedSha256": "1081e21670e7161a200aeda7090e98e71d218b92743bc4c1e77b444ddbf10193",
+  "changes": "Removed original texture/material payload only. Original mesh attributes, indices and hierarchy retained byte-for-byte; runtime centers/scales the scene and applies red spectral aura materials.",
+  "meshes": 2,
+  "vertices": 17025,
+  "triangles": 31016,
+  "sourceBytes": 11194364,
+  "derivedBytes": 1193136
+}

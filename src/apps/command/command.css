@@ -1,12 +1,10 @@
-/* Command Center — gold "command" accent. Styled to match Archives: the app
- * sits on the translucent glass window (wallpaper bleeds through); chrome uses
- * rgba(0,0,0,0.18) + white hairlines; cards are light elevated glass. */
+/* Command Center shares the workspace material and keeps gold for its identity. */
 .cc-root {
   --cc-gold: #ffc24b;
   --cc-gold-rgb: 255, 194, 75;
-  --cc-line: rgba(255, 255, 255, 0.06);
-  --cc-chrome: rgba(0, 0, 0, 0.18);
-  --cc-card: rgba(255, 255, 255, 0.035);
+  --cc-line: var(--work-line);
+  --cc-chrome: var(--material-navigation);
+  --cc-card: var(--material-raised);
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr) 320px;
   flex: 1;
@@ -14,10 +12,9 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
-  /* No opaque fill — let the window glass + wallpaper show, like Archives. */
-  background: radial-gradient(120% 80% at 18% -12%, rgba(255, 194, 75, 0.05), transparent 55%);
+  background: var(--material-reading);
   color: var(--t-primary, #e6f4ec);
-  font-family: "Space Grotesk", system-ui, sans-serif;
+  font-family: var(--f-display);
   overflow: hidden;
 }
 
@@ -26,9 +23,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background:
-    linear-gradient(180deg, rgba(255, 194, 75, 0.05), transparent 30%),
-    var(--cc-chrome);
+  background: var(--cc-chrome);
 }
 
 .cc-rail-head {
@@ -275,17 +270,17 @@
 .cc-input {
   flex: 1;
   resize: none;
-  background: rgba(0, 0, 0, 0.3);
+  background: var(--material-control);
   border: 1px solid var(--cc-line);
   border-radius: 10px;
   color: var(--t-primary, #e6f4ec);
-  font-family: "Space Grotesk", system-ui, sans-serif;
+  font-family: var(--f-display);
   font-size: 14px;
   padding: 10px 12px;
   line-height: 1.45;
   outline: none;
 }
-.cc-input:focus { border-color: rgba(255, 194, 75, 0.45); }
+.cc-input:focus { border-color: var(--work-line-strong); }
 .cc-input:disabled { opacity: 0.5; }
 .cc-send {
   width: 40px;
@@ -318,11 +313,11 @@
   padding: 3px 9px;
   margin: 3px 6px 3px 0;
   border-radius: 7px;
-  border: 1px solid rgba(0, 224, 255, 0.25);
-  background: rgba(0, 224, 255, 0.06);
+  border: 1px solid color-mix(in srgb, var(--neon-cyan) 25%, transparent);
+  background: color-mix(in srgb, var(--neon-cyan) 6%, transparent);
   color: var(--t-secondary, #9ab0a8);
 }
-.cc-tool .tname { color: #00e0ff; }
+.cc-tool .tname { color: var(--neon-cyan); }
 .cc-tool .tstate { color: var(--t-tertiary, #5a706a); }
 
 /* missions (CC-2) */
@@ -346,18 +341,18 @@
 
 .cc-mission-panel {
   border-bottom: 1px solid var(--cc-line);
-  background: linear-gradient(180deg, rgba(255, 194, 75, 0.05), transparent 60%), var(--cc-chrome);
+  background: var(--cc-chrome);
   padding: 16px 22px;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 .cc-m-title, .cc-m-brief {
-  background: rgba(0, 0, 0, 0.3);
+  background: var(--material-control);
   border: 1px solid var(--cc-line);
   border-radius: 8px;
   color: var(--t-primary, #e6f4ec);
-  font-family: "Space Grotesk", system-ui, sans-serif;
+  font-family: var(--f-display);
   font-size: 14px;
   padding: 9px 12px;
   outline: none;
@@ -413,9 +408,9 @@
   padding: 3px 9px;
   height: fit-content;
   border-radius: 999px;
-  border: 1px solid rgba(0, 224, 255, 0.3);
-  color: #00e0ff;
-  background: rgba(0, 224, 255, 0.06);
+  border: 1px solid color-mix(in srgb, var(--neon-cyan) 30%, transparent);
+  color: var(--neon-cyan);
+  background: color-mix(in srgb, var(--neon-cyan) 6%, transparent);
 }
 .cc-dtitle { font-size: 14px; font-weight: 600; margin-bottom: 3px; }
 .cc-dinstr { font-size: 13px; color: var(--t-secondary, #9ab0a8); line-height: 1.5; }
@@ -458,7 +453,7 @@
   font-size: 10px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #00e0ff;
+  color: var(--neon-cyan);
 }
 .cc-peek-text { white-space: pre-wrap; opacity: 0.85; }
 
@@ -471,15 +466,15 @@
   margin: 0 2px;
   padding: 1px 8px;
   border-radius: 6px;
-  border: 1px solid rgba(0, 224, 255, 0.3);
-  background: rgba(0, 224, 255, 0.08);
-  color: #00e0ff;
+  border: 1px solid color-mix(in srgb, var(--neon-cyan) 30%, transparent);
+  background: color-mix(in srgb, var(--neon-cyan) 8%, transparent);
+  color: var(--neon-cyan);
   font-family: "JetBrains Mono", monospace;
   font-size: 12px;
   cursor: pointer;
   transition: background 0.12s;
 }
-.cc-artifact:hover { background: rgba(0, 224, 255, 0.18); }
+.cc-artifact:hover { background: color-mix(in srgb, var(--neon-cyan) 18%, transparent); }
 .cc-artifact svg { flex: 0 0 auto; }
 
 /* inline image thumbnails (preview screenshots in-chat) */
@@ -497,7 +492,7 @@
   transition: border-color 0.12s, transform 0.12s;
 }
 .cc-thumb:hover {
-  border-color: rgba(0, 224, 255, 0.4);
+  border-color: color-mix(in srgb, var(--neon-cyan) 40%, transparent);
   transform: translateY(-1px);
 }
 .cc-thumb img {
@@ -585,9 +580,7 @@
   position: absolute;
   inset: 0;
   z-index: 20;
-  background:
-    radial-gradient(120% 90% at 50% -10%, rgba(255, 194, 75, 0.08), transparent 60%),
-    var(--glass-bg-strong, rgba(8, 13, 18, 0.92));
+  background: var(--material-transient);
   display: flex;
   flex-direction: column;
   backdrop-filter: blur(10px);

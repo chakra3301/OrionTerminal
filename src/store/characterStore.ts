@@ -30,7 +30,7 @@ type CharacterStore = Persisted & {
 
 const DEFAULT_SELECTED: string = DEFAULT_CHARACTER_ID;
 
-// Retired companion ids → their successor in the four-companion lineup.
+// Retired companion ids → their successor in the current companion lineup.
 const RETIRED: Record<string, string> = {
   "rosie-stylized": "rosie",
   "rosie-cybernetic": "rosie",

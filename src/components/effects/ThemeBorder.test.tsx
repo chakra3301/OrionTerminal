@@ -1,100 +1,149 @@
 import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-vi.mock("@/lib/db", () => ({ setAppState: vi.fn(async () => {}) }));
-vi.mock("metal-fx", async () => ({
-  ...await vi.importActual<typeof import("metal-fx")>("metal-fx"),
-  isMetalFxSupported: vi.fn(() => true), setSharedPreset: vi.fn(), setSharedPresetMode: vi.fn(), destroyInstance: vi.fn(), redrawInstance: vi.fn(),
-  createInstance: vi.fn(options => ({ ...options, canvas: options.hostCanvas, everCopied: true })),
-  updateInstance: vi.fn((instance, patch) => Object.assign(instance, patch)),
-}));
-vi.mock("border-beam", () => ({ BorderBeam: ({ children }: { children: React.ReactNode }) => <div data-beam>{children}</div> }));
-import { createInstance, isMetalFxSupported, redrawInstance, setSharedPreset } from "metal-fx";
-import { ThemeBorder } from "./ThemeBorder";
-import { useThemeExtras } from "@/store/themeExtrasStore";
+import { useThemeExtras, type ThemeExtras } from "@/store/themeExtrasStore";
 import { useThemeStore } from "@/store/themeStore";
-let host: HTMLDivElement, root: Root, mounts: number;
-function Editor() { useEffect(() => { mounts++; }, []); return <input aria-label="Editor" defaultValue="draft" />; }
-beforeEach(async () => { await import("./BorderEffect"); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; vi.clearAllMocks(); useThemeStore.getState().hydrate("liquid"); useThemeExtras.getState().hydrate(null); mounts = 0; host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); });
-const change = async (patch: Parameters<ReturnType<typeof useThemeExtras.getState>["update"]>[1]) => act(async () => { useThemeExtras.getState().update("liquid", patch); await new Promise(resolve => setTimeout(resolve, 0)); });
-it("keeps the entire decorative subtree inert and separate from the editor", async () => {
+import { ThemeBorder } from "./ThemeBorder";
+
+vi.mock("@/lib/db", () => ({ setAppState: vi.fn(async () => {}) }));
+
+let host: HTMLDivElement;
+let root: Root;
+let mounts: number;
+
+function Editor() {
+  useEffect(() => { mounts++; }, []);
+  return <input aria-label="Editor" defaultValue="draft" />;
+}
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  useThemeStore.getState().hydrate("liquid");
+  useThemeExtras.getState().hydrate(null);
+  mounts = 0;
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  vi.restoreAllMocks();
+});
+
+const change = (patch: Partial<ThemeExtras>) => act(async () => useThemeExtras.getState().update("liquid", patch));
+const layer = () => host.querySelector<HTMLDivElement>(".ot-themed-border")!;
+
+it("keeps the border inert and preserves the editor through finish changes", async () => {
   await act(async () => root.render(<div><ThemeBorder /><Editor /></div>));
+  const input = host.querySelector("input")!;
+  input.value = "unsaved work";
   await change({ border: "metal" });
-  const layer = host.querySelector(".ot-themed-border")!;
-  expect(layer.hasAttribute("inert")).toBe(true); expect(layer.getAttribute("aria-hidden")).toBe("true");
-  expect(layer.querySelector("input")).toBeNull();
+  expect(layer().hasAttribute("inert")).toBe(true);
+  expect(layer().getAttribute("aria-hidden")).toBe("true");
+  expect(layer().contains(input)).toBe(false);
+  await change({ border: "beam" });
+  await change({ border: "default" });
+  expect(layer()).toBeNull();
+  expect(host.querySelector("input")).toBe(input);
+  expect(input.value).toBe("unsaved work");
+  expect(mounts).toBe(1);
 });
-it("switches and refreshes paused finishes without remounting editor or canvas", async () => {
-  await act(async () => root.render(<div><ThemeBorder /><Editor /></div>));
-  const input = host.querySelector("input")!; input.value = "unsaved work";
-  await change({ border: "metal", animate: false });
-  const canvas = host.querySelector("canvas");
-  await change({ metalPreset: "gold" });
-  expect(host.querySelector('[data-preset="gold"]'), host.innerHTML).not.toBeNull();
-  expect(host.querySelector("canvas")).toBe(canvas);
-  await change({ border: "beam" }); await change({ border: "default" });
-  expect(host.querySelector(".ot-themed-border")).toBeNull(); expect(host.querySelector("input")).toBe(input);
-  expect(input.value).toBe("unsaved work"); expect(mounts).toBe(1);
-});
-it("keeps the Metal canvas mounted across intensity and motion changes", async () => {
-  await act(async () => root.render(<div><ThemeBorder /><Editor /></div>));
-  await change({ border: "metal", animate: false });
-  const canvas = host.querySelector("canvas");
-  await change({ strength: .35 });
-  expect(host.querySelector("canvas")).toBe(canvas);
-  expect(redrawInstance).toHaveBeenCalledWith(canvas);
-  await change({ animate: true });
-  expect(host.querySelector("canvas")).toBe(canvas); expect(mounts).toBe(1);
-});
-it("sets the material before registration can paint a first frozen frame", async () => {
+
+it("updates material and intensity in place, even with reflections disabled", async () => {
   await act(async () => root.render(<div><ThemeBorder /></div>));
-  await change({ border: "metal", metalPreset: "gold", animate: false });
-  expect(setSharedPreset).toHaveBeenCalledWith("gold", "dark");
-  expect(vi.mocked(setSharedPreset).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(createInstance).mock.invocationCallOrder[0]!);
+  await change({ border: "metal", animate: false });
+  const rim = layer();
+  expect(rim.dataset.finish).toBe("chromatic");
+  await change({ metalPreset: "gold", strength: .35 });
+  expect(rim.dataset.finish).toBe("gold");
+  expect(rim.style.getPropertyValue("--ot-border-strength")).toBe("0.35");
+  expect(rim.dataset.moving).toBe("false");
+  expect(layer()).toBe(rim);
 });
-it("never freezes an uninitialized shader while applying paused properties", async () => {
-  const original = vi.mocked(createInstance).getMockImplementation()!;
-  vi.mocked(createInstance).mockImplementation(options => ({ ...original(options), everCopied: false }));
-  try {
-    await act(async () => root.render(<div><ThemeBorder /></div>));
-    await change({ border: "metal", animate: false });
-    expect(redrawInstance).not.toHaveBeenCalled();
-    vi.mocked(createInstance).mock.results.at(-1)!.value.everCopied = true;
-    await change({ strength: .4 });
-    expect(redrawInstance).toHaveBeenCalled();
-  } finally { vi.mocked(createInstance).mockImplementation(original); }
-});
-it("does not carry Beam palette or geometry attributes into Metal", async () => {
+
+it("switches between Beam and Metal without carrying over finish-specific attributes", async () => {
   await act(async () => root.render(<div><ThemeBorder /></div>));
   await change({ border: "beam", beamSize: "line", beamPalette: "sunset" });
-  expect(host.querySelector(".ot-themed-border")?.getAttribute("data-palette")).toBe("sunset");
+  expect(layer().dataset.palette).toBe("sunset");
+  expect(layer().dataset.shape).toBe("line");
+  expect(layer().dataset.finish).toBeUndefined();
   await change({ border: "metal" });
-  const layer = host.querySelector(".ot-themed-border")!;
-  expect(layer.hasAttribute("data-palette")).toBe(false); expect(layer.hasAttribute("data-shape")).toBe(false);
-  expect(layer.querySelector("[data-beam]")).toBeNull(); expect(layer.querySelector(".ot-border-base")).toBeNull();
+  expect(layer().dataset.palette).toBeUndefined();
+  expect(layer().dataset.shape).toBeUndefined();
 });
-it("tracks radius-only changes without replacing canvas or editor", async () => {
+
+it("applies custom Beam colours in place and releases them when switching to a preset", async () => {
+  await act(async () => root.render(<div><ThemeBorder /></div>));
+  await change({ border: "beam", beamPalette: "custom", beamGlow: "#ff8240", beamHighlight: "#42dece" });
+  const rim = layer();
+  expect(rim.style.getPropertyValue("--ot-beam-color")).toBe("#ff8240");
+  expect(rim.style.getPropertyValue("--ot-beam-light")).toBe("#42dece");
+  await change({ beamPalette: "ocean" });
+  expect(layer()).toBe(rim);
+  expect(rim.style.getPropertyValue("--ot-beam-color")).toBe("");
+  expect(rim.style.getPropertyValue("--ot-beam-light")).toBe("");
+});
+
+it("tracks radius-only changes without replacing the layer or editor", async () => {
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(640);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(360);
   await act(async () => root.render(<div style={{ border: "1px solid", borderTopLeftRadius: 18 }}><ThemeBorder /><Editor /></div>));
   await change({ border: "metal" });
-  const canvas = host.querySelector("canvas");
-  expect((host.querySelector(".ot-metal-border") as HTMLElement).style.borderRadius).toBe("18px");
-  await act(async () => { (host.firstElementChild as HTMLElement).style.borderTopLeftRadius = "26px"; await new Promise(resolve => setTimeout(resolve, 0)); });
-  expect((host.querySelector(".ot-metal-border") as HTMLElement).style.borderRadius).toBe("26px");
-  expect(host.querySelector("canvas")).toBe(canvas);
-  expect((host.querySelector(".ot-themed-border") as HTMLElement).style.top).toBe("-1px"); expect(mounts).toBe(1);
+  const rim = layer();
+  expect(rim.style.borderRadius).toBe("18px");
+  await act(async () => { (host.firstElementChild as HTMLElement).style.borderTopLeftRadius = "26px"; });
+  expect(rim.style.borderRadius).toBe("26px");
+  expect(rim.style.top).toBe("-1px");
+  expect(layer()).toBe(rim);
+  expect(mounts).toBe(1);
 });
-it("falls back to a static edge without WebGL2", async () => {
-  vi.mocked(isMetalFxSupported).mockReturnValueOnce(false);
-  await act(async () => root.render(<div><ThemeBorder /><Editor /></div>));
+
+it("repositions the Metal reflection only on input or geometry changes", async () => {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  let pending: FrameRequestCallback | undefined;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => {
+    pending = callback;
+    return 1;
+  });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => { pending = undefined; });
+  const paint = () => {
+    expect(pending).toBeDefined();
+    const callback = pending!;
+    pending = undefined;
+    callback(0);
+    expect(pending).toBeUndefined();
+  };
+  await act(async () => root.render(<div style={{ left: 100 }}><ThemeBorder /></div>));
   await change({ border: "metal" });
-  expect(host.querySelector(".metal-fx-fallback")).not.toBeNull();
-  expect(createInstance).not.toHaveBeenCalled(); expect(host.querySelector("input")).not.toBeNull();
+  const rim = layer();
+  const frame = host.firstElementChild as HTMLElement;
+  vi.spyOn(rim, "getBoundingClientRect").mockImplementation(() => new DOMRect(parseFloat(frame.style.left), 100, 400, 200));
+  expect(rim.dataset.moving).toBe("true");
+
+  const light = () => rim.style.getPropertyValue("--ot-metal-light-x");
+  window.dispatchEvent(new MouseEvent("pointermove", { clientX: 170, clientY: 160 }));
+  paint();
+  const start = light();
+  window.dispatchEvent(new MouseEvent("pointermove", { clientX: 450, clientY: 160 }));
+  paint();
+  const pointerShift = light();
+  expect(pointerShift).not.toBe(start);
+  await act(async () => { frame.style.left = "165px"; });
+  paint();
+  expect(light()).not.toBe(pointerShift);
+  expect(pending).toBeUndefined();
+
+  await change({ animate: false });
+  expect(light()).toBe("");
+  window.dispatchEvent(new MouseEvent("pointermove", { clientX: 450, clientY: 160 }));
+  expect(pending).toBeUndefined();
 });
-it("zero intensity removes decoration without hiding application content", async () => {
+
+it("restores the native edge at zero intensity", async () => {
   await act(async () => root.render(<div><ThemeBorder /><Editor /></div>));
   await change({ border: "metal", strength: 0 });
-  expect(host.querySelector(".ot-themed-border")).toBeNull(); expect(host.querySelector("input")).not.toBeNull();
+  expect(layer()).toBeNull();
+  expect(host.querySelector("input")).not.toBeNull();
 });

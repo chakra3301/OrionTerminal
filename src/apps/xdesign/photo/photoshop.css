@@ -10,6 +10,7 @@
 /* Menu bar */
 .xd-photo .xd-ps-menubar { display: flex; align-items: center; gap: 2px; min-height: 30px; padding: 0 6px; border-bottom: 1px solid var(--xd-border); background: var(--xd-panel); }
 .xd-photo .xd-ps-menubar > .xd-editor-icon-button { width: 26px; height: 26px; }
+.xd-photo .xd-ps-menubar > .xd-photo-assist { flex: none; height: 26px; padding: 0 6px; color: var(--xd-accent); white-space: nowrap; }
 .xd-photo .xd-ps-menubar .xd-editor-history { gap: 0; }
 .xd-photo .xd-ps-menubar :is(.xd-editor-history, .xd-editor-panel-toggles) .xd-editor-icon-button { width: 26px; height: 26px; }
 .xd-photo .xd-ps-menubar .xd-editor-panel-toggles { padding-left: 4px; }

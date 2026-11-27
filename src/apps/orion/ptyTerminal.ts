@@ -8,15 +8,9 @@ import { ipc } from "@/lib/ipc";
 import { log } from "@/lib/log";
 import { beginLiveTerminal } from "@/apps/orion/terminalActivity";
 import { isLightTheme, useThemeStore } from "@/store/themeStore";
-import { readLightPalette } from "./editorAppearance";
+import { readEditorPalette } from "./editorAppearance";
 
 const THEME = {
-  background: "#03060a",
-  foreground: "#e6f4ec",
-  cursor: "#00e0ff",
-  cursorAccent: "#03060a",
-  selectionBackground: "rgba(0,224,255,0.25)",
-  black: "#03060a",
   red: "#ff5e5e",
   green: "#39ff88",
   yellow: "#e6ff3a",
@@ -36,11 +30,16 @@ const THEME = {
 
 function terminalTheme() {
   const theme = useThemeStore.getState().theme;
-  if (!isLightTheme(theme) && !theme.startsWith("custom:")) return THEME;
-  const p = readLightPalette();
+  const p = readEditorPalette();
+  const chrome = {
+    background: p.background, foreground: p.foreground, cursor: p.blue,
+    cursorAccent: p.background, selectionBackground: p.blue + "30",
+  };
+  if (!isLightTheme(theme) && !theme.startsWith("custom:")) {
+    return { ...THEME, ...chrome, black: p.background };
+  }
   return {
-    background: p.background, foreground: p.foreground, cursor: p.blue, cursorAccent: p.background,
-    selectionBackground: p.blue + "30", black: p.foreground, brightBlack: p.muted,
+    ...chrome, black: p.foreground, brightBlack: p.muted,
     red: p.red, brightRed: p.red, green: p.green, brightGreen: p.green,
     yellow: p.amber, brightYellow: p.amber, blue: p.blue, brightBlue: p.blue,
     magenta: p.violet, brightMagenta: p.violet, cyan: p.blue, brightCyan: p.blue,
@@ -125,7 +124,7 @@ export function attachPtyTerminal(opts: PtyTerminalOptions): PtyTerminalHandle {
   term.loadAddon(new WebLinksAddon());
   term.open(opts.container);
   const unsubscribeTheme = useThemeStore.subscribe((state, previous) => {
-    if (state.theme !== previous.theme) {
+    if (state.theme !== previous.theme || state.appearanceRevision !== previous.appearanceRevision) {
       term.options.theme = terminalTheme();
       term.options.minimumContrastRatio = isLightTheme(state.theme) ? 4.5 : 1;
     }

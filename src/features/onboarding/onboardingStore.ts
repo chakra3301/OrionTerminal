@@ -1,46 +1,16 @@
 import { create } from "zustand";
 import { getAppState, setAppState, hasAnyUserData } from "@/lib/db";
 import { log } from "@/lib/log";
-
-export type CoachStep = {
-  selector: string;
-  title: string;
-  body: string;
-};
-
-// dock → Spotlight → the three apps.
-export const COACH_STEPS: CoachStep[] = [
-  {
-    selector: ".ot-dock",
-    title: "Your dock",
-    body: "Every app lives here. Click an icon to open it as a window you can move, resize and full-screen.",
-  },
-  {
-    selector: '[data-coach="spotlight"]',
-    title: "Spotlight · ⌘K",
-    body: "One box to search apps, files and notes — and to run any command. Type “>” to search commands only.",
-  },
-  {
-    selector: '[data-coach="app-archives"]',
-    title: "Archives 47 · ⌘1",
-    body: "Your notes, journal, projects and media. Capture with ⌘⇧N; ask your whole archive with ⌘⇧A.",
-  },
-  {
-    selector: '[data-coach="app-orion"]',
-    title: "Orion · ⌘2",
-    body: "The AI code editor. Open a folder, then select code and press ⌘K to edit it inline with Claude.",
-  },
-  {
-    selector: '[data-coach="app-xdesign"]',
-    title: "XDesign · ⌘3",
-    body: "The design studio — canvas, vector, prototypes, and export-to-code. Press ⌘L any time for R.O.S.I.E.",
-  },
-];
+import { useShell } from "@/shell/store/useShell";
+import { guideSteps, type GuideId } from "./guides";
+export { COACH_STEPS, type CoachStep } from "./guides";
 
 type OnboardingState = {
   active: boolean;
   step: number;
-  start: () => void;
+  guide: GuideId;
+  windowId: string | null;
+  start: (guide?: GuideId) => void;
   next: () => void;
   prev: () => void;
   dismiss: () => void;
@@ -55,12 +25,17 @@ let autoStartTried = false;
 export const useOnboarding = create<OnboardingState>((set, get) => ({
   active: false,
   step: 0,
+  guide: 'studio',
+  windowId: null,
 
-  start: () => set({ active: true, step: 0 }),
+  start: (guide = 'studio') => {
+    const windowId = guide === 'studio' ? null : useShell.getState().openApp(guide);
+    set({ active: true, step: 0, guide, windowId });
+  },
 
   next: () => {
-    const { step } = get();
-    if (step >= COACH_STEPS.length - 1) {
+    const { step, guide } = get();
+    if (step >= guideSteps(guide).length - 1) {
       get().dismiss();
     } else {
       set({ step: step + 1 });
@@ -70,7 +45,9 @@ export const useOnboarding = create<OnboardingState>((set, get) => ({
   prev: () => set({ step: Math.max(0, get().step - 1) }),
 
   dismiss: () => {
+    const studio = get().guide === 'studio';
     set({ active: false });
+    if (!studio) return;
     void setAppState("onboarding.completed", true).catch((e) =>
       log.warn("persist onboarding.completed failed", e),
     );
@@ -88,7 +65,7 @@ export const useOnboarding = create<OnboardingState>((set, get) => ({
         await setAppState("onboarding.completed", true);
         return;
       }
-      set({ active: true, step: 0 });
+      set({ active: true, step: 0, guide: 'studio', windowId: null });
     } catch (e) {
       log.warn("onboarding auto-start check failed", e);
     }

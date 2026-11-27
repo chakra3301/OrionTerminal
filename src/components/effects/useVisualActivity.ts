@@ -24,6 +24,10 @@ function subscribe(listener: () => void) {
   };
 }
 
+export function useReducedMotion() {
+  return useSyncExternalStore(subscribe, reducedMotion, () => true);
+}
+
 export function useVisualActivity<T extends HTMLElement>(enabled = true) {
   const ref = useRef<T>(null);
   const [visible, setVisible] = useState(false);

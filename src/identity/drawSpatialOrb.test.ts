@@ -3,6 +3,7 @@ import { drawOrb, type OrbCanvas } from "@/shell/dock/orbCanvas";
 import { orbModel, particlePhysics } from "@/shell/dock/orbModel";
 import { spatialIdentity } from "./spatialIdentity";
 import { particleSurface } from "./particleSurface";
+import { reconcileFusion } from "./orbFusion";
 
 const fixture = (identity: string) => {
   const properties: Record<PropertyKey, unknown> = {};
@@ -39,4 +40,33 @@ it("freezes the complete 3D form and field under reduced motion", () => {
   expect(commands).toEqual(first);
   commands.length = 0; drawOrb(orb, 3, false);
   expect(commands).not.toEqual(first);
+});
+
+it("can render a transparent particle shell without a solid glyph or backing plate", () => {
+  const { orb, commands } = fixture("agent:portrait");
+  orb.glyph!.showGlyph = false;
+  drawOrb(orb, 2.7, false);
+  expect(commands[0]).toEqual(["clearRect", 0, 0, orb.P, orb.P]);
+  expect(commands.some(([name]) => name === "rect")).toBe(true);
+  expect(commands.some(([name]) => name === "arc" || name === "lineTo")).toBe(false);
+  expect(commands.some(([name, x, y, w, h]) => name === "fillRect" && x === 0 && y === 0 && w === orb.P && h === orb.P)).toBe(false);
+});
+
+it("deforms the parent shell and renders finite connected skill branches at different counts", () => {
+  const { orb, commands } = fixture("agent:portrait");
+  orb.glyph!.showGlyph = false;
+  drawOrb(orb, 2, false);
+  const plain = Float32Array.from(orb.glyph!.surface!.frame);
+  orb.fusion = { nodes: [], started: 0, settled: true };
+  for (const count of [1, 3, 8]) {
+    commands.length = 0;
+    reconcileFusion(orb.fusion, Array.from({ length: count }, (_, i) => ({ identity: `skill:${i}`, accent: "#ff3ea5" })), 0, true);
+    drawOrb(orb, 2, false);
+    expect(orb.glyph!.surface!.frame).not.toEqual(plain);
+    for (const node of orb.fusion.nodes) {
+      expect(node.surface.frame.every(Number.isFinite)).toBe(true);
+      expect(node.surface.buckets.flat().length).toBeGreaterThan(1000);
+    }
+    expect(commands.flat().filter((v) => typeof v === "number").every(Number.isFinite)).toBe(true);
+  }
 });
