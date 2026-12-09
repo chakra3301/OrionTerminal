@@ -1129,6 +1129,7 @@ summary:focus-visible,
   color: var(--t-secondary);
   font-size: 12px;
 }
+.ot-rosie-mark { display: block; flex: none; pointer-events: none; }
 .ot-rosie-activity-orb {
   display: block;
   flex: none;
@@ -1136,6 +1137,7 @@ summary:focus-visible,
   height: 44px;
   pointer-events: none;
 }
+.ot-rosie-activity-orb[data-reactive="true"] { pointer-events: auto; }
 @media (prefers-reduced-motion: no-preference) {
   .ot-rosie-activity[data-active="true"] .ot-rosie-activity-orb {
     animation: ot-rosie-orb-pulse 2.4s ease-in-out infinite;

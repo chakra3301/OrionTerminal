@@ -9,7 +9,7 @@ import { updatePage, useBrowser } from "./browserSession";
 
 vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => false, invoke: vi.fn() }));
 vi.mock("./BrowserHome", () => ({ BrowserHome: () => null }));
-vi.mock("@/shell/dock/RosieOrb", () => ({ RosieOrb: () => null }));
+vi.mock("@/shell/dock/RosieOrb", () => ({ RosieMark: () => null }));
 
 it("splits active WindowX Browser tools across the accent, pins and utilities without remounting", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

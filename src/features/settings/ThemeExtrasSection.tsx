@@ -1,6 +1,6 @@
 import { RotateCcw, Check } from "lucide-react";
 import { ThemeBorder } from "@/components/effects/ThemeBorder";
-import { OrionOrb } from "@/components/effects/OrionOrb";
+import { RosieMark } from "@/shell/dock/RosieOrb";
 import { THEMES, customThemeFor, useThemeStore } from "@/store/themeStore";
 import { BEAM_PALETTES, BEAM_SIZES, BORDER_STYLES, DEFAULT_THEME_EXTRAS, METAL_PRESETS, useThemeExtras } from "@/store/themeExtrasStore";
 import { SettingsColorField } from "./SettingsColorField";
@@ -31,7 +31,7 @@ export function ThemeExtrasSection() {
       <div className="ot-extras-preview-card">
         <ThemeBorder preview={settings} />
         <div className="ot-extras-preview-top"><span>{name}</span><span className="ot-extras-live"><i />Live preview</span></div>
-        <div className="ot-extras-preview-core"><OrionOrb size={48} state={!metal && settings.animate ? "thinking" : "idle"} /><div><strong>Ready when you are.</strong><span>A space that feels like you.</span></div></div>
+        <div className="ot-extras-preview-core"><RosieMark size={72} animate={!metal && settings.animate} /><div><strong>Ready when you are.</strong><span>A space that feels like you.</span></div></div>
         <div className="ot-extras-preview-footer"><span>{styleNames[settings.border]} finish</span><span>{settings.border === "default" ? "Original surface" : `${Math.round(settings.strength * 100)}% intensity`}</span></div>
       </div>
     </div>

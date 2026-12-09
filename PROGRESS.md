@@ -1,3 +1,11 @@
+## 2026-12-09 — Give Rosie’s inline orbs the Dock hover warp
+
+Branch `validation/alpha-2026-09-14`. Rosie’s inline orbs use the Dock particle spring to bend around the pointer and settle on exit. The effect responds to hover and honors Reduce Motion. Ego Browser verified the warp, release, still frame under Reduce Motion, and dragging Rosie’s panel by the header orb. TypeScript and 52 focused tests passed.
+
+## 2026-12-09 — Use Rosie’s animated orb as her mark
+
+Branch `validation/alpha-2026-09-14`. Rosie’s chat header, welcome screen, background task chip, Browser assistant, and the Appearance surface preview now use her original particle orb. The orb pauses outside the viewport and holds a still frame with Reduce Motion. Ego Browser verified movement and Reduce Motion in chat and rendered marks in the Browser, Appearance, and background task fixtures. TypeScript and 52 focused tests passed.
+
 ## 2026-12-09 — Checkpoint Orion Browser, WindowX, and Rosie
 
 Branch `validation/alpha-2026-09-14`. This commit collects Orion Browser, the shared WindowX rail and default layout, and Rosie's draggable panel with the active Studio material and a native Browser backdrop. TypeScript, 179 focused frontend tests, and six native Browser tests passed. The macOS WebKit fixture also verified backdrop styling and page input around the panel.

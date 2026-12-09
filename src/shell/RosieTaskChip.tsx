@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { StopCircle } from "lucide-react";
 import { useRosie, currentActivity } from "@/features/rosie/rosieStore";
+import { RosieMark } from "./dock/RosieOrb";
 
 /** Floating "R.O.S.I.E is working" chip. Surfaces only when a turn is
  * running AND the panel is closed — so dismissing the panel mid-task
@@ -45,7 +46,7 @@ export function RosieTaskChip() {
         onClick={openPanel}
         title="Open R.O.S.I.E"
       >
-        <div className="ot-claude-orb" style={{ width: 16, height: 16 }} />
+        <RosieMark size={24} />
         <div className="ot-rosie-task-text">
           <span className="activity">{activity}</span>
           <span className="elapsed">{formatElapsed(elapsed)}</span>

@@ -74,3 +74,40 @@ it("keeps only the orb drawing at rest and stops it when hidden or unmounted", (
   act(() => root.unmount()); expect(frames.size).toBe(0);
   root = createRoot(host);
 });
+
+it("scales the orb for inline marks and keeps the canvas still with reduced motion", () => {
+  act(() => root.render(<RosieOrb variant="activity" size={26} reduced />));
+  const canvas = host.querySelector("canvas")!;
+  const compact = vi.mocked(drawOrb).mock.lastCall![0];
+  expect(canvas.style.width).toBe("26px");
+  expect(canvas.getAttribute("aria-hidden")).toBe("true");
+  expect(canvas.dataset.reactive).toBeUndefined();
+  expect(vi.mocked(drawOrb).mock.lastCall?.slice(1)).toEqual([0, true]);
+  expect(frames.size).toBe(0);
+
+  act(() => root.render(<RosieOrb variant="activity" size={72} reduced={false} />));
+  advance(2);
+  const large = vi.mocked(drawOrb).mock.lastCall![0];
+  expect(canvas.style.width).toBe("72px");
+  expect(large.R / compact.R).toBeCloseTo(72 / 26);
+  expect(vi.mocked(drawOrb).mock.lastCall?.[2]).toBe(false);
+});
+
+it("passes local hover coordinates to the inline orb and releases them on exit", () => {
+  act(() => root.render(<RosieOrb variant="activity" size={72} reduced={false} />));
+  const canvas = host.querySelector("canvas")!;
+  vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(new DOMRect(40, 60, 72, 72));
+  const pointAtOrb = (pointerType: string) => canvas.dispatchEvent(Object.assign(
+    new MouseEvent("pointermove", { clientX: 76, clientY: 78, bubbles: true }), { pointerType },
+  ));
+
+  pointAtOrb("mouse");
+  advance(1);
+  const orb = vi.mocked(drawOrb).mock.lastCall![0];
+  expect(orb.m).toEqual({ x: orb.P / 2, y: orb.P / 4 });
+
+  canvas.dispatchEvent(new Event("pointerleave"));
+  expect(orb.m).toBeNull();
+  pointAtOrb("touch");
+  expect(orb.m).toBeNull();
+});

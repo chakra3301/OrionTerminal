@@ -1,13 +1,12 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Globe2, Plus, RotateCw, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Globe2, Plus, RotateCw, X } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { BrandMark } from "@/components/BrandMark";
-import { useVisualActivity } from "@/components/effects/useVisualActivity";
 import { WindowChrome } from "@/shell/WindowChrome";
 import { WindowOcclusionContext } from "@/shell/WindowOcclusionContext";
 import { WindowXActionsContext } from "@/shell/WindowXActionsContext";
-import { RosieOrb } from "@/shell/dock/RosieOrb";
+import { RosieMark } from "@/shell/dock/RosieOrb";
 import { useShell } from "@/shell/store/useShell";
 import { toast } from "@/store/toastStore";
 import { appRegistry } from "@/plugins/appRegistry";
@@ -184,6 +183,7 @@ function useNativePage(tab: Tab | undefined, pageView: React.RefObject<HTMLDivEl
 }
 
 function BrowserTaskPanel({ tab, task }: { tab?: Tab; task: BrowserTask | null }) {
+  const occluded = useContext(WindowOcclusionContext);
   const [brief, setBrief] = useState("");
   const [visual, setVisual] = useState(false);
   const [saved, setSaved] = useState("");
@@ -213,7 +213,7 @@ function BrowserTaskPanel({ tab, task }: { tab?: Tab; task: BrowserTask | null }
   }
 
   return <aside className="orion-browser-assist" aria-label="Rosie browser task">
-    <header><Sparkles size={16} /><strong>Rosie</strong>
+    <header><RosieMark size={24} animate={!occluded} /><strong>Rosie</strong>
       {running && <button type="button" className="ui-button" onClick={() => void stopBrowserTask().catch(report)}>Take over</button>}
     </header>
     <div className="orion-browser-task-content">
@@ -251,11 +251,10 @@ function BrowserTaskPanel({ tab, task }: { tab?: Tab; task: BrowserTask | null }
 
 function BrowserRosieButton({ expanded, toggle }: { expanded: boolean; toggle: () => void }) {
   const occluded = useContext(WindowOcclusionContext);
-  const { ref, active } = useVisualActivity<HTMLButtonElement>(!occluded);
-  return <button ref={ref} className="orion-browser-icon orion-browser-rosie" type="button" title="Rosie"
+  return <button className="orion-browser-icon orion-browser-rosie" type="button" title="Rosie"
     aria-label="Rosie browser assistant" aria-expanded={expanded}
     onClick={toggle}>
-    <RosieOrb variant="activity" reduced={!active} />
+    <RosieMark size={34} animate={!occluded} />
   </button>;
 }
 

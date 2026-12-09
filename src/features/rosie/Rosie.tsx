@@ -29,9 +29,8 @@ import { useAssistantDrag, type AssistantPosition } from "@/lib/useAssistantDrag
 import { ModelCapabilities, ModelSelect } from "@/components/ModelSelect";
 import { useContextMenu } from "@/components/ContextMenu";
 import { ThemeBorder } from "@/components/effects/ThemeBorder";
-import { OrionOrb } from "@/components/effects/OrionOrb";
 import { useVisualActivity } from "@/components/effects/useVisualActivity";
-import { RosieOrb } from "@/shell/dock/RosieOrb";
+import { RosieMark, RosieOrb } from "@/shell/dock/RosieOrb";
 import { SharedMemoryPanel, useSharedMemoryPanel } from "@/features/memory/SharedMemoryPanel";
 import { useAgentFollowUp } from "@/features/agents/useAgentFollowUp";
 import { AgentFollowUpNotice } from "@/features/agents/AgentFollowUpNotice";
@@ -906,7 +905,7 @@ export function Rosie() {
         <ThemeBorder />
         <div className="ot-rosie-head">
           <div className="ot-rosie-id" role="group" aria-label="Move Rosie chat window" {...drag}>
-            <OrionOrb size={22} />
+            <RosieMark size={26} />
             <div className="ot-rosie-title">
               <div className="primary">R.O.S.I.E</div>
               <div className="secondary">recursive oracle · sentient interface entity</div>
@@ -972,7 +971,7 @@ export function Rosie() {
         <div className="ot-rosie-body" ref={scrollRef}>
           {visibleMessages.length === 0 && (
             <div className="ot-rosie-empty">
-              <OrionOrb size={64} />
+              <RosieMark size={72} />
               <div className="title">Ready when you are.</div>
               <div className="subtitle">
                 Choose a connected model, then ask for help with your apps,
