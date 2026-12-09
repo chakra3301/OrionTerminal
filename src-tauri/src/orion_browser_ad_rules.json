@@ -1,0 +1,18 @@
+[
+  {"trigger":{"url-filter":"^https?://([^/:]+\\.)?doubleclick\\.net[/:]","load-type":["third-party"]},"action":{"type":"block"}},
+  {"trigger":{"url-filter":"^https?://([^/:]+\\.)?googlesyndication\\.com[/:]","load-type":["third-party"]},"action":{"type":"block"}},
+  {"trigger":{"url-filter":"^https?://([^/:]+\\.)?googletagservices\\.com[/:]","load-type":["third-party"]},"action":{"type":"block"}},
+  {"trigger":{"url-filter":"^https?://([^/:]+\\.)?adnxs\\.com[/:]","load-type":["third-party"]},"action":{"type":"block"}},
+  {"trigger":{"url-filter":"^https?://([^/:]+\\.)?adsrvr\\.org[/:]","load-type":["third-party"]},"action":{"type":"block"}},
+  {"trigger":{"url-filter":"^https?://([^/:]+\\.)?criteo\\.com[/:]","load-type":["third-party"]},"action":{"type":"block"}},
+  {"trigger":{"url-filter":"^https?://([^/:]+\\.)?criteo\\.net[/:]","load-type":["third-party"]},"action":{"type":"block"}},
+  {"trigger":{"url-filter":"^https?://([^/:]+\\.)?rubiconproject\\.com[/:]","load-type":["third-party"]},"action":{"type":"block"}},
+  {"trigger":{"url-filter":"^https?://([^/:]+\\.)?pubmatic\\.com[/:]","load-type":["third-party"]},"action":{"type":"block"}},
+  {"trigger":{"url-filter":"^https?://([^/:]+\\.)?openx\\.net[/:]","load-type":["third-party"]},"action":{"type":"block"}},
+  {"trigger":{"url-filter":"^https?://([^/:]+\\.)?casalemedia\\.com[/:]","load-type":["third-party"]},"action":{"type":"block"}},
+  {"trigger":{"url-filter":"^https?://([^/:]+\\.)?smartadserver\\.com[/:]","load-type":["third-party"]},"action":{"type":"block"}},
+  {"trigger":{"url-filter":"^https?://([^/:]+\\.)?advertising\\.com[/:]","load-type":["third-party"]},"action":{"type":"block"}},
+  {"trigger":{"url-filter":"^https?://([^/:]+\\.)?adform\\.net[/:]","load-type":["third-party"]},"action":{"type":"block"}},
+  {"trigger":{"url-filter":"^https?://([^/:]+\\.)?yieldmo\\.com[/:]","load-type":["third-party"]},"action":{"type":"block"}},
+  {"trigger":{"url-filter":".*","resource-type":["top-document"],"load-context":["top-frame"]},"action":{"type":"ignore-previous-rules"}}
+]

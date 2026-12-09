@@ -140,7 +140,7 @@ describe("plugin enablement persistence", () => {
 
   it("activates only the core apps for the persisted first-install defaults", () => {
     usePluginManager.getState().hydrate({ version: 1, disabled: [BUILTIN_APP_PLUGIN_IDS.hermes, BUILTIN_APP_PLUGIN_IDS.command, BUILTIN_APP_PLUGIN_IDS.incubator] });
-    expect(appRegistry.list().map(app => app.id).sort()).toEqual(["archives", "orion", "xdesign"]);
+    expect(appRegistry.list().map(app => app.id).sort()).toEqual(["archives", "browser", "orion", "xdesign"]);
     expect(registry.has("app.openHermes")).toBe(false);
     expect(registry.has("app.openCommandCenter")).toBe(false);
   });

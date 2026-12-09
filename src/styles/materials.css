@@ -90,14 +90,14 @@
 
 /* These are chrome adapters, not class-name patterns or descendant injections. */
 :root:is([data-theme="liquid"], [data-color-mode="light"], [data-custom-surface]) body :is(
-  .ot-window, .ot-menubar, .cp-surface, .ot-welcome-card, .ot-rosie-panel
+  .ot-window, .ot-menubar, .cp-surface, .ot-welcome-card
 ) {
   background: var(--material-shell);
   backdrop-filter: var(--material-backdrop);
   -webkit-backdrop-filter: var(--material-backdrop);
 }
 :root:is([data-theme="liquid"], [data-color-mode="light"], [data-custom-surface]) body :is(
-  .ot-window, .cp-surface, .ot-welcome-card, .ot-rosie-panel,
+  .ot-window, .cp-surface, .ot-welcome-card,
   .ot-spotlight, .ot-prompt-card
 ):not(:has(> .ot-themed-border)) {
   border-color: var(--material-rim);
@@ -176,6 +176,17 @@
   background: color-mix(in srgb, var(--material-shell) 60%, var(--work-raised));
   backdrop-filter: var(--material-backdrop);
   -webkit-backdrop-filter: var(--material-backdrop);
+}
+.ot-rosie-panel {
+  background: color-mix(in srgb, var(--material-shell) 70%, var(--work-panel));
+  backdrop-filter: var(--material-backdrop);
+  -webkit-backdrop-filter: var(--material-backdrop);
+}
+:root.ot-reduce-glass .ot-rosie-panel {
+  background: var(--work-panel);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .ot-rosie-panel { background: var(--work-panel); }
 }
 :root[data-theme="liquid"] body :is(.ot-spotlight-overlay, .ot-prompt-overlay) {
   background: #0006;

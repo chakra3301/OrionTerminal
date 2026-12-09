@@ -71,6 +71,14 @@ describe("shared material contract", () => {
     expect(values["--material-popup-backdrop"]).toBe("none");
   });
 
+  it("gives Rosie the active theme's surface and backdrop", () => {
+    const panel = declarations(ruleFor(".ot-rosie-panel"));
+    expect(panel.background).toContain("var(--material-shell)");
+    expect(panel["backdrop-filter"]).toBe("var(--material-backdrop)");
+    expect(panel["-webkit-backdrop-filter"]).toBe(panel["backdrop-filter"]);
+    expect(declarations(ruleFor(":root.ot-reduce-glass .ot-rosie-panel")).background).toBe("var(--work-panel)");
+  });
+
   it("uses a same-specificity positive OS override for Liquid", () => {
     let found = false;
     materials.walkAtRules("media", media => {

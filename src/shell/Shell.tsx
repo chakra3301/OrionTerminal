@@ -5,6 +5,12 @@ import { Wallpaper } from "@/shell/Wallpaper";
 import { MenuBar } from "@/shell/MenuBar";
 import { Dock } from "@/shell/Dock";
 import { WindowFrame } from "@/shell/WindowFrame";
+import { WindowChrome } from "@/shell/WindowChrome";
+import { WindowXActionsContext } from "@/shell/WindowXActionsContext";
+import { WindowControlButtons, WindowControls } from "@/shell/WindowControls";
+import { useStudioWindowChrome } from "@/shell/useStudioWindowChrome";
+import { useStudioLayout } from "@/shell/store/studioLayout";
+import "./windowX.css";
 import { FullscreenNav } from "@/shell/FullscreenNav";
 import { Spotlight } from "@/shell/Spotlight";
 import { MonitorWidget } from "@/shell/MonitorWidget";
@@ -78,6 +84,16 @@ export function Shell() {
   const focusedId = useShell((s) => s.focusedWindowId);
   const apps = useAppDescriptors();
   const appById = new Map(apps.map((app) => [app.id, app]));
+  const layout = useStudioLayout((s) => s.layout);
+  const inWindowX = layout === "windowx";
+  const [accentHost, setAccentHost] = useState<HTMLDivElement | null>(null);
+  const [pinsHost, setPinsHost] = useState<HTMLDivElement | null>(null);
+  const [utilitiesHost, setUtilitiesHost] = useState<HTMLDivElement | null>(null);
+  const actionHosts = accentHost && pinsHost && utilitiesHost
+    ? { accent: accentHost, pins: pinsHost, utilities: utilitiesHost }
+    : null;
+  const nativeChrome = useStudioWindowChrome(inWindowX);
+  const active = windows.find((w) => w.id === focusedId && !w.minimized && appById.has(w.app));
   useProactiveCompanion();
 
   // Prefetch the ROSIE chunk once boot has settled so the first ⌘⇧K /
@@ -90,52 +106,79 @@ export function Shell() {
   return (
     <>
       <RecoveryPanel />
-      <Wallpaper />
-      <MenuBar />
-      <WelcomeOverlay />
-      <div className="ot-windows-layer">
-        {windows.map((w) => {
-          if (w.minimized) return null;
-          const descriptor = appById.get(w.app);
-          if (!descriptor) return null;
-          // A maximized window fills the canvas, so any window stacked below it
-          // (lower z) is fully hidden. Skip its paint/layout via the body's
-          // content-visibility while keeping its React tree (pty/editor state)
-          // mounted and alive. Never true for a partially-covered window —
-          // only a *maximized* window above qualifies.
-          const occluded = windows.some(
-            (o) =>
-              (o.maximized || o.fullscreen) &&
-              !o.minimized &&
-              o.id !== w.id &&
-              o.z > w.z,
-          );
-          return (
-            <WindowFrame
-              key={w.id}
-              window={w}
-              focused={focusedId === w.id}
-              occluded={occluded}
-              title={descriptor.window.title}
-              subtitle={descriptor.window.subtitle}
-              statusInTitle={w.app === "archives"}
-            >
-              <ErrorBoundary label={descriptor.window.title} compact>
-                <AppBody descriptor={descriptor} />
-              </ErrorBoundary>
-            </WindowFrame>
-          );
-        })}
+      {!inWindowX && <><Wallpaper /><MenuBar /><WelcomeOverlay /></>}
+      <div className="ot-studio-workspace" data-layout={layout}
+        data-native-chrome={nativeChrome ? "custom" : undefined} onMouseDown={nativeChrome?.drag}>
+        {inWindowX && (
+          <WindowChrome className="ot-windowx-chrome" label="WindowX workspace" rail={
+            <aside className="ot-windowx-rail" aria-label="Studio rail">
+              <div className="ot-windowx-controls">
+                {nativeChrome
+                  ? <WindowControlButtons windowLabel="Orion Studio" actions={nativeChrome.actions} />
+                  : active && <WindowControls window={active} fixedWorkspace
+                    windowLabel={active.app === "browser" ? "browser window" : "workspace"}
+                    onClose={active.app === "browser" ? () => useShell.getState().closeWindow(active.id) : undefined} />}
+              </div>
+              <div className="ot-windowx-accent" ref={setAccentHost}>
+                <span className="ot-window-accent-strip" aria-hidden="true">
+                  <span className="ot-windowx-accent-elbow" />
+                </span>
+              </div>
+              <Dock placement="rail" />
+              <div className="ot-windowx-app-pins" ref={setPinsHost} />
+              <span className="ot-window-rail-slit" aria-hidden="true" />
+              <div className="ot-windowx-app-actions" ref={setUtilitiesHost} />
+            </aside>
+          }>
+            {!active && <>
+              {nativeChrome && <div className="ot-windowx-empty-drag" data-window-drag />}
+              <div className="ot-windowx-empty">
+                <span>Orion Studio</span>
+                <p>Choose an app from the rail to open a workspace.</p>
+              </div>
+            </>}
+          </WindowChrome>
+        )}
+        <div className="ot-windows-layer">
+          {windows.map((w) => {
+            if (w.minimized) return null;
+            const descriptor = appById.get(w.app);
+            if (!descriptor) return null;
+            // Preserve each keyed app (including its editor/pty) across layout
+            // changes. Only fully covered OS windows or inactive WindowX apps
+            // are occluded; the native Browser also consumes this signal.
+            const occluded = inWindowX ? w.id !== active?.id : windows.some(
+              (o) => (o.maximized || o.fullscreen) && !o.minimized && o.id !== w.id && o.z > w.z,
+            );
+            return (
+              <WindowFrame
+                key={w.id}
+                window={w}
+                focused={focusedId === w.id}
+                occluded={occluded}
+                mode={inWindowX ? "workspace" : "floating"}
+                title={descriptor.window.title}
+                subtitle={descriptor.window.subtitle}
+                statusInTitle={w.app === "archives"}
+              >
+                <WindowXActionsContext.Provider value={inWindowX ? (w.id === active?.id ? actionHosts : null) : undefined}>
+                  <ErrorBoundary label={descriptor.window.title} compact>
+                    <AppBody descriptor={descriptor} />
+                  </ErrorBoundary>
+                </WindowXActionsContext.Provider>
+              </WindowFrame>
+            );
+          })}
+        </div>
       </div>
-      <FullscreenNav />
-      <Dock />
+      {!inWindowX && <><FullscreenNav /><Dock /></>}
       <Spotlight />
       <PromptModalHost />
       <ConfirmModalHost />
       <ToastHost />
       <PluginOverlays />
       <CommunityPluginRuntimeHost />
-      <MonitorWidget />
+      {!inWindowX && <MonitorWidget />}
       <ErrorBoundary label="R.O.S.I.E" compact>
         <RosieMount />
       </ErrorBoundary>

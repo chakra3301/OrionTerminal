@@ -35,6 +35,9 @@ export type AppStateKey =
   | "terminal_height"
   | "today.weekRead"
   | "shell.windows"
+  | "browser.session"
+  | "browser.home"
+  | "browser.pins"
   | "wallpaper"
   | "characters"
   | "preview"
@@ -53,6 +56,7 @@ export type AppStateKey =
   | `xdesign.fx.${string}`
   | `xdesign.fxThread.${string}.${string}`
   | "shell.focusedWindowId"
+  | "shell.layout"
   | "rosie.ttsEnabled"
   | "rosie.activeThread"
   | "rosie.sharedMemory"

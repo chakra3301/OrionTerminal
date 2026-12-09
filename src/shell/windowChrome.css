@@ -1,0 +1,204 @@
+:root {
+  --window-rail-icon-width: 28px;
+  --window-accent-hit-width: 14px;
+  --window-rail-rest-width: calc(var(--window-rail-icon-width) + var(--window-accent-hit-width));
+}
+
+@property --window-accent-growth {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+.ot-window[data-window-app] {
+  --window-accent-growth: 0px;
+  --window-rail-travel: min(var(--window-accent-growth), var(--window-rail-room, 0px));
+}
+:is(.ot-window[data-window-app], .ot-windowx-chrome):has(.ot-window-accent-strip:focus-visible, .ot-window-accent-strip[aria-expanded="true"]) { --window-accent-growth: 10px; }
+@media (hover: hover) and (pointer: fine) {
+  :is(.ot-window[data-window-app], .ot-windowx-chrome):has(.ot-window-accent-strip:hover) { --window-accent-growth: 10px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.ot-window[data-window-app], .ot-windowx-chrome) { transition: --window-accent-growth 140ms ease; }
+}
+
+.ot-window-chrome {
+  --window-frame-inset: 2px;
+  --window-rail-utility-height: 32px;
+  --window-accent-stroke: calc(4px + var(--window-accent-growth, 0px));
+  --window-accent-glow: color-mix(in srgb, var(--ui-accent) 30%, transparent);
+  --window-accent-shaded: color-mix(in srgb, var(--ui-accent) 62%, black);
+  --window-accent-shadow-width: 3px;
+  --window-accent-shadow-fade: color-mix(in srgb, var(--window-accent-shaded) 35%, var(--ui-accent));
+  /* The window gains exactly as much width as this column, keeping the workspace anchored. */
+  --window-rail-width: calc(var(--window-rail-rest-width) + var(--window-rail-travel, 0px));
+  --window-surface-radius: 16px;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: grid;
+  grid-template-columns: var(--window-rail-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  padding-block: var(--window-frame-inset);
+  padding-inline-end: var(--window-frame-inset);
+  overflow: hidden;
+}
+:root[data-theme] body .ot-window[data-window-app]:not(.fullscreen) {
+  border-radius: 0;
+  border-color: transparent;
+}
+.ot-window[data-window-app]:has(> .ot-rh.n) [data-window-drag] { cursor: grab; }
+.ot-window-chrome > .ot-window-frame-material {
+  --frame-end: calc(100% - var(--window-frame-inset));
+  --frame-radius: var(--window-surface-radius);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px var(--dock-rim);
+  /* Keep the frosted material out of the workspace, even when the content is translucent. */
+  clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+    var(--window-rail-width) var(--window-frame-inset), var(--frame-end) var(--window-frame-inset),
+    var(--frame-end) var(--frame-end), var(--window-rail-width) var(--frame-end),
+    var(--window-rail-width) var(--window-frame-inset));
+}
+@supports (clip-path: shape(evenodd from 0 0, hline to 100%, close)) {
+  .ot-window-chrome > .ot-window-frame-material {
+    --frame-curve-start: calc(var(--window-rail-width) + var(--frame-radius));
+    --frame-curve-top: calc(var(--window-frame-inset) + var(--frame-radius));
+    --frame-curve-end: calc(var(--frame-end) - var(--frame-radius));
+    clip-path: shape(evenodd from 0 0, hline to 100%, vline to 100%, hline to 0, close,
+      move to var(--frame-curve-start) var(--window-frame-inset),
+      hline to var(--frame-curve-end),
+      arc to var(--frame-end) var(--frame-curve-top) of var(--frame-radius) cw,
+      vline to var(--frame-curve-end),
+      arc to var(--frame-curve-end) var(--frame-end) of var(--frame-radius) cw,
+      hline to var(--frame-curve-start),
+      arc to var(--window-rail-width) var(--frame-curve-end) of var(--frame-radius) cw,
+      var(--window-frame-inner-edge, vline to var(--frame-curve-top)),
+      arc to var(--frame-curve-start) var(--window-frame-inset) of var(--frame-radius) cw, close);
+  }
+}
+.ot-window[data-window-app]:has(> .ot-themed-border) .ot-window-frame-material { box-shadow: none; }
+.ot-window-surface {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--window-surface-radius);
+}
+
+.ot-window-rail {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: var(--window-rail-icon-width) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr)
+    calc(3 * var(--window-rail-utility-height) + var(--space-3) + 3 * var(--space-1));
+  min-height: 0;
+  margin-block: calc(-1 * var(--window-frame-inset));
+}
+.ot-window-accent-strip {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-column: 2;
+  grid-row: 1 / -1;
+  place-items: center;
+  margin-block: var(--window-frame-inset);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ui-on-accent);
+}
+button.ot-window-accent-strip { cursor: pointer; }
+.ot-window-accent-strip::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: calc(-1 * var(--window-surface-radius));
+  box-sizing: content-box;
+  inline-size: var(--window-surface-radius);
+  content: "";
+  border-inline-start: var(--window-accent-stroke) solid var(--ui-accent);
+  border-start-start-radius: calc(var(--window-surface-radius) + var(--window-accent-stroke)) var(--window-surface-radius);
+  border-end-start-radius: calc(var(--window-surface-radius) + var(--window-accent-stroke)) var(--window-surface-radius);
+  filter: drop-shadow(-2px 0 3px var(--window-accent-glow));
+  pointer-events: none;
+}
+.ot-window-accent-strip::after {
+  content: "";
+  position: absolute;
+  inset-block: var(--window-surface-radius);
+  /* The frosted frame shades only the edge of the accent that sits beneath it. */
+  inset-inline-start: calc(100% - var(--window-accent-stroke));
+  inline-size: var(--window-accent-shadow-width);
+  background: linear-gradient(90deg, var(--window-accent-shaded), var(--window-accent-shadow-fade) 55%, transparent);
+  mask-image: linear-gradient(transparent, #000 8px, #000 calc(100% - 8px), transparent);
+  pointer-events: none;
+}
+.ot-window-accent-strip > svg { position: relative; z-index: 1; justify-self: end; margin-inline-end: 2px; opacity: 0; pointer-events: none; }
+.ot-window-accent-strip:is(:focus-visible, [aria-expanded="true"]) > svg { opacity: 1; }
+.ot-window-accent-strip:focus-visible { outline: 1px solid currentColor; outline-offset: -3px; }
+@media (hover: hover) and (pointer: fine) {
+  .ot-window-accent-strip:hover > svg { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ot-window-accent-strip > svg { transition: opacity 100ms ease; }
+}
+.ot-window-rail > .ot-window-controls { grid-area: 1 / 1; }
+
+.ot-window-rail-slit {
+  --window-slit-overlap: 1px;
+  --window-slit-mouth: calc(100% - var(--window-slit-overlap));
+  --window-slit-clip: polygon(0 44.5%, calc(var(--window-slit-mouth) - 11px) 44.5%,
+    calc(var(--window-slit-mouth) - 3px) 32%, var(--window-slit-mouth) 0, 100% 0,
+    100% 100%, var(--window-slit-mouth) 100%, calc(var(--window-slit-mouth) - 3px) 68%,
+    calc(var(--window-slit-mouth) - 11px) 55.5%, 0 55.5%);
+  position: absolute;
+  grid-area: 3 / 1 / 4 / 2;
+  inset-block-start: 0;
+  inset-inline-start: var(--space-1);
+  inset-inline-end: var(--window-slit-end,
+    calc(var(--window-accent-stroke) - var(--window-accent-hit-width) - var(--window-rail-travel, 0px) - var(--window-slit-overlap)));
+  block-size: 9px;
+  filter: drop-shadow(0 0 2px var(--window-accent-glow));
+  pointer-events: none;
+}
+@supports (clip-path: shape(from 0 0, line to 100% 100%, close)) {
+  .ot-window-rail-slit {
+    --window-slit-clip: shape(from 0 44.5%,
+      hline to calc(var(--window-slit-mouth) - 11px),
+      curve to var(--window-slit-mouth) 0 with calc(var(--window-slit-mouth) - 1px) 44.5% / var(--window-slit-mouth) 24%,
+      hline to 100%, vline to 100%, hline to var(--window-slit-mouth),
+      curve to calc(var(--window-slit-mouth) - 11px) 55.5% with var(--window-slit-mouth) 76% / calc(var(--window-slit-mouth) - 1px) 55.5%,
+      hline to 0, close);
+  }
+}
+.ot-window-rail-slit::before,
+.ot-window-rail-slit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  clip-path: var(--window-slit-clip);
+}
+.ot-window-rail-slit::before {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ui-accent) 25%, var(--work-line-strong)),
+    var(--ui-accent) var(--window-slit-mouth));
+}
+:is(.ot-window-rail:has(> .ot-window-accent-strip), .ot-windowx-rail) > .ot-window-rail-slit {
+  /* Span the entire strip shadow so it can follow the opening instead of crossing it. */
+  --window-slit-overlap: calc(var(--window-accent-shadow-width) + 1px);
+  z-index: 2;
+}
+:is(.ot-window-rail:has(> .ot-window-accent-strip), .ot-windowx-rail) > .ot-window-rail-slit::after {
+  background:
+    linear-gradient(90deg, transparent calc(var(--window-slit-mouth) - 6px),
+      var(--window-accent-shaded) var(--window-slit-mouth),
+      var(--window-accent-shadow-fade) calc(var(--window-slit-mouth) + var(--window-accent-shadow-width) * .55),
+      transparent calc(100% - 1px));
+  mask-image: linear-gradient(#000 1px, transparent 44% 56%, #000 calc(100% - 1px));
+}

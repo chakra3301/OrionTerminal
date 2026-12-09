@@ -4,7 +4,7 @@ import { codeTaskIntent } from "./codeTaskIntent";
 import { empTaskIntent } from "./empTaskIntent";
 import { fxTaskIntent } from "./fxTaskIntent";
 import { scheduledResearchIntent } from "./scheduledResearchIntent";
-import { matchingRosieCommands, ROSIE_COMMANDS, rosieCommandGuide } from "./slashCommands";
+import { browserCommand, matchingRosieCommands, ROSIE_COMMANDS, rosieCommandGuide } from "./slashCommands";
 import { websiteBrief, websiteRevisionBrief } from "./websiteIntent";
 
 describe("Rosie slash commands", () => {
@@ -16,6 +16,8 @@ describe("Rosie slash commands", () => {
     expect(rosieCommandGuide(" /Help ")).toBe("help");
     expect(rosieCommandGuide("/commands")).toBe("commands");
     expect(rosieCommandGuide("/help wanted")).toBeNull();
+    expect(browserCommand(" /Browse Find links ")).toBe("Find links");
+    expect(browserCommand("/browser")).toBeNull();
   });
 
   it("documents syntax accepted by each existing workflow", () => {
@@ -23,6 +25,7 @@ describe("Rosie slash commands", () => {
       ["/fx", fxTaskIntent], ["/code", codeTaskIntent], ["/archives", archivesIntent],
       ["/research-code", codeTaskIntent], ["/emp", empTaskIntent], ["/website", websiteBrief],
       ["/revise", websiteRevisionBrief], ["/schedule", scheduledResearchIntent],
+      ["/browse", browserCommand],
     ]);
     for (const command of ROSIE_COMMANDS) {
       if (rosieCommandGuide(command.name)) continue;

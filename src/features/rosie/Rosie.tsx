@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
@@ -25,6 +25,7 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { useModelPrefs } from "@/store/modelPrefsStore";
 import { prettyToolName, formatToolResult } from "@/lib/toolFormat";
 import { useFileDropZone } from "@/lib/fileDrop";
+import { useAssistantDrag, type AssistantPosition } from "@/lib/useAssistantDrag";
 import { ModelCapabilities, ModelSelect } from "@/components/ModelSelect";
 import { useContextMenu } from "@/components/ContextMenu";
 import { ThemeBorder } from "@/components/effects/ThemeBorder";
@@ -612,6 +613,14 @@ function DiagnosticStrip() {
   );
 }
 
+function fitToViewport(position: AssistantPosition, panel: HTMLDivElement): AssistantPosition {
+  const { width, height } = panel.getBoundingClientRect();
+  return {
+    left: Math.max(0, Math.min(position.left, window.innerWidth - width)),
+    top: Math.max(0, Math.min(position.top, window.innerHeight - height)),
+  };
+}
+
 export function Rosie() {
   const open = useRosie((s) => s.open);
   const close = useRosie((s) => s.closePanel);
@@ -665,6 +674,28 @@ export function Rosie() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const inputWrapRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<AssistantPosition>();
+  const drag = useAssistantDrag(panelRef, setPosition, fitToViewport);
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!open || !panel) return;
+    const keepVisible = () => {
+      if (!panel.style.left) return;
+      const { left, top } = panel.getBoundingClientRect();
+      const next = fitToViewport({ left, top }, panel);
+      if (left !== next.left || top !== next.top) setPosition(next);
+    };
+    keepVisible();
+    const observer = new ResizeObserver(keepVisible);
+    observer.observe(panel);
+    window.addEventListener("resize", keepVisible);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", keepVisible);
+    };
+  }, [open]);
 
   useEffect(() => { setCommandGuide(null); }, [open, threadId]);
 
@@ -871,10 +902,10 @@ export function Rosie() {
 
   return (
     <div className="ot-rosie-overlay">
-      <div className="ot-rosie-panel">
+      <div ref={panelRef} className="ot-rosie-panel" style={position}>
         <ThemeBorder />
         <div className="ot-rosie-head">
-          <div className="ot-rosie-id">
+          <div className="ot-rosie-id" role="group" aria-label="Move Rosie chat window" {...drag}>
             <OrionOrb size={22} />
             <div className="ot-rosie-title">
               <div className="primary">R.O.S.I.E</div>

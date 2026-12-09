@@ -61,6 +61,7 @@ import { useAuth } from "@/features/auth/authStore";
 import { LockScreen } from "@/features/auth/LockScreen";
 import { useWelcomePreview } from "@/features/welcome/welcomePreviewStore";
 import { useShell, type WindowState } from "@/shell/store/useShell";
+import { useStudioLayout } from "@/shell/store/studioLayout";
 import { loadOrionPluginData } from "@/apps/orion/pluginContributions";
 
 const WelcomeFlow = lazy(() => import("@/features/welcome/WelcomeFlow").then(m => ({ default: m.WelcomeFlow })));
@@ -84,6 +85,7 @@ async function hydrate() {
     customThemes,
     appConfigs,
     pluginState,
+    studioLayout,
   ] = await Promise.all([
     getAppState<string>("theme"),
     getAppState<{ width: number; height: number }>("window_size"),
@@ -98,8 +100,10 @@ async function hydrate() {
     getAppState<unknown>("custom_themes", true).catch(() => undefined),
     getAppState<AppConfigsPersist>("appconfig"),
     getAppState<PluginEnablementV1>("plugins.state"),
+    getAppState("shell.layout").catch(() => null),
   ]);
 
+  useStudioLayout.getState().hydrate(studioLayout);
   useThemeStore.getState().hydrateCustom(customThemes);
   useThemeStore.getState().hydrate(theme ?? null);
   useThemeStore.getState().hydrateGlass(reduceGlass);
@@ -216,23 +220,33 @@ async function hydrate() {
 function useWindowSizePersistence() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let disposed = false;
+    let revision = 0;
     let unlisten: (() => void) | null = null;
 
     (async () => {
       const win = getCurrentWindow();
-      unlisten = await win.onResized(({ payload }) => {
+      const stop = await win.onResized(({ payload }) => {
+        const id = ++revision;
         if (timer) clearTimeout(timer);
         timer = setTimeout(() => {
-          const factor = window.devicePixelRatio || 1;
-          void setAppState("window_size", {
-            width: Math.round(payload.width / factor),
-            height: Math.round(payload.height / factor),
-          });
+          void Promise.all([win.isMaximized(), win.isFullscreen()])
+            .then(([maximized, fullscreen]) => {
+              if (disposed || id !== revision || maximized || fullscreen) return;
+              const factor = window.devicePixelRatio || 1;
+              return setAppState("window_size", {
+                width: Math.round(payload.width / factor),
+                height: Math.round(payload.height / factor),
+              });
+            }).catch((err) => log.warn("failed to save window size", err));
         }, 400);
       });
+      if (disposed) stop();
+      else unlisten = stop;
     })().catch((err) => log.warn("window listener failed", err));
 
     return () => {
+      disposed = true;
       if (timer) clearTimeout(timer);
       unlisten?.();
     };

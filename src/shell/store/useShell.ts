@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { ulid } from "ulid";
 import { appRegistry, type AppId } from "@/plugins/appRegistry";
+import { useStudioLayout } from "./studioLayout";
 
 export type { AppId } from "@/plugins/appRegistry";
 
@@ -53,6 +54,16 @@ type ShellState = {
     focusedWindowId: string | null,
   ) => boolean;
 };
+
+function visibleFocus(windows: WindowState[], id: string | null): string | null {
+  let top: WindowState | null = null;
+  for (const w of windows) {
+    if (w.minimized) continue;
+    if (w.id === id) return id;
+    if (!top || w.z > top.z) top = w;
+  }
+  return top?.id ?? null;
+}
 
 function clampY(y: number): number {
   return Math.max(40, y);
@@ -117,28 +128,19 @@ export const useShell = create<ShellState>((set, get) => ({
   closeWindow: (id) => {
     set((s) => {
       const next = s.windows.filter((w) => w.id !== id);
-      const focused = s.focusedWindowId === id
-        ? next.length > 0
-          ? next.reduce((a, b) => (b.z > a.z ? b : a)).id
-          : null
-        : s.focusedWindowId;
-      return { windows: next, focusedWindowId: focused };
+      return { windows: next, focusedWindowId: visibleFocus(next, s.focusedWindowId) };
     });
   },
 
   minimizeWindow: (id) => {
     set((s) => {
       const next = s.windows.map((w) => (w.id === id ? { ...w, minimized: true } : w));
-      const focused = s.focusedWindowId === id
-        ? next
-            .filter((w) => !w.minimized)
-            .reduce<WindowState | null>((acc, w) => (acc && acc.z > w.z ? acc : w), null)?.id ?? null
-        : s.focusedWindowId;
-      return { windows: next, focusedWindowId: focused };
+      return { windows: next, focusedWindowId: visibleFocus(next, s.focusedWindowId) };
     });
   },
 
   toggleMaximize: (id) => {
+    if (useStudioLayout.getState().layout === "windowx") return;
     set((s) => ({
       windows: s.windows.map((w) => {
         if (w.id !== id) return w;
@@ -167,6 +169,7 @@ export const useShell = create<ShellState>((set, get) => ({
   },
 
   toggleFullscreen: (id) => {
+    if (useStudioLayout.getState().layout === "windowx") return;
     const w = get().windows.find((x) => x.id === id);
     if (w?.fullscreen) {
       get().exitFullscreen();
@@ -176,6 +179,7 @@ export const useShell = create<ShellState>((set, get) => ({
   },
 
   enterFullscreen: (id) => {
+    if (useStudioLayout.getState().layout === "windowx") return;
     const cur = get();
     if (!cur.windows.some((w) => w.id === id)) return;
     const nextZ = cur.maxZ + 1;
@@ -217,7 +221,7 @@ export const useShell = create<ShellState>((set, get) => ({
   focusWindow: (id) => {
     const cur = get();
     const w = cur.windows.find((x) => x.id === id);
-    if (!w) return;
+    if (!w || w.minimized) return;
     if (cur.focusedWindowId === id && w.z === cur.maxZ) return;
     const nextZ = cur.maxZ + 1;
     set({
@@ -278,11 +282,7 @@ export const useShell = create<ShellState>((set, get) => ({
       maxZ = Math.max(maxZ, w.z);
       return { ...w, x: cx, y: cy, w: cw, h: ch };
     });
-    const valid = focusedWindowId &&
-      clamped.some((w) => w.id === focusedWindowId)
-      ? focusedWindowId
-      : clamped.find((w) => !w.minimized)?.id ?? clamped[0]?.id ?? null;
-    set({ windows: clamped, focusedWindowId: valid, maxZ });
+    set({ windows: clamped, focusedWindowId: visibleFocus(clamped, focusedWindowId), maxZ });
     return true;
   },
 }));
@@ -296,16 +296,19 @@ export function focusedApp(s: ShellState): AppId | null {
   return w ? w.app : null;
 }
 
+useStudioLayout.subscribe(({ layout }, previous) => {
+  if (layout !== "os" || previous.layout !== "windowx") return;
+  const shell = useShell.getState();
+  // A previously fullscreen OS window must not cover a different app chosen
+  // in WindowX. Keep its saved floating/maximized geometry either way.
+  const fullscreen = fullscreenWindow(shell);
+  if (fullscreen && fullscreen.id !== shell.focusedWindowId) shell.exitFullscreen();
+});
+
 appRegistry.subscribe(() => {
   const available = new Set(appRegistry.list().map((app) => app.id));
   const state = useShell.getState();
   const windows = state.windows.filter((windowState) => available.has(windowState.app));
   if (windows.length === state.windows.length) return;
-  const focusedWindowId = windows.some((windowState) => windowState.id === state.focusedWindowId)
-    ? state.focusedWindowId
-    : windows.reduce<WindowState | null>(
-        (top, windowState) => (!top || windowState.z > top.z ? windowState : top),
-        null,
-      )?.id ?? null;
-  useShell.setState({ windows, focusedWindowId });
+  useShell.setState({ windows, focusedWindowId: visibleFocus(windows, state.focusedWindowId) });
 });

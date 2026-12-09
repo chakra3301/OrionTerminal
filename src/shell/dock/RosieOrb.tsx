@@ -3,9 +3,10 @@ import { orbModel, particlePhysics } from "./orbModel";
 import { drawOrb, type OrbCanvas } from "./orbCanvas";
 
 const MODEL = orbModel();
-export function RosieOrb({ reduced, variant = "dock" }: { reduced: boolean; variant?: "dock" | "activity" }) {
+export function RosieOrb({ reduced, variant = "dock" }: { reduced: boolean; variant?: "dock" | "activity" | "rail" }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const inChat = variant === "activity";
+  const inRail = variant === "rail";
   useEffect(() => {
     const cv = ref.current, x = cv?.getContext("2d");
     if (!cv || !x) return;
@@ -18,9 +19,22 @@ export function RosieOrb({ reduced, variant = "dock" }: { reduced: boolean; vari
       color: style.getPropertyValue("--dock-cyan").trim(), coreColor: style.getPropertyValue("--dock-orb-core").trim(), m: null, last: null,
       st: { shell: particlePhysics(MODEL.shell), nodes: particlePhysics(MODEL.nodes), spikes: particlePhysics(MODEL.spikes), core: particlePhysics(MODEL.core) },
       nodeXY: new Float32Array(MODEL.nodes.pts.length * 3) };
-    if (inChat && reduced) {
-      drawOrb(orb, 0, true);
-      return;
+    // Theme previews rewrite the root accent live. Recolor the canvas without
+    // restarting its particle motion; the rail junction consumes the same token in CSS.
+    const syncAccent = () => {
+      const accent = getComputedStyle(cv).getPropertyValue("--ui-accent").trim();
+      if (/^#[0-9a-f]{6}$/i.test(accent)) orb.color = orb.coreColor = accent;
+      if (reduced) drawOrb(orb, 0, true);
+    };
+    let accentObserver: MutationObserver | undefined;
+    if (inRail) {
+      syncAccent();
+      accentObserver = new MutationObserver(syncAccent);
+      accentObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "data-theme"] });
+    }
+    if ((inChat || inRail) && reduced) {
+      if (!inRail) drawOrb(orb, 0, true);
+      return () => accentObserver?.disconnect();
     }
     const move = (event: PointerEvent) => {
       const r = cv.getBoundingClientRect();
@@ -47,12 +61,13 @@ export function RosieOrb({ reduced, variant = "dock" }: { reduced: boolean; vari
     visibility();
     return () => {
       cancelAnimationFrame(frame);
+      accentObserver?.disconnect();
       if (!inChat) {
         window.removeEventListener("pointermove", move);
         window.removeEventListener("mouseleave", leave);
       }
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [inChat, reduced]);
+  }, [inChat, inRail, reduced]);
   return <canvas ref={ref} className={inChat ? "ot-rosie-activity-orb" : "ot-dock-orb"} aria-hidden="true" />;
 }

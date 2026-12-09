@@ -53,6 +53,8 @@ mod xdesign_state;
 mod xdesign_archive;
 mod rosie_sites;
 mod rosie_web_capture;
+mod orion_browser;
+mod studio_window_chrome;
 mod rosie_code;
 mod xdesign_preview;
 mod xdesign_project_imports;
@@ -687,6 +689,8 @@ pub fn run() {
             rosie_code::rosie_code_open_file,
             rosie_code::rosie_code_open_preview,
             rosie_sites::rosie_site_save,
+            orion_browser::orion_browser,
+            studio_window_chrome::set_studio_window_chrome,
             rosie_web_capture::rosie_website_capture,
             rosie_web_capture::rosie_website_capture_remove,
             rosie_sites::rosie_site_preview,

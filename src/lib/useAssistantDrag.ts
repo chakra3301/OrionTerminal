@@ -2,7 +2,11 @@ import { useRef, type RefObject } from "react";
 
 export type AssistantPosition = { left: number; top: number };
 
-export function useAssistantDrag(panel: RefObject<HTMLDivElement | null>, onMove: (position: AssistantPosition) => void) {
+export function useAssistantDrag(
+  panel: RefObject<HTMLDivElement | null>,
+  onMove: (position: AssistantPosition) => void,
+  constrain?: (position: AssistantPosition, panel: HTMLDivElement) => AssistantPosition,
+) {
   const origin = useRef<{ id: number; x: number; y: number } | null>(null);
 
   return {
@@ -20,8 +24,10 @@ export function useAssistantDrag(panel: RefObject<HTMLDivElement | null>, onMove
       const start = origin.current;
       if (start?.id !== event.pointerId || !panel.current) return;
       const { style } = panel.current;
-      style.left = `${event.clientX - start.x}px`;
-      style.top = `${event.clientY - start.y}px`;
+      const next = { left: event.clientX - start.x, top: event.clientY - start.y };
+      const { left, top } = constrain?.(next, panel.current) ?? next;
+      style.left = `${left}px`;
+      style.top = `${top}px`;
       style.right = style.bottom = "auto";
     },
     onLostPointerCapture(event: React.PointerEvent<HTMLDivElement>) {
@@ -39,7 +45,8 @@ export function useAssistantDrag(panel: RefObject<HTMLDivElement | null>, onMove
       event.preventDefault();
       event.stopPropagation();
       const { left, top } = panel.current.getBoundingClientRect();
-      onMove({ left: left + dx, top: top + dy });
+      const next = { left: left + dx, top: top + dy };
+      onMove(constrain?.(next, panel.current) ?? next);
     },
   };
 }

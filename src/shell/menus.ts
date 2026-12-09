@@ -177,6 +177,8 @@ export function appMenu(): MenuItem[] {
 
 /** Build the dropdown for a given focused app (null = Desktop) + menu name. */
 export function buildMenu(app: AppId | null, name: string): MenuItem[] {
+  if (app === "browser" && name === "Window") return windowMenu();
+
   // Desktop (no focused app).
   if (!app) {
     switch (name) {

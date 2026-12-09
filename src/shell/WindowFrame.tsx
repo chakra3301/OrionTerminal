@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { useShell, type WindowState } from "@/shell/store/useShell";
 import { useDraggable } from "@/shell/useDraggable";
+import { WindowChrome, WindowRail } from "@/shell/WindowChrome";
+import { WindowControls } from "@/shell/WindowControls";
 import { WindowTitleStatusContext } from "@/shell/WindowTitleStatusContext";
 import { WindowOcclusionContext } from "@/shell/WindowOcclusionContext";
 import { ThemeBorder } from "@/components/effects/ThemeBorder";
@@ -12,6 +14,7 @@ type WindowFrameProps = {
   subtitle?: string;
   statusInTitle?: boolean;
   occluded?: boolean;
+  mode?: "floating" | "workspace";
   children: ReactNode;
 };
 
@@ -29,15 +32,17 @@ export function WindowFrame({
   subtitle,
   statusInTitle = false,
   occluded,
+  mode = "floating",
   children,
 }: WindowFrameProps) {
   const [statusTarget, setStatusTarget] = useState<HTMLSpanElement | null>(null);
   const moveWindow = useShell((s) => s.moveWindow);
   const resizeWindow = useShell((s) => s.resizeWindow);
   const focusWindow = useShell((s) => s.focusWindow);
-  const minimizeWindow = useShell((s) => s.minimizeWindow);
-  const toggleMaximize = useShell((s) => s.toggleMaximize);
   const toggleFullscreen = useShell((s) => s.toggleFullscreen);
+  const browserFrame = w.app === "browser";
+  const workspace = mode === "workspace";
+  const hidden = workspace && !!occluded;
 
   const startRef = useRef<{ x: number; y: number }>({ x: w.x, y: w.y });
 
@@ -123,87 +128,86 @@ export function WindowFrame({
     [w.id, w.maximized, w.w, w.h, w.x, w.y, focusWindow, moveWindow, resizeWindow],
   );
 
-  const style: React.CSSProperties = w.fullscreen
-    ? { zIndex: 1700 }
-    : { left: w.x, top: w.y, width: w.w, height: w.h, zIndex: w.z };
+  const style: (React.CSSProperties & { "--window-rail-room"?: string }) | undefined = workspace
+    ? undefined
+    : w.fullscreen ? { zIndex: 1700 } : {
+        left: `calc(${w.x}px - var(--window-rail-travel, 0px))`,
+        top: w.y,
+        width: `calc(${w.w}px + var(--window-rail-travel, 0px))`,
+        height: w.h,
+        zIndex: w.z,
+        "--window-rail-room": `${Math.max(w.x, 0)}px`,
+      };
+
+  const body = (
+    <div
+      className={browserFrame ? "ot-window-browser-body" : "ot-window-body"}
+      style={occluded ? { contentVisibility: "hidden" } : undefined}
+    >
+      <WindowTitleStatusContext.Provider value={statusInTitle ? statusTarget : null}>
+        <WindowOcclusionContext.Provider value={!!occluded}>
+          {children}
+        </WindowOcclusionContext.Provider>
+      </WindowTitleStatusContext.Provider>
+    </div>
+  );
 
   return (
     <div
-      className={`ot-window${focused ? "" : " unfocused"}${w.fullscreen ? " fullscreen" : ""}`}
+      className={`ot-window${focused ? "" : " unfocused"}${!workspace && w.fullscreen ? " fullscreen" : ""}`}
+      hidden={hidden}
+      inert={hidden}
       data-window-id={w.id}
+      data-window-app={w.app}
       style={style}
-      onMouseDown={() => focusWindow(w.id)}
+      onMouseDown={(event) => {
+        const target = event.target as Element;
+        if (
+          !workspace && !w.fullscreen && !w.maximized &&
+          target.closest("[data-window-drag]") && !target.closest("button, [data-no-drag]")
+        ) {
+          onMouseDown(event);
+        } else {
+          focusWindow(w.id);
+        }
+      }}
     >
-      <ThemeBorder active={!occluded} />
-      <div
-        className="ot-titlebar"
-        onMouseDown={w.fullscreen ? undefined : onMouseDown}
-        onDoubleClick={(e) => {
-          if ((e.target as HTMLElement).closest("[data-no-drag]")) return;
-          toggleFullscreen(w.id);
-        }}
-      >
-        <div className="ot-traffic" data-no-drag>
-          <button
-            type="button"
-            className="light close"
-            title="Close"
-            onClick={(e) => {
-              e.stopPropagation();
-              minimizeWindow(w.id);
-            }}
-          />
-          <button
-            type="button"
-            className="light min"
-            title="Minimize"
-            onClick={(e) => {
-              e.stopPropagation();
-              minimizeWindow(w.id);
-            }}
-          />
-          <button
-            type="button"
-            className="light max"
-            title="Maximize"
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleMaximize(w.id);
-            }}
-          />
-        </div>
-        <div className="ot-window-title">
-          <span className="accent">{title}</span>
-          {subtitle ? <span> · {subtitle}</span> : null}
-          <span ref={setStatusTarget} className="ot-window-title-status" data-no-drag />
-        </div>
-        <div className="ot-window-tools" data-no-drag>
-          <button
-            type="button"
-            className="ot-fs-btn"
-            title={w.fullscreen ? "Exit Full Screen (Esc)" : "Enter Full Screen"}
-            onClick={(e) => {
-              e.stopPropagation();
+      {!workspace && <ThemeBorder active={!occluded} />}
+      {browserFrame ? body : (
+        <WindowChrome rail={!workspace && <WindowRail controls={<WindowControls window={w} />} />}>
+          <div
+            className="ot-titlebar"
+            data-window-drag
+            onDoubleClick={(e) => {
+              if (workspace || (e.target as HTMLElement).closest("[data-no-drag]")) return;
               toggleFullscreen(w.id);
             }}
           >
-            {w.fullscreen ? "⤬" : "⤢"}
-          </button>
-          <span className="kbd">⌘K</span>
-        </div>
-      </div>
-      <div
-        className="ot-window-body"
-        style={occluded ? { contentVisibility: "hidden" } : undefined}
-      >
-        <WindowTitleStatusContext.Provider value={statusInTitle ? statusTarget : null}>
-          <WindowOcclusionContext.Provider value={!!occluded}>
-            {children}
-          </WindowOcclusionContext.Provider>
-        </WindowTitleStatusContext.Provider>
-      </div>
+            <div className="ot-window-title">
+              <span className="accent">{title}</span>
+              {subtitle ? <span> · {subtitle}</span> : null}
+              <span ref={setStatusTarget} className="ot-window-title-status" data-no-drag />
+            </div>
+            <div className="ot-window-tools" data-no-drag>
+              {!workspace && <button
+                type="button"
+                className="ot-fs-btn"
+                title={w.fullscreen ? "Exit Full Screen (Esc)" : "Enter Full Screen"}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleFullscreen(w.id);
+                }}
+              >
+                {w.fullscreen ? "⤬" : "⤢"}
+              </button>}
+              <span className="kbd">⌘K</span>
+            </div>
+          </div>
+          {body}
+        </WindowChrome>
+      )}
 
-      {!w.maximized && !w.fullscreen && (
+      {!workspace && !w.maximized && !w.fullscreen && (
         <>
           <div className="ot-rh n" onMouseDown={startResize("n")} />
           <div className="ot-rh s" onMouseDown={startResize("s")} />

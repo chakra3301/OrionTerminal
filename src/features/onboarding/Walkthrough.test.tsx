@@ -16,6 +16,14 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); app.remove(); vi.unstubAllGlobals(); });
 
+it.each(['ot-windowx-dock', 'ot-dock'])('highlights the Studio dock in %s', async (dockClass) => {
+  const dock = app.appendChild(document.createElement('nav'));
+  dock.className = dockClass;
+  vi.spyOn(dock, 'getBoundingClientRect').mockReturnValue(new DOMRect(30, 50, 40, 200));
+  await act(async () => { root.render(<Walkthrough />); useOnboarding.getState().start(); });
+  expect(host.querySelector<HTMLElement>('.ot-coach-cutout')?.style.left).toBe('26px');
+});
+
 it('adapts to the app home, traps keyboard focus and keeps navigation inside the tour', async () => {
   await act(async () => { root.render(<Walkthrough />); useOnboarding.getState().start('orion'); });
   expect(host.textContent).toContain('Your coding workspace for building and running software.');

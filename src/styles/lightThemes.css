@@ -68,7 +68,6 @@
 :root[data-color-mode="light"] body .note-page .note-editor-body { background: var(--bg-2); color: var(--t-primary); border-color: var(--glass-border); box-shadow: 0 6px 24px -12px #302d2726; backdrop-filter: none; -webkit-backdrop-filter: none; }
 :root[data-color-mode="light"] body :is(.journal-meta-date, .journal-meta-row, .journal-meta-sep) { color: var(--t-secondary); }
 :root[data-color-mode="light"] body :is(.journal-meta-location, .journal-meta-location-input) { background: var(--bg-2); color: var(--neon-cyan); border-color: var(--glass-border-bright); }
-:root[data-color-mode="light"] body .ot-rosie-panel { background: var(--bg-1); color: var(--t-primary); border-color: var(--glass-border); box-shadow: var(--shadow-window); }
 :root[data-color-mode="light"] body :is(.ot-rosie-msg.user .bubble, .ot-rosie-context, .ot-pill, .ot-plan-block) { background: var(--bg-3); border-color: var(--glass-border); }
 :root[data-color-mode="light"] body :is(.ot-rosie-msg .md pre, .ot-msg pre) { background: var(--bg-0); color: var(--t-primary); }
 :root[data-color-mode="light"] body :is(.ot-ctx-menu, .ot-ctxpick, .or-home-menu, .xd-home-menu, .ot-prompt-card) { background: var(--bg-2); color: var(--t-primary); }
@@ -79,7 +78,6 @@
 :root[data-color-mode="light"] body ::selection { background: color-mix(in srgb, var(--neon-cyan) 22%, transparent); }
 :root[data-color-mode="light"] body ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--t-primary) 24%, transparent); }
 :root[data-color-mode="light"] body ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--t-primary) 38%, transparent); }
-:root[data-color-mode="light"] body .ot-traffic .light { --neon-yellow: #d99b27; --neon-green: #48a264; }
 :root[data-color-mode="light"] body :is(.ar-media-check, .ot-prompt-btn.danger, .ot-notif-badge, .ot-spotify-play, .ot-spotify-connect-btn, .hm-card-act.go) { color: var(--t-on-accent); }
 :root[data-color-mode="light"] body :is(.ar-drop-card, .ar-brain-search, .ar-brain-detail) { background: var(--bg-2); color: var(--t-primary); border-color: var(--glass-border-bright); }
 :root[data-color-mode="light"] body .note-page .ProseMirror blockquote { color: var(--t-secondary); background: var(--bg-3); border-color: var(--neon-cyan); }
@@ -134,7 +132,7 @@
       --light-glass-edge: inset 0 1px 0 #ffffff4d;
     }
     :root[data-color-mode="light"]:not(.ot-reduce-glass) body :is(
-      .ot-window, .cp-surface, .ot-menubar, .ot-rosie-panel, .ot-welcome-card, .ot-companion-bubble
+      .ot-window, .cp-surface, .ot-menubar, .ot-welcome-card, .ot-companion-bubble
     ) {
       background: var(--light-glass-surface);
       backdrop-filter: var(--light-glass-backdrop);
@@ -142,7 +140,7 @@
     }
     :root[data-color-mode="light"]:not(.ot-reduce-glass) body :is(
       .ot-window, .cp-surface, .ot-spotlight, .ot-prompt-card,
-      .ot-welcome-card, .ot-rosie-panel, .ot-companion-bubble
+      .ot-welcome-card, .ot-companion-bubble
     ):not(:has(> .ot-themed-border)) {
       border-color: var(--light-glass-rim);
       box-shadow: var(--light-glass-edge), var(--shadow-window);

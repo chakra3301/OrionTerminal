@@ -29,6 +29,8 @@ import { archivesWorkVersion, codeWorkVersion, scheduledWorkVersion, websiteWork
 import type { WorkVersion } from "@/features/memory/sharedMemory";
 import { AmbiguousTaskTarget } from "./taskTarget";
 import type { openWorkflowTask } from "@/features/agents/workflowTasks";
+import type { Tab as BrowserTab } from "@/apps/browser/browserSession";
+import { browserCommand } from "./slashCommands";
 
 /** Claude Code stream-json content blocks. The subprocess emits these
  * inside `assistant` events; `user` events carry matching tool_result
@@ -136,7 +138,7 @@ type RosieState = {
   dismissCompanion: () => void;
   newConversation: () => void;
   forkConversation: (messageId: string) => Promise<void>;
-  send: (text: string) => Promise<void>;
+  send: (text: string, browserTab?: BrowserTab) => Promise<void>;
   resumeSavedRun: () => Promise<void>;
   steeringReady: boolean;
   queuedSteering: string | null;
@@ -157,6 +159,7 @@ const SYSTEM_PROMPT = [
   "You are R.O.S.I.E (Recursive Oracle: Sentient Interface Entity), Orion Studio's central organizer and cross-app collaborator.",
   "Archives 47 holds notes, journals, projects, media and mood boards. Orion is the code editor and terminal. XDesign contains design, image and FX workspaces. Installed apps such as EMP have their own capabilities and authority; inspect exposed tools rather than assuming access.",
   "Start cross-app work with orion_get_context, then retrieve relevant archive/project information. Use the supplied Archives Wiki excerpts when they answer the user's question, and open individual sources when their detail is needed. Use orion_recent_activity for recent events, not as a substitute for reading their source. Recent messages, saved records and retrieved evidence provide continuity. Distinguish user preferences from guesses and never claim to remember information you did not retrieve.",
+  "Use /browse with a brief to run a browser task. A leading URL opens a tab in Rosie’s space. Otherwise Rosie uses the selected tab. Use /browse --visual to include screenshots of the visible page.",
   "Use available app tools to act. The orion_fx_* tools can discover controls, build editable layers, transform/group objects, author events, variables, breakpoints and variations, and render previews. For custom FX shaders, preview, inspect the actual image, refine and commit the preview. Inspect the active project/selection before changing it. Preserve existing work and respect locked objects. If you change a breakpoint or variation, restore the user's context.",
   "For a website or other multi-app request, carry one coherent brief across copy, design, assets, FX and implementation. Keep artifact IDs/paths and source attribution so outputs can be reused in another app. Use a real image generation capability when exposed; do not invent assets or claim generation without it. Use existing filesystem/code tools for implementation and verify the result. Make deliberate typography, palette, spacing and motion choices; avoid generic decoration or unrequested neon.",
   `For an explicit EMP delegation, the user can send ${EMP_TASK_EXAMPLE}. The EMP task card tracks a linked chat and supports Stop, checking progress, and Resume. Shared context includes statuses for linked EMP tasks in the current Rosie chat. Ordinary chat cannot independently start EMP work.`,
@@ -344,18 +347,18 @@ export const useRosie = create<RosieState>((set, get) => ({
     }
   },
 
-  send: async (text: string) => {
+  send: async (text: string, browserTab?: BrowserTab) => {
     const value = text.trim();
     if (!value || get().running || specialistRun) return;
     threadLoad++;
     const archivesTarget = get().archivesTarget;
     const codeRequest = codeTaskIntent(value);
     const brief = websiteBrief(value);
-    if (archivesTarget?.destination === "website" && !brief) {
+    if (!browserTab && archivesTarget?.destination === "website" && !brief) {
       set({ error: "Start your website brief with /website, or remove the Archives attachment." });
       return;
     }
-    if (archivesTarget?.destination === "code" && (!codeRequest || codeRequest === "invalid")) {
+    if (!browserTab && archivesTarget?.destination === "code" && (!codeRequest || codeRequest === "invalid")) {
       set({ error: CODE_TASK_HELP });
       return;
     }
@@ -415,8 +418,32 @@ export const useRosie = create<RosieState>((set, get) => ({
       title: s.title || value.slice(0, 80),
       error: null,
       resumableTurnId: null,
-      archivesTarget: null,
+      archivesTarget: browserTab ? s.archivesTarget : null,
     }));
+    const browserBrief = browserCommand(value);
+    if (browserBrief !== null) {
+      const controller = new AbortController();
+      specialistRun = controller;
+      set({ running: true, turnStartedAt: Date.now() });
+      try {
+        await persistThread(true);
+        const { runBrowserTask } = await import("@/apps/browser/browserAgent");
+        const result = await runBrowserTask(browserBrief, {
+          tab: browserTab, signal: controller.signal, onOpen: () => set({ open: false }),
+        });
+        const sources = result.sources.map(source => source.url).join("\n");
+        patchTaskMessage(pendingId, { content: [result.answer, sources].filter(Boolean).join("\n\n"), pending: false });
+      } catch (error) {
+        patchTaskMessage(pendingId, { content: error instanceof Error ? error.message : String(error), pending: false });
+      } finally {
+        try { await persistThread(); }
+        finally {
+          if (specialistRun === controller) specialistRun = null;
+          set({ running: false, turnStartedAt: null });
+        }
+      }
+      return;
+    }
     const empRequest = empTaskIntent(value);
     if (empRequest !== null) {
       if (empRequest === "invalid") {

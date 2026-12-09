@@ -1,5 +1,6 @@
 import { lazy } from "react";
 import { Archive, Atom, Code2, Palette, Radar, Workflow } from "lucide-react";
+import { BrowserIcon } from "@/apps/browser/BrowserIcon";
 import { registry, type Command } from "@/commands/registry";
 import { useShell } from "@/shell/store/useShell";
 import { appRegistry, type AppDescriptor } from "@/plugins/appRegistry";
@@ -17,9 +18,25 @@ export const BUILTIN_APP_PLUGIN_IDS = {
   command: "@orion/command-center",
   hermes: "@orion/hermes",
   incubator: "@orion/incubator",
+  browser: "@orion/browser",
 } as const;
 
 export const BUILTIN_APP_DESCRIPTORS: readonly AppDescriptor[] = [
+  {
+    id: "browser",
+    name: "Orion Browser",
+    order: 35,
+    renderer: {
+      kind: "trusted-react",
+      component: lazy(() => import("@/apps/browser/BrowserApp").then(module => ({ default: module.BrowserApp }))),
+    },
+    window: { title: "ORION BROWSER", subtitle: "", defaultSize: { w: 1200, h: 760 } },
+    dock: { Icon: BrowserIcon, background: "var(--bg-2)", glow: "none", foreground: "var(--t-primary)" },
+    spotlight: { description: "browse the web with Rosie" },
+    accent: "var(--ui-accent)",
+    menuNames: ["File", "Edit", "View", "Window"],
+    openCommand: { id: "app.openBrowser", label: "Open Orion Browser", keywords: ["browser", "web", "rosie", "tabs"] },
+  },
   {
     id: "incubator",
     name: "Incubator",
@@ -209,6 +226,14 @@ export type BuiltinAppPluginInfo = {
 };
 
 export const BUILTIN_APP_PLUGIN_CATALOG: readonly BuiltinAppPluginInfo[] = [
+  {
+    pluginId: BUILTIN_APP_PLUGIN_IDS.browser,
+    appId: "browser",
+    version: "1.0.0",
+    description: "Native web tabs with a separate workspace for Rosie and explicit tab sharing.",
+    capabilities: ["Browsing", "Rosie tab sharing"],
+    disableable: true,
+  },
   {
     pluginId: BUILTIN_APP_PLUGIN_IDS.incubator,
     appId: "incubator",

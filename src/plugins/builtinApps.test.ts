@@ -51,7 +51,7 @@ afterEach(reset);
 describe("built-in app plugins", () => {
   it("hides Command Center and Hermes only from the dock", () => {
     ensureBuiltinAppPlugins();
-    expect(dockApps(appRegistry.list()).map((app) => app.id)).toEqual(["archives", "orion", "xdesign", "incubator"]);
+    expect(dockApps(appRegistry.list()).map((app) => app.id)).toEqual(["archives", "orion", "xdesign", "browser", "incubator"]);
     expect(registry.has("app.openCommandCenter")).toBe(true);
     expect(registry.has("app.openHermes")).toBe(true);
     expect(appRegistry.has("command")).toBe(true);
@@ -104,11 +104,14 @@ describe("built-in app plugins", () => {
       "archives",
       "orion",
       "xdesign",
+      "browser",
       "command",
       "hermes",
       "incubator",
     ]);
     expect(appRegistry.ownerOf("hermes")).toBe(BUILTIN_APP_PLUGIN_IDS.hermes);
+    expect(appRegistry.ownerOf("browser")).toBe(BUILTIN_APP_PLUGIN_IDS.browser);
+    expect(registry.ownerOf("app.openBrowser")).toBe(BUILTIN_APP_PLUGIN_IDS.browser);
     expect(registry.ownerOf("app.openHermes")).toBe(BUILTIN_APP_PLUGIN_IDS.hermes);
     expect(registry.ownerOf("note.quickCapture")).toBe(BUILTIN_APP_PLUGIN_IDS.archives);
     expect(internalActionRegistry.ownerOf(ARCHIVES_CONTRIBUTION_IDS.openNoteAction)).toBe(

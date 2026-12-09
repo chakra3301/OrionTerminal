@@ -1,0 +1,271 @@
+.ot-studio-workspace[data-layout="windowx"] {
+  --windowx-rail-width: var(--window-rail-rest-width);
+  --windowx-frame-inset: 2px;
+  --windowx-surface-radius: 16px;
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  background: var(--bg-0);
+}
+
+.ot-window-chrome.ot-windowx-chrome {
+  --window-frame-inset: var(--windowx-frame-inset);
+  --window-rail-width: var(--windowx-rail-width);
+  --window-surface-radius: var(--windowx-surface-radius);
+  --rosie-curve-height: 52px;
+}
+.ot-windowx-chrome > .ot-window-surface {
+  background: var(--glass-bg-strong);
+  box-shadow: inset 0 0 0 1px var(--work-line);
+}
+
+.ot-windowx-rail {
+  --windowx-footer-height: calc(32px + clamp(48px, 12dvh, 110px));
+  /* Reserve no icon space at rest, then give the widened accent its full 14px. */
+  --windowx-icon-inset: calc(var(--window-accent-growth, 0px) * 1.4);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto var(--windowx-footer-height);
+  position: relative;
+  z-index: 2;
+  min-block-size: 0;
+  margin-block: calc(-1 * var(--window-frame-inset));
+}
+.ot-windowx-accent { display: contents; }
+.ot-windowx-accent > .ot-window-accent-strip {
+  position: absolute;
+  grid-area: auto;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: max(7px, var(--window-accent-stroke));
+  z-index: 3;
+}
+/* The full-height button follows the painted edge without taking clicks from the orb. */
+.ot-windowx-accent > button.ot-window-accent-strip { z-index: 5; pointer-events: none; }
+.ot-windowx-accent > button.ot-window-accent-strip::before,
+.ot-windowx-accent > button.ot-window-accent-strip::after { content: none; }
+.ot-windowx-accent > button.ot-window-accent-strip > svg {
+  position: absolute;
+  inset-inline-end: var(--window-frame-inset);
+  inset-block-end: calc(var(--windowx-footer-height) - 16px - var(--window-frame-inset));
+  margin: 0;
+  translate: 0 50%;
+}
+.ot-windowx-accent-hits { position: absolute; inset: 0; }
+.ot-windowx-accent-hits::before, .ot-windowx-accent-hits::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+}
+.ot-windowx-accent-hits::before { content: ""; }
+.ot-windowx-accent-elbow { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .ot-windowx-accent:hover > button.ot-window-accent-strip > svg { opacity: 1; }
+}
+.ot-windowx-controls {
+  min-height: 64px;
+  margin-inline: 2px calc(2px + var(--windowx-icon-inset));
+  border-bottom: 1px solid var(--work-line);
+}
+.ot-windowx-controls .ot-window-controls {
+  justify-items: center;
+  padding-block: 7px 5px;
+  border: 0;
+}
+.ot-windowx-dock {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.ot-windowx-dock-items {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  row-gap: 2px;
+  margin-block: auto;
+  padding: 11px var(--windowx-icon-inset) 11px 0;
+}
+.ot-windowx-dock .ot-dock-item {
+  width: var(--window-rail-icon-width);
+  height: 43px;
+}
+.ot-windowx-dock-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.ot-windowx-dock-art .ot-dock-icon {
+  width: 46px;
+  height: 46px;
+  margin: 0;
+}
+.ot-windowx-rail > .ot-dock-label {
+  z-index: 4;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--bg-1);
+}
+@media (max-height: 610px) {
+  .ot-windowx-dock .ot-dock-item { height: 36px; }
+}
+.ot-windowx-dock .ot-dock-item.active::after {
+  inset: 50% auto auto 0;
+  transform: translateY(-50%);
+}
+.ot-windowx-dock .ot-dock-divider { width: 20px; height: 1px; margin: 4px 0; }
+.ot-windowx-rail .ot-dock-item:focus-visible { outline: 1px solid var(--ui-accent-ink); outline-offset: -2px; }
+
+.ot-windowx-rail > .ot-window-rail-slit {
+  --window-slit-end: calc(var(--window-accent-stroke) - var(--window-slit-overlap));
+  grid-area: 4 / 1;
+  inset-block-start: -4.5px;
+  z-index: 3;
+}
+.ot-windowx-app-pins { grid-area: 3 / 1; max-block-size: clamp(28px, 14dvh, 110px); }
+.ot-windowx-app-actions { grid-area: 4 / 1; }
+.ot-windowx-app-pins, .ot-windowx-app-actions {
+  min-block-size: 0;
+  padding-inline-end: var(--windowx-icon-inset);
+  overflow: hidden auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.ot-windowx-dock .ot-dock-orb-slot {
+  --rosie-gutter: 1px;
+  justify-self: start;
+  width: calc(var(--windowx-rail-width) - 2 * var(--rosie-gutter));
+  margin: 0;
+  margin-inline-start: var(--rosie-gutter);
+  z-index: 4;
+}
+.ot-windowx-dock .ot-dock-orb {
+  width: 72px;
+  height: 72px;
+  transform: translate(-50%, -50%);
+}
+@supports (clip-path: shape(evenodd from 0 0, hline to 100%, close)) {
+  .ot-windowx-chrome[data-rosie-curve] {
+    --notch-half: calc(var(--rosie-curve-height) / 2);
+    --notch-radius: 19px;
+    --notch-shoulder-x: calc((var(--rosie-curve-x) + var(--window-rail-width)) / 2);
+    --rosie-curve-top: calc(var(--rosie-curve-y) - var(--notch-half));
+    --rosie-curve-bottom: calc(var(--rosie-curve-y) + var(--notch-half));
+    --rosie-curve-start: calc(var(--rosie-curve-top) - var(--window-frame-inset));
+    --rosie-curve-end: calc(var(--rosie-curve-bottom) - var(--window-frame-inset));
+  }
+  /* One open contour for the glass, accent paint, and Settings hit area. */
+  .ot-windowx-chrome[data-rosie-curve] :is(.ot-window-frame-material, .ot-windowx-accent-elbow) {
+    --notch-arc-top: calc(var(--notch-y) - var(--notch-radius));
+    --notch-arc-bottom: calc(var(--notch-y) + var(--notch-radius));
+    --notch-contour: curve to var(--rosie-curve-x) var(--notch-arc-bottom)
+      with var(--window-rail-width) var(--notch-arc-bottom) / var(--notch-shoulder-x) var(--notch-arc-bottom),
+      arc to var(--rosie-curve-x) var(--notch-arc-top) of var(--notch-radius) cw,
+      curve to var(--window-rail-width) calc(var(--notch-y) - var(--notch-half))
+      with var(--notch-shoulder-x) var(--notch-arc-top) / var(--window-rail-width) var(--notch-arc-top);
+  }
+  .ot-windowx-chrome[data-rosie-curve] > .ot-window-frame-material {
+    --notch-y: var(--rosie-curve-y);
+    --window-frame-inner-edge: vline to var(--rosie-curve-bottom), var(--notch-contour), vline to var(--frame-curve-top);
+  }
+  .ot-windowx-chrome[data-rosie-curve] .ot-windowx-accent-elbow {
+    --notch-y: var(--notch-half);
+    --accent-arc-radius: calc(var(--notch-radius) + 1px);
+    --accent-arc-top: calc(var(--notch-y) - var(--accent-arc-radius));
+    --accent-arc-bottom: calc(var(--notch-y) + var(--accent-arc-radius));
+    --accent-join-x: calc(var(--window-rail-width) - var(--window-accent-stroke));
+    --accent-shoulder-x: calc((var(--rosie-curve-x) + var(--accent-join-x)) / 2);
+    position: absolute;
+    display: block;
+    inset-block-start: var(--rosie-curve-start);
+    inset-inline-end: 0;
+    inline-size: var(--window-rail-width);
+    block-size: var(--rosie-curve-height);
+    clip-path: shape(from 100% 100%, var(--notch-contour), hline to var(--accent-join-x),
+      curve to var(--rosie-curve-x) var(--accent-arc-top)
+        with var(--accent-join-x) var(--accent-arc-top) / var(--accent-shoulder-x) var(--accent-arc-top),
+      arc to var(--rosie-curve-x) var(--accent-arc-bottom) of var(--accent-arc-radius) ccw,
+      curve to var(--accent-join-x) 100% with var(--accent-shoulder-x) var(--accent-arc-bottom) / var(--accent-join-x) var(--accent-arc-bottom), close);
+    pointer-events: none;
+  }
+  .ot-windowx-chrome[data-rosie-curve] span.ot-window-accent-strip > .ot-windowx-accent-elbow { background: var(--ui-accent); }
+  .ot-windowx-chrome[data-rosie-curve] .ot-windowx-accent-hits > .ot-windowx-accent-elbow { pointer-events: auto; }
+  .ot-windowx-chrome[data-rosie-curve] .ot-windowx-accent-hits::before { inset-block-end: calc(100% - var(--rosie-curve-start)); }
+  .ot-windowx-chrome[data-rosie-curve] .ot-windowx-accent-hits::after { content: ""; inset-block-start: var(--rosie-curve-end); }
+  .ot-windowx-chrome[data-rosie-curve] .ot-windowx-accent > span.ot-window-accent-strip::before {
+    --gap-start: calc(var(--rosie-curve-start) + 1px);
+    --gap-end: calc(var(--rosie-curve-end) - 1px);
+    mask-image: linear-gradient(to bottom, #000 var(--gap-start), transparent var(--gap-start) var(--gap-end), #000 var(--gap-end));
+  }
+  .ot-windowx-chrome[data-rosie-curve] .ot-windowx-accent > span.ot-window-accent-strip::after {
+    --gap-start: calc(var(--rosie-curve-start) - var(--window-surface-radius));
+    --gap-end: calc(var(--rosie-curve-end) - var(--window-surface-radius));
+    mask-image: linear-gradient(transparent, #000 8px, #000 var(--gap-start), transparent var(--gap-start) var(--gap-end), #000 var(--gap-end), #000 calc(100% - 8px), transparent);
+  }
+}
+.ot-windowx-dock .ot-dock-orb-slot:is(:hover, [aria-expanded="true"]) {
+  background: radial-gradient(closest-side, var(--window-accent-glow), transparent 90%);
+}
+
+.ot-studio-workspace[data-layout="windowx"] > .ot-windows-layer {
+  position: absolute;
+  inset: var(--windowx-frame-inset) var(--windowx-frame-inset) var(--windowx-frame-inset) var(--windowx-rail-width);
+  z-index: 1;
+  border-radius: var(--windowx-surface-radius);
+  overflow: hidden;
+  pointer-events: none;
+}
+:root body .ot-studio-workspace[data-layout="windowx"] .ot-window {
+  position: absolute;
+  inset: 0;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  animation: none;
+  pointer-events: auto;
+}
+.ot-studio-workspace[data-layout="windowx"] .ot-window[hidden] { display: none; }
+.ot-studio-workspace[data-layout="windowx"] .ot-window > .ot-window-chrome {
+  --window-rail-width: 0px;
+  --window-surface-radius: 0px;
+  padding: 0;
+}
+.ot-studio-workspace[data-layout="windowx"] .ot-window > .ot-window-chrome > .ot-window-surface { grid-column: 2; }
+.ot-studio-workspace[data-layout="windowx"] :is(.ot-window > .ot-window-chrome, .ot-window-browser-body > .orion-browser) > .ot-window-frame-material { display: none; }
+.ot-studio-workspace[data-layout="windowx"] .ot-titlebar { cursor: default; }
+
+.ot-windowx-empty-drag {
+  block-size: 40px;
+  flex: none;
+  border-bottom: 1px solid var(--work-line);
+  pointer-events: auto;
+}
+.ot-studio-workspace[data-native-chrome="custom"] [data-window-drag] { user-select: none; }
+
+.ot-windowx-empty {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  flex: 1;
+  padding: 24px;
+  text-align: center;
+  color: var(--t-primary);
+  font: 500 18px/1.4 var(--f-display);
+}
+.ot-windowx-empty p { margin: 0; color: var(--t-secondary); font-size: 12px; font-weight: 400; }
+.ot-studio-workspace[data-layout="windowx"] ~ .ot-rosie-overlay {
+  justify-content: flex-start;
+  padding: 12px 12px 14px calc(var(--window-rail-rest-width) + 10px);
+}
+.ot-studio-workspace[data-layout="windowx"] ~ .ot-rosie-overlay .ot-rosie-panel {
+  width: min(720px, calc(100% - var(--window-rail-rest-width) - 22px));
+  max-height: calc(100% - 26px);
+}

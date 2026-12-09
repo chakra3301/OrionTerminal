@@ -68,6 +68,41 @@ fn folder(app: &tauri::AppHandle, id: &str) -> Result<std::path::PathBuf, String
         .join(id))
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) async fn save_capture(
+    app: &tauri::AppHandle,
+    bytes: Vec<u8>,
+    filename: &str,
+) -> Result<WebsiteCapture, String> {
+    use tokio::io::AsyncWriteExt;
+    let id = ulid::Ulid::new().to_string();
+    let directory = folder(app, &id)?;
+    tokio::fs::create_dir_all(&directory)
+        .await
+        .map_err(|error| error.to_string())?;
+    let path = directory.join(filename);
+    let written = async {
+        let mut file = tokio::fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(&path)
+            .await?;
+        file.write_all(&bytes).await?;
+        file.flush().await
+    }
+    .await;
+    if let Err(error) = written {
+        let _ = tokio::fs::remove_file(&path).await;
+        let _ = tokio::fs::remove_dir(&directory).await;
+        return Err(error.to_string());
+    }
+    Ok(WebsiteCapture {
+        id,
+        path: path.to_string_lossy().into_owned(),
+    })
+}
+
 #[tauri::command]
 pub async fn rosie_website_capture(
     app: tauri::AppHandle,
@@ -84,31 +119,19 @@ pub async fn rosie_website_capture(
     #[cfg(target_os = "macos")]
     {
         let png = mac::capture(&app, src_doc).await?;
-        let id = ulid::Ulid::new().to_string();
-        let directory = folder(&app, &id)?;
-        tokio::fs::create_dir_all(&directory)
-            .await
-            .map_err(|error| error.to_string())?;
-        let path = directory.join("review.png");
-        if let Err(error) = tokio::fs::write(&path, png).await {
-            let _ = tokio::fs::remove_dir(&directory).await;
-            return Err(error.to_string());
-        }
-        Ok(WebsiteCapture {
-            id,
-            path: path.to_string_lossy().into_owned(),
-        })
+        save_capture(&app, png, "review.png").await
     }
 }
 
 #[tauri::command]
 pub async fn rosie_website_capture_remove(app: tauri::AppHandle, id: String) -> Result<(), String> {
     let directory = folder(&app, &id)?;
-    let path = directory.join("review.png");
-    match tokio::fs::remove_file(path).await {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error.to_string()),
+    for filename in ["review.png", "review.jpg"] {
+        match tokio::fs::remove_file(directory.join(filename)).await {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.to_string()),
+        }
     }
     let _ = tokio::fs::remove_dir(directory).await;
     Ok(())

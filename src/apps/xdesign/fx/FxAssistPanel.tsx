@@ -13,7 +13,7 @@ import { ModelSelect } from "@/components/ModelSelect";
 import { useAgentFollowUp } from "@/features/agents/useAgentFollowUp";
 import { AgentFollowUpNotice } from "@/features/agents/AgentFollowUpNotice";
 import { toast } from "@/store/toastStore";
-import { useAssistantDrag, type AssistantPosition } from "../useAssistantDrag";
+import { useAssistantDrag, type AssistantPosition } from "@/lib/useAssistantDrag";
 import { WindowOcclusionContext } from "@/shell/WindowOcclusionContext";
 
 let lastPosition: AssistantPosition | null = null;

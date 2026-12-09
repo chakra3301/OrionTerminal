@@ -10,7 +10,7 @@ import { useAppChat, registerStream, forgetStream } from "@/store/appChatStore";
 import { forkAppChat, persistAppChat, persistAppTurn, persistCurrentAppChat, refreshAppRun, resumeAppTurn, steerAppTurn } from "@/features/agents/appChatSessions";
 import { useDraggable } from "@/shell/useDraggable";
 import { WindowOcclusionContext } from "@/shell/WindowOcclusionContext";
-import { useAssistantDrag } from "./useAssistantDrag";
+import { useAssistantDrag } from "@/lib/useAssistantDrag";
 import { useXDesign } from "@/apps/xdesign/store";
 import { scheduleReindex } from "@/lib/embeddingIndexer";
 import { ipc } from "@/lib/ipc";

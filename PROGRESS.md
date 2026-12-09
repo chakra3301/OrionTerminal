@@ -1,3 +1,233 @@
+## 2026-12-09 — Checkpoint Orion Browser, WindowX, and Rosie
+
+Branch `validation/alpha-2026-09-14`. This commit collects Orion Browser, the shared WindowX rail and default layout, and Rosie's draggable panel with the active Studio material and a native Browser backdrop. TypeScript, 179 focused frontend tests, and six native Browser tests passed. The macOS WebKit fixture also verified backdrop styling and page input around the panel.
+
+## 2026-12-09 — Match Rosie’s surface to the active theme
+
+Branch `validation/alpha-2026-09-14`. Rosie takes her tint and backdrop from Studio’s active material. Liquid and other glass surfaces show the content behind the panel. Solid themes and Reduce Transparency use opaque backing. When Rosie overlaps an Orion Browser tab, the native page stays live and clickable around the panel. A small, local WebKit sample supplies the blur inside the overlap and is discarded when the overlap ends. The macOS WebKit fixture verified Liquid, Minimal, Reduce Transparency, moved panel placement, and input on both sides of the cutout. Typecheck, 27 focused frontend tests, and six native Browser tests passed. Changes are local and uncommitted.
+
+## 2026-12-09 — Float Rosie’s chat over the workspace
+
+Drag Rosie’s title area or focus it and use the arrow keys to move the panel across either Studio layout. It remembers its position while Studio is open and stays in view as the window or chat changes size. The panel uses a localized backdrop blur with the active theme’s tint and an opaque Reduce Transparency fallback. The native Browser still hides its webpage while the panel overlaps it. Verified drag, keyboard movement, reopen, click-through, panel growth and reduced transparency in the Studio frontend preview. Typecheck and 139 focused tests passed.
+
+## 2026-12-09 — Default to the WindowX layout
+
+Branch `validation/alpha-2026-09-14`. Studio opens in WindowX when a profile has no valid saved layout. Existing layout choices still restore, and the Studio quick tour highlights the dock in either layout. Typecheck and 45 focused tests passed. Changes are local and uncommitted.
+
+## 2026-12-04 — Show real site favicons and block third-party ads in Orion Browser
+
+Branch `validation/alpha-2026-09-14`. Browser tabs now show site-declared favicons or `/favicon.ico`; WebKit rasterizes the icon inside the page to a bounded 32px PNG so Studio and pinned sites don't independently request remote icon URLs. Missing or unreadable icons fall back to a globe on tabs; the address-field Studio mark is unchanged. A bundled `WKContentRuleList` blocks requests to common third-party ad networks by default in Browser tabs, not the Studio host. Browser Settings has a persistent on/off switch shared across profiles with a reload hint. This is network blocking against a starter list, not cosmetic filtering, first-party ad blocking, or subscription updates. Native WebKit smoke verified declared SVG, `.ico` fallback, CORS CDN icons, missing icons, blocked/allowed requests on toggle, and first-party navigation. 23 focused frontend tests, five native Browser tests, and typecheck passed. The running Dev wrapper was left untouched; rebuild/relaunch Studio Dev to load the new native code. Changes are local and uncommitted.
+
+## 2026-12-04 — Center the WindowX rail icons until the accent expands
+
+Branch `validation/alpha-2026-09-14`. The Dock, window controls, Browser pins, and Browser tools now center at 21px on the resting 42px rail and slide to 14px only as the accent grows. Dock hover/focus magnifies glyphs in place. Rosie and her notch stay centered; the fixed slit and workspace remain anchored. Chromium verified hover, accent expansion, and clicks; WKWebView matched both alignments. 15 focused tests and typecheck passed. Frontend-only, uncommitted.
+
+## 2026-12-04 — Open Rosie’s cutout into a semicircular rail notch
+
+Branch `validation/alpha-2026-09-14`. Replaced the closed hole with an open notch on the inner edge of the WindowX rail. Rounded shoulders ease into a 19px-radius semicircle, and the glass, accent, and clickable Settings edge share the contour. Rosie’s position, rail width, Browser’s native viewport, and OS layout stay unchanged. Verified paint and clicks in Chromium and geometry/hit targets in WKWebView. Frontend-only, local and uncommitted.
+
+## 2026-12-04 — Cut out the full orb from the WindowX glass rail
+
+Branch `validation/alpha-2026-09-14`. Replaced the 2px edge dent with a 40px circular opening in the frosted rail, centered on the full visible orb and moving with the Dock. The orb and Browser Settings accent remain independently clickable; the rail, page inset, and OS layout are unchanged. Chromium and WKWebView geometry and hit targets verified; 15 focused tests passed. Frontend-only, local and uncommitted.
+
+## 2026-12-04 — Try a shallow inward Rosie outline in WindowX
+
+Branch `validation/alpha-2026-09-14`. Inverted the tight curve to a 2px inward cut while keeping its 40px span and tapered accent. The accent still opens Browser Settings, the orb opens Rosie, and the native page can use its standard inset again. Chromium verified the clicks and WKWebView verified the hit targets and geometry; 15 focused tests passed. Frontend-only, local and uncommitted.
+
+## 2026-12-04 — Tighten the WindowX outline around Rosie
+
+Branch `validation/alpha-2026-09-14`. Reduced the frosted shoulder from 10px to 2px overhang across a 40px curve, tapering the accent to 2px beside the orb at rest. Browser Settings and Rosie remain separate click targets; the native page now reserves only the smaller overhang. Verified in Chromium and WKWebView; 15 focused tests passed. Frontend-only, local and uncommitted.
+
+## 2026-12-04 — Extend the WindowX frosted rail around Rosie
+
+Branch `validation/alpha-2026-09-14`. Replaced the concave glass cutout with a rounded, additive 10px shoulder. The paint, glass, and Browser Settings hit area share its outward contour and follow Rosie on Dock scroll. The base rail, app workspace, fixed slit, and OS layout stay put; only the live native Browser viewport reserves 10px of extra left clearance so it cannot cover the shoulder. Chromium verified scrolling, clicks, keyboard activation and Rosie; WKWebView confirmed the contour, hit targets, and viewport clearance. Typecheck and 19 focused tests passed. Frontend-only, local and uncommitted.
+
+## 2026-12-04 — Make the full WindowX Browser accent edge clickable
+
+Branch `validation/alpha-2026-09-14`. Browser Settings now opens from the full vertical accent strip, not just beside the utilities. Its single button uses the shared accent curve path as a hit area where the strip wraps around Rosie, leaving her orb clickable. The glyph, divider, pins, and OS stay put. Verified real clicks at five positions, keyboard activation and focus restoration, and Rosie in Chromium; WKWebView confirmed the separate hit targets. Typecheck and 14 focused tests passed. Frontend-only, local and uncommitted.
+
+## 2026-12-04 — Split the WindowX Browser rail and brand the address field
+
+Branch `validation/alpha-2026-09-14`. In WindowX, pinned sites sit above the fixed slit, History/Downloads/Profiles stay below, and Browser Settings opens from the theme accent bar without covering Rosie. The pin slot scrolls when full and collapses when empty. OS keeps its original rail; both layouts use the plain Studio mark instead of the globe in the address field. Chromium verified fixed geometry, 12-pin scrolling, Settings focus restoration, and switching to OS. macOS WKWebView verified compact geometry and that the Settings button receives clicks. Typecheck and 27 focused tests passed. No follow-up required; frontend-only, local and uncommitted.
+
+## 2026-12-04 — Give Orion Browser the crimson Studio orbit icon
+
+Branch `validation/alpha-2026-09-14`. Replaced the Browser’s frosted globe with the canonical Orion Studio mark and a tapered diagonal orbit. Both Dock placements use the shared neutral emboss at rest and the frosted crimson (`#dc143c`) reveal on hover or focus, with no change to the Browser’s theme chrome. Chromium verified both placements and opening Browser; macOS WKWebView verified the rendered vector mask. Typecheck and 136 focused tests passed. Frontend-only, local and uncommitted.
+
+## 2026-12-03 — Curve the WindowX frosted rail around Rosie
+
+Branch `validation/alpha-2026-09-14`. Cut a local rounded seat into the actual frosted frame and added a subtle bevel along the cut. The glass and accent use the same scroll-tracked orb center; the lower slit, Browser tools, and 42px workspace inset stay fixed. OS retains its straight inner frame. Verified in Chromium and macOS WKWebView; 124 shell/Browser tests and typecheck passed. Frontend-only, local and uncommitted.
+
+## 2026-12-03 — Move Browser tools into WindowX and wrap the accent around Rosie
+
+Branch `validation/alpha-2026-09-14`. Removed the Browser's internal rail in WindowX and portaled its existing pins and utility buttons below the fixed slit only while Browser is active. Browser state and panel focus restoration survive layout changes. Enlarged the rail-only Rosie canvas and shaped just the section of accent beside her using the shared live theme color and hover width. OS chrome is unchanged. Typecheck, 124 Browser/shell tests, and Chromium/WKWebView frontend checks passed. Local and uncommitted; no native changes in this pass.
+
+## 2026-12-03 — Use the frosted globe for the Browser Dock icon
+
+Branch `validation/alpha-2026-09-14`. Isolated the supplied frosted globe into `src/assets/dock/browser-globe.webp` and used it in the shared Dock entry, preserving the hover/focus magnification and label in OS and WindowX. Chromium verified artwork at 34px in OS and 22px in WindowX, and magnification in the rail. Typecheck and 13 Dock tests passed. Frontend-only, local and uncommitted.
+
+## 2026-12-03 — Restore the lower WindowX accent slit
+
+Branch `validation/alpha-2026-09-14`. Restored the shared accent slit above WindowX’s reserved app-actions footer, independent of the scrollable Dock. Rosie stays between apps and Spotlight and still follows the theme accent. Chromium verified the old lower position, short-window scrolling and slit alignment during the 4→14px accent expansion. Typecheck and 114 shell tests passed. Frontend-only, local and uncommitted.
+
+## 2026-12-03 — Place Rosie inline in the WindowX Dock
+
+Branch `validation/alpha-2026-09-14`. WindowX now renders the same Dock order as OS: apps, Rosie, Spotlight, Control Panel. The accent notch scrolls with Rosie in short windows and the footer stays reserved for future app actions. Chromium verified click, scroll, matching notch position, and accent expansion at the unchanged 42px rail width. Typecheck and 114 shell tests passed. Frontend-only, local and uncommitted.
+
+## 2026-12-03 — Match the WindowX rail to the OS viewer width
+
+Branch `validation/alpha-2026-09-14`. The WindowX frosted rail now uses the same 42px rest width as the OS app viewer (28px for icons and controls, 14px for the accent hit area), down from 70px. Dock artwork, Rosie, and panel spacing fit the narrower rail; hover animation and the reserved footer remain. Chromium measured both rails at 42px and checked the 4→14px hover stroke without workspace movement, the Dock hover label, and Rosie’s panel offset. Typecheck and 112 shell tests passed. Frontend-only, local and uncommitted.
+
+## 2026-12-03 — Bring the OS Dock treatment to the WindowX rail
+
+Branch `validation/alpha-2026-09-14`. WindowX reuses OS Dock canvas glyphs, metal/active colors, magnification, and decoded labels. The app and utility icons are centered in the 70px frosted rail between the top Studio controls and Rosie’s notch; short windows scroll only the icon stack. The area below Rosie is reserved for app-specific actions. The accent edge shares the OS 4→14px hover animation, with a junction that follows its growth without shifting the workspace. Chromium verified rest/hover, short-viewport scrolling, and fixed workspace geometry; typecheck and 147 focused tests passed. Frontend-only, local and uncommitted.
+
+## 2026-12-03 — Refresh the running WindowX dev preview
+
+Branch `validation/alpha-2026-09-14`. The live Vite frontend called the new title-bar command while the temporary Orion Studio Dev bundle was still running its older native executable, causing duplicate errors. Updated and verified the signature of that dev bundle after a graceful quit, then relaunched it on the existing Vite server; the saved layout remained WindowX. Installed apps were not touched. The frontend now deduplicates the warning and directs stale-build users to reopen an updated app. Typecheck and four focused tests passed. Local changes remain uncommitted.
+
+## 2026-12-03 — Replace the macOS traffic lights in WindowX
+
+Branch `validation/alpha-2026-09-14`. WindowX hides the outer macOS title bar and uses the frosted rail’s controls to minimize, expand/restore, and close the whole Studio window. Drag from unused title space. OS keeps its original native title bar and workspace controls. WindowX retains the titled native window under the custom chrome, and Close goes through the existing quit guard. The isolated Tauri check reclaimed 32 px without changing outer bounds, restored OS geometry, and exercised minimize, expand/restore, and Close → cancel. An AppKit fixture also checked hidden/restored traffic lights and Dock minimize/restore. Typecheck and 144 focused tests passed. Native changes require restarting a rebuilt dev app; the running preview and installed builds were not replaced. Changes are uncommitted.
+
+## 2026-12-03 — Add the WindowX Studio layout
+
+Branch `validation/alpha-2026-09-14`. Settings → Appearance → Studio layout switches between the existing OS desktop (default) and WindowX. WindowX uses one full-window app surface, puts the dock in the left frosted rail, and blends the curved accent edge into a live theme-colored Rosie orb. Switching layouts or rail apps preserves mounted workspaces and saved OS geometry. Native Browser presentation respects hidden workspaces and overlapping Settings or Rosie. Typecheck and 143 focused tests passed; also checked layout switching, persistence, focus, short-viewport dock scrolling, and live accent in a Chromium preview, and frame geometry and accent continuity in macOS WKWebView. Changes are local and uncommitted.
+
+## 2026-12-03 — Restore the Studio development preview
+
+Branch `validation/alpha-2026-09-14`. The local Vite server had stopped, which caused Orion’s module import error. Restarted it as a detached loopback process on port 1420. Verified the current Mac dev build loaded and opened the Orion editor with the shared window controls. No app code changed during recovery. The window styling work remains local and uncommitted.
+
+## 2026-12-03 — Match the Browser frame across Studio
+
+Branch `validation/alpha-2026-09-14`. All Studio app windows now render the same frosted outer rim, control rail, curved accent strip, and slit as Orion Browser. The accent expands on hover while the workspace stays anchored. Browser Settings, history, downloads, profiles, and pins remain available in its rail. Compared the frame across all seven built-in windows, including hover, light mode, and Reduce Transparency. Verified drag, keyboard restore, both Browser comparison variants, and matching macOS WebKit geometry. Typecheck and 41 focused tests passed. Changes are local and uncommitted.
+
+## 2026-12-03 — Share the frosted window rail across Studio
+
+Branch `validation/alpha-2026-09-14`. Studio app windows now use the Browser’s Minimize, Expand or Restore, and Close controls in a slim frosted rail with a theme-colored edge. Each app keeps its existing tools, resize handles, and close behavior. Verified all seven built-in windows in the dev preview, including dragging, keyboard restore, Ivory Keep, and Reduce Transparency. Confirmed the shared rail renders in macOS WebKit. Typecheck and 41 focused tests passed. Changes are local and uncommitted.
+
+## 2026-12-03 — Blend the browser rail slit into the Settings strip
+
+Branch `validation/alpha-2026-09-14`. The slit overlaps the strip’s shaded edge and carries the shadow around its curves, leaving a continuous accent through the center. Checked rendered pixels in Chromium at rest, expanded, and against the screen edge with a custom accent. Confirmed the join in macOS WebKit and Settings open and close in the preview. All 25 focused tests passed. Changes are local and uncommitted.
+
+## 2026-12-03 — Continue the browser rail finish through the slit
+
+Branch `validation/alpha-2026-09-14`. The slit above History carries the same accent glow and soft shadow as the Settings strip. Checked the curved join at rest and when expanded in the live comparison and macOS WebKit. Typecheck and 25 focused tests passed. Changes are local and uncommitted.
+
+## 2026-12-03 — Layer the frosted browser rail over the accent strip
+
+Branch `validation/alpha-2026-09-14`. A soft shadow shades the Settings strip at its seam with the frosted rail, and a faint glow from the active accent follows the curved edge beneath the glass. Checked both preview placements, hover expansion, a custom accent, and the effect in macOS WebKit. Changes are local and uncommitted.
+
+## 2026-12-03 — Round the slit into the browser Settings strip
+
+Branch `validation/alpha-2026-09-14`. The rail divider now curves into both sides of its opening and tucks under the Settings strip. Checked its appearance in the live comparison, verified that it stays joined through hover expansion, and confirmed macOS WebKit renders the curved clip. Changes are local and uncommitted.
+
+## 2026-12-03 — Cut a slit into the browser rail divider
+
+Branch `validation/alpha-2026-09-14`. The divider above History tapers into a triangular opening that meets the Settings strip and follows the active accent color. Verified the seam at rest, on hover, and with no room for the window to widen. Checked the updated comparison and confirmed Settings still opens from the strip. Changes are local and uncommitted.
+
+## 2026-12-03 — Move pinned browser apps to the bottom of the rail
+
+Branch `validation/alpha-2026-09-14`. Pinned apps sit above a thin divider that separates them from History, Downloads, and Profiles. Extra pins scroll when the stack fills the available space. Verified the divider and pin layout on both sides of the live comparison, including an overflowing stack. Changes are local and uncommitted.
+
+## 2026-12-03 — Add Orion Browser window controls
+
+Branch `validation/alpha-2026-09-14`. The browser rail now starts with Minimize, Expand or Restore, and Close. Pinned sites, including X, sit below them. The controls remain available during profile loading, and both sides of the strip comparison show the new layout. Typecheck and 25 focused tests passed. An isolated dev-window check confirmed the button hit areas, keyboard restore, fullscreen exit, tab retention after minimize, and closing during profile loading. Changes are local and uncommitted.
+
+## 2026-12-03 — Restore the original browser Settings strip curves
+
+Branch `validation/alpha-2026-09-14`. Reverted the rounded-cap experiment in Orion Browser and the [live comparison](http://localhost:1420/browser-rail-preview.html). The alternate right-hand strip still sits flush with the window edge. The preview remains available for owner review. Changes are local and uncommitted.
+
+## 2026-12-03 — Compare the browser Settings strip on both edges
+
+Branch `validation/alpha-2026-09-14`. The [live dev preview](http://localhost:1420/browser-rail-preview.html) compares the current left-side strip with a mirrored strip flush to the right edge of the browser window. The right version removes the frosted band beyond the yellow. Both keep the icon rail on the left and include a Settings preview and synchronized replay. Ego Browser verified the flush edge at 4 and 14 px, a stationary page, and Settings opening beside the right strip. The preview is local and uncommitted. Next is the owner's choice of placement for Orion Browser.
+
+## 2026-12-03 — Let the browser accent push out the frosted sidebar
+
+Branch `validation/alpha-2026-09-14`. The expanding Settings strip moves the frosted sidebar, icons, and left window edge outward by up to 10 px while the toolbar and page stay anchored. The movement respects the screen edge and Reduce Motion. Verified intermediate and settled geometry, minimum size, fullscreen, and retraction in native WebKit. Typecheck and 35 focused tests passed. Changes are local and uncommitted.
+
+## 2026-12-03 — Wrap Orion Browser in a thin frosted rim
+
+Branch `validation/alpha-2026-09-14`. The sidebar’s dock material continues around the top, right, and bottom of the browser as a 2 px frosted rim. The outer corners stay square, and the inside follows the page’s curves around the accent strip. Verified the rim and Settings toggle in the Mac dev app. All 33 focused tests passed. Changes are local and uncommitted.
+
+## 2026-12-03 — Give Orion Browser’s sidebar the dock finish
+
+Branch `validation/alpha-2026-09-14`. The sidebar and dock share the same frosted fill, edge highlights, and light-mode and reduced-transparency styles. The browser keeps its square outer frame and curved accent. Compared both surfaces in the Mac dev app and ran 33 focused tests. Changes are local and uncommitted.
+
+## 2026-12-03 — Move Orion Browser’s accent to the inner edge
+
+Branch `validation/alpha-2026-09-14`. The Settings strip sits between the black sidebar and the page and follows the page’s inner curves as it widens. Verified the square outer frame and curved accent in the Mac dev app. Seven browser tests passed. Changes are local and uncommitted.
+
+## 2026-12-03 — Slim Orion Browser’s sidebar
+
+Branch `validation/alpha-2026-09-14`. The black icon column is 28 px wide, the window has square outer corners, and the inset page still has rounded corners. Verified the layout in the Mac dev app. Seven browser tests passed. Changes are local and uncommitted.
+
+## 2026-12-03 — Remove Orion Browser’s traffic-light title bar
+
+Branch `validation/alpha-2026-09-14`. The browser sits flush inside a rounded black rail. Its Settings strip uses the Studio accent and expands from 4 to 14 px on hover without shifting the page. The empty tab strip moves the window and the Studio Window menu provides Minimize, Zoom, Full Screen and Close. Verified the dev app layout, dragging, Settings and full-screen entry and exit. Typecheck and 36 focused tests passed. Changes are local and uncommitted.
+
+## 2026-12-03 — Restore Orion Browser’s colored Settings strip
+
+Branch `validation/alpha-2026-09-14`. A full-height strip in the Studio accent opens Browser Settings. The compact X pin and rounded inset browser remain. Verified the layout and Settings toggle in the running Mac dev app. Typecheck and 20 focused tests passed. Changes are local and uncommitted.
+
+## 2026-12-03 — Inset Orion Browser inside its sidebar frame
+
+Branch `validation/alpha-2026-09-14`. The browser now sits inside a slim, theme-matched outer rail with rounded inner corners. The default X pin fits inside the rail with a 16 px favicon, and Settings sits at the bottom with the other utilities. Native WebKit verified live pages at regular and minimum window sizes, pin customization, history, downloads, and profile restore. Typecheck and 20 focused tests passed. Changes are local and live in the dev build.
+
+## 2026-12-03 — Add the Orion Browser sidebar
+
+Branch `validation/alpha-2026-09-14`. The sidebar adds a full-height Settings strip in the Studio accent, History, Downloads, and Profiles. X is pinned by default. Site pins use favicons and extend into the page edge. Settings can add, edit, reorder, or remove pins. Named profiles restore tabs and history and use separate WebKit site storage. Download history offers Show in Finder for completed files.
+
+Typecheck, 20 focused frontend tests and four native request tests pass. A macOS WebKit fixture verified the accent and pin placement, editing and reload, browsing history, download completion and Finder selection, and profile tab restore and cookie isolation. Changes are local and uncommitted in the dev build.
+
+## 2026-12-03 — Match Orion Browser to Liquid Glass
+
+Branch `validation/alpha-2026-09-14`. Orion Browser’s default new-tab page, toolbar, fields and Rosie panel now use Studio’s shared glass surfaces and tint. Custom wallpaper controls keep a more solid backing for readability. Native WebKit verified Liquid, custom tint, Reduce Transparency, Minimal and Ivory Keep. Typecheck and 19 focused tests pass. The change is live in the dev build and uncommitted.
+
+## 2026-12-03 — Export the Orion Studio startup animation
+
+Branch `validation/alpha-2026-09-14`. Rendered the first and later launch sequences with the app’s existing picture and 808 score. The standalone exports fade to black. Checked the full opening’s title and both cuts’ impact frames. Both MP4s are 1080p at 60 fps with stereo audio. [Full opening](../output/orion-alpha/startup-animation/orion-studio-startup.mp4) · [Short opening](../output/orion-alpha/startup-animation/orion-studio-startup-short.mp4)
+
+## 2026-12-03 — Personalize the browser home page
+
+Branch `validation/alpha-2026-09-14`. Orion Browser’s new tabs keep the chrome mark, with centered web search and editable site shortcuts underneath. Customize new tab switches between the Orion theme, the current desktop wallpaper, and an uploaded image. Shortcuts and the background save to the local Studio profile. Typecheck and nine focused tests pass. A native WebKit fixture verified the layout at two widths, search and direct URL navigation, shortcut editing and launching, and background selection, upload, reset and reload using isolated test storage. Changes are live in the dev build and uncommitted.
+
+## 2026-12-03 — Put Rosie’s orb in the browser toolbar
+
+Branch `validation/alpha-2026-09-14`. The browser’s top-right Rosie button now uses her animated particle orb. Clicking it opens and closes the existing Rosie panel. Native WebKit verified the animation, Reduce Motion, and panel toggling over a live page. All nine focused tests passed. Changes are local and uncommitted.
+
+## 2026-12-03 — Bring the chrome Orion mark to browser new tabs
+
+Branch `validation/alpha-2026-09-14`. Orion Browser’s new-tab screen uses the Orion website header’s 3D geometry, chrome material and four-strip lighting. The mark tilts with the pointer and stops drawing once it settles. Reduce Motion holds the resting pose. The same pose is bundled as a static fallback. Native WebKit verified the rendering, pointer response, Reduce Motion, fallback and cleanup on navigation. Changes are local and uncommitted.
+
+## 2026-12-03 — Center Orion Browser search results
+
+Branch `validation/alpha-2026-09-14`. Searches started in the Orion Browser address bar request DuckDuckGo’s Middle placement and Wide layout. Verified the same `riftatlas` query as the screenshot through the React toolbar and native WebKit view. The results measured 1,352 px across with 58 px margins on each side at a 1,468 px page width. All six focused browser tests pass. The fix is live in the dev build and uncommitted.
+
+## 2026-12-03 — Show Orion Browser search results
+
+Branch `validation/alpha-2026-09-14`. Studio’s resize handles overlapped the browser’s visibility check, which kept the native webpage hidden in a regular window. The webpage now sits inside those handles, with an explicit Go button and a loading status for new tabs. Verified a local URL and live DuckDuckGo results through the React toolbar and native WebKit view, including hiding and restoring the page when Spotlight opens and closes. Typecheck and 19 focused tests passed. Changes are local, uncommitted and live in the dev build.
+
+## 2026-12-03 — Fill the Orion Browser window
+
+Branch `validation/alpha-2026-09-14`. The browser now fills the Studio window body. The toolbar spans the window, the new-tab view centers in the page area, and the Rosie panel sits at the right edge. Verified the layout and restore screen in WebKit across three window widths. All six browser tests passed. The fix is live in the local dev build and uncommitted.
+
+## 2026-12-03 — Orion Browser session restore, visual review and site search
+
+Branch `validation/alpha-2026-09-14`. Studio restores both browser spaces, their selected tabs, and the last loaded page in each tab. WebKit opens restored pages as they are selected. The saved session omits task leases, page snapshots, in-progress navigation and recognized credential parameters. Back/forward history starts fresh after restart.
+
+Rosie can use eligible same-site GET search fields in the shared tab. The browser rail’s Include screenshots option and `/browse --visual` let Rosie see the current viewport through an image-capable connector. Capture waits for a current shared page and excludes visible top-level password screens. The browser removes the temporary image after the model turn and reports when it used text only. The same live-tab lease governs links, search, screenshots and Take over.
+
+Verification covers the production frontend build, 53 focused frontend tests, three Rust request tests, and a macOS AppKit/WebKit fixture for screenshots, stale references, site search, password screens and takeover. Live account/provider verification and broader form/interactive control support remain open. Changes are local and uncommitted.
+
+## 2026-12-02 — Orion Browser foundation
+
+Branch `validation/alpha-2026-09-14`. Orion Browser is a built-in Studio app with live macOS WebKit tabs, separate Personal and Rosie tab lists, URL/search navigation, back and forward, downloads, and Orion theme controls. A dedicated WebKit profile keeps browser site storage apart from the Studio shell. Sign-ins can persist on macOS 14 and later. Older supported macOS versions use a session-only profile.
+
+The Browser rail and `/browse` let the owner share one live tab. Rosie can read rendered text, scroll, follow verified links, and return findings and sources to chat. Take over, navigation, lock, and disabling the app revoke control. Findings can be saved to Archives. Ego Lite’s public agent tooling and shared-tab workflow served as the reference. The browser implementation uses no Ego runtime or new dependencies.
+
+Verification includes the isolated macOS dev build, the production frontend build, 43 focused frontend tests, two Rust request tests, and a live AppKit/WebKit fixture covering overlay placement, separate storage, page text, same-tab navigation, stale references, takeover, and close. The native UI automation transport failed to start. End-to-end testing with a live Rosie provider stays open alongside visual page reading, restored tab sessions, and form interaction. No packaged or installed Alpha build was replaced.
+
 ## 2026-11-26 — Freeze Orion Studio Alpha v1
 
 Branch `validation/alpha-2026-09-14`. The `v0.1.0-alpha.v1` source checkpoint captures the integrated Studio release, including the November 25 Design Partner and Photo fixes. Studio About, package metadata and the release guide identify Alpha v1. Removed the replaced first-run screen, retired Cursor SDK and unused border implementations. Existing profiles retain their sign-in state and bundle identifier. Wasmi is locked to 2.0.3, with refreshed checksums and license notices. GitHub’s release workflow requires a manual dispatch for this tag. [Alpha v1 release notes](docs/releases/v0.1.0-alpha.v1.md)

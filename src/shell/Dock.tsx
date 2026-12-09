@@ -7,22 +7,28 @@ import { useControlPanel } from "@/store/controlPanelStore";
 import { ThemeBorder } from "@/components/effects/ThemeBorder";
 import { DockIcon } from "./dock/DockIcon";
 import { RosieOrb } from "./dock/RosieOrb";
+import { useWindowXRosieCurve } from "./dock/useWindowXRosieCurve";
 import { decodeName, dockApps, dockLabel, fixedDockAccent, magnifyScale, pickLifted } from "./dock/logic";
 import { appGlyph } from "@/identity/appGlyph";
 
 type Item = { id: string; name: string; color: string; Icon?: LucideIcon; glyph?: string; shortcut?: string; coachId?: string; utility?: boolean; orb?: boolean; active?: boolean; onClick: () => void };
 const colorStyle = (color: string) => ({ "--dock-color": color }) as CSSProperties;
 
-function placeName(dock: HTMLDivElement, label: HTMLDivElement, id: string) {
+function placeName(dock: HTMLElement, label: HTMLDivElement, id: string, inRail: boolean) {
   const item = [...dock.querySelectorAll<HTMLButtonElement>("[data-dock-id]")].find((el) => el.dataset.dockId === id);
   if (!item) return;
   const r = item.getBoundingClientRect(), dk = dock.getBoundingClientRect(), wrap = dock.parentElement!.getBoundingClientRect(), width = label.offsetWidth;
+  if (inRail) {
+    const rail = label.parentElement!.getBoundingClientRect();
+    label.style.transform = `translate(${rail.width + 6}px, ${r.top - rail.top + (r.height - label.offsetHeight) / 2}px)`;
+    return;
+  }
   const top = id === "rosie" ? r.top + r.height / 2 + 15 * (r.width / 64) + 2 : r.bottom + 1;
   const left = Math.min(Math.max(r.left + r.width / 2 - width / 2, dk.left + 10), dk.right - 10 - width);
   label.style.transform = `translate(${left - wrap.left}px, ${top - wrap.top}px)`;
 }
 
-function DockName({ item, visible, reduced, dockRef, labelRef }: { item: Item | undefined; visible: boolean; reduced: boolean; dockRef: RefObject<HTMLDivElement | null>; labelRef: RefObject<HTMLDivElement | null> }) {
+function DockName({ item, visible, reduced, dockRef, labelRef, inRail = false }: { item: Item | undefined; visible: boolean; reduced: boolean; dockRef: RefObject<HTMLElement | null>; labelRef: RefObject<HTMLDivElement | null>; inRail?: boolean }) {
   useLayoutEffect(() => {
     const label = labelRef.current, dock = dockRef.current;
     if (!item || !label || !dock || !visible) return;
@@ -31,21 +37,25 @@ function DockName({ item, visible, reduced, dockRef, labelRef }: { item: Item | 
     const draw = (now: number) => {
       const elapsed = now - since;
       label.textContent = decodeName(item.name, elapsed, reduced);
-      placeName(dock, label, item.id);
+      placeName(dock, label, item.id, inRail);
       if (!reduced && elapsed < 90 + (Array.from(item.name).length - 1) * 30) frame = requestAnimationFrame(draw);
     };
     draw(since);
     return () => cancelAnimationFrame(frame);
-  }, [item?.id, item?.name, visible, reduced, dockRef, labelRef]);
+  }, [item?.id, item?.name, visible, reduced, dockRef, labelRef, inRail]);
   return <div ref={labelRef} className={`ot-dock-label${visible ? " on" : ""}`} style={colorStyle(item?.color ?? "var(--dock-utility)")} aria-hidden="true" />;
 }
 
-export function Dock() {
+export function Dock({ placement = "bottom" }: { placement?: "bottom" | "rail" }) {
+  const inRail = placement === "rail";
+  const rosieOpen = useRosie((s) => inRail && s.open);
   const openApp = useShell((s) => s.openApp), minimizeWindow = useShell((s) => s.minimizeWindow), openSpotlight = useShell((s) => s.openSpotlight);
   const windows = useShell((s) => s.windows), focusedWindowId = useShell((s) => s.focusedWindowId);
   const descriptors = useAppDescriptors();
   const apps = useMemo(() => dockApps(descriptors), [descriptors]);
-  const dockRef = useRef<HTMLDivElement>(null), labelRef = useRef<HTMLDivElement>(null), liftedRef = useRef<string | null>(null);
+  const dockRef = useRef<HTMLDivElement>(null), railRef = useRef<HTMLElement>(null);
+  const labelRef = useRef<HTMLDivElement>(null), liftedRef = useRef<string | null>(null);
+  useWindowXRosieCurve(inRail, railRef);
   const [liftedId, setLiftedId] = useState<string | null>(null), [lastId, setLastId] = useState<string | null>(null);
   const [reduced, setReduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   useEffect(() => {
@@ -55,45 +65,62 @@ export function Dock() {
 
   const handleDockClick = (app: AppId) => {
     const visible = windows.find((w) => w.app === app && !w.minimized);
-    if (visible && visible.id === focusedWindowId) { minimizeWindow(visible.id); return; }
+    if (!inRail && visible && visible.id === focusedWindowId) { minimizeWindow(visible.id); return; }
     openApp(app);
   };
   const activeIds = new Set(windows.filter((w) => !w.minimized).map((w) => w.app));
   const items: Item[] = [
-    ...apps.map((app) => ({ id: app.id, name: app.name, color: fixedDockAccent(app.accent), Icon: app.dock.Icon, glyph: appGlyph(app.id), coachId: `app-${app.id}`, active: activeIds.has(app.id), onClick: () => handleDockClick(app.id) })),
-    { id: "rosie", name: "R.O.S.I.E", color: "var(--dock-cyan)", shortcut: "⌘L", coachId: "rosie", orb: true, onClick: () => useRosie.getState().togglePanel() },
+    ...apps.map((app) => ({
+      id: app.id, name: app.name, Icon: app.dock.Icon, coachId: `app-${app.id}`,
+      // Browser already owns an SVG silhouette; DockIcon uses it as the shared canvas mask.
+      glyph: app.id === "browser" ? undefined : appGlyph(app.id),
+      color: app.id === "browser" ? "var(--dock-crimson)" : fixedDockAccent(app.accent),
+      active: activeIds.has(app.id), onClick: () => handleDockClick(app.id),
+    })),
+    { id: "rosie", name: "R.O.S.I.E", color: inRail ? "var(--ui-accent)" : "var(--dock-cyan)", shortcut: "⌘L", coachId: "rosie", orb: true, onClick: () => useRosie.getState().togglePanel() },
     { id: "spotlight", name: "Spotlight", color: "var(--dock-utility)", shortcut: "⌘K", coachId: "spotlight", utility: true, Icon: Search, onClick: () => openSpotlight() },
     { id: "control", name: "Control Panel", color: "var(--dock-utility)", shortcut: "⌘,", utility: true, Icon: SlidersHorizontal, onClick: () => useControlPanel.getState().show() },
   ];
 
+  const reduceRailMotion = inRail && reduced;
   useEffect(() => {
-    const dock = dockRef.current;
+    const dock = inRail ? railRef.current : dockRef.current;
     if (!dock) return;
-    let pointerX: number | null = null, focusId: string | null = null;
+    let pointer: number | null = null, focusId: string | null = null;
     const apply = () => {
       const buttons = [...dock.querySelectorAll<HTMLButtonElement>("[data-dock-id]")];
-      const metrics = buttons.map((button) => { const r = button.getBoundingClientRect(); return { id: button.dataset.dockId!, center: r.left + r.width / 2, width: r.width }; });
-      const cursor = focusId ? metrics.find((m) => m.id === focusId)?.center ?? null : pointerX;
+      const metrics = buttons.map((button) => {
+        const r = button.getBoundingClientRect();
+        return inRail ? { id: button.dataset.dockId!, center: r.top + r.height / 2, width: r.height }
+          : { id: button.dataset.dockId!, center: r.left + r.width / 2, width: r.width };
+      });
+      const cursor = focusId ? metrics.find((m) => m.id === focusId)?.center ?? null : pointer;
       for (const [i, button] of buttons.entries()) {
-        const scale = cursor == null ? 1 : magnifyScale(Math.abs(cursor - metrics[i]!.center), button.dataset.dockId === "rosie" ? 1.2 : 1.55);
-        const lift = scale > 1 ? 12 * (scale - 1) * 1.6 : 0;
-        button.style.transition = cursor == null ? "transform .25s ease" : "none";
-        button.style.transform = `translateY(${-lift}px) scale(${scale.toFixed(3)})`;
+        const { id, center } = metrics[i]!;
+        const art = inRail ? button.querySelector<HTMLElement>(".ot-windowx-dock-art")! : button;
+        const tracking = cursor != null;
+        const scale = tracking && !reduceRailMotion ? magnifyScale(Math.abs(cursor - center), id === "rosie" ? 1.2 : 1.55) : 1;
+        art.style.transition = tracking || reduceRailMotion ? "none" : "transform .25s ease";
+        // WindowX scales in place; only accent growth shifts the rail column.
+        const lift = inRail ? "" : `translateY(${-12 * 1.6 * (scale - 1)}px) `;
+        art.style.transform = `${lift}scale(${scale.toFixed(3)})`;
       }
       const next = focusId ?? pickLifted(metrics, cursor);
       if (next !== liftedRef.current) {
         liftedRef.current = next; setLiftedId(next); if (next) setLastId(next);
       }
-      if (next && labelRef.current) placeName(dock, labelRef.current, next);
+      if (next && labelRef.current) placeName(dock, labelRef.current, next, inRail);
     };
     const move = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
       const r = dock.getBoundingClientRect();
-      const inside = e.clientY >= r.top - DOCK_REACH && e.clientY <= r.bottom + DOCK_REACH && e.clientX >= r.left - DOCK_REACH && e.clientX <= r.right + DOCK_REACH;
-      if (!inside && pointerX == null) return;
-      pointerX = inside ? e.clientX : null; apply();
+      const target = e.target instanceof Element ? e.target : null;
+      const inside = inRail ? !!(target && dock.contains(target))
+        : e.clientY >= r.top - DOCK_REACH && e.clientY <= r.bottom + DOCK_REACH && e.clientX >= r.left - DOCK_REACH && e.clientX <= r.right + DOCK_REACH;
+      if (!inside && pointer == null) return;
+      pointer = inside ? (inRail ? e.clientY : e.clientX) : null; apply();
     };
-    const leave = () => { pointerX = null; apply(); };
+    const leave = () => { pointer = null; apply(); };
     const focus = (e: FocusEvent) => {
       const button = (e.target as Element).closest<HTMLButtonElement>("[data-dock-id]");
       if (button?.matches(":focus-visible")) { focusId = button.dataset.dockId!; apply(); }
@@ -101,12 +128,39 @@ export function Dock() {
     const blur = () => { focusId = null; apply(); };
     window.addEventListener("pointermove", move); window.addEventListener("mouseleave", leave);
     window.addEventListener("resize", leave); dock.addEventListener("focusin", focus); dock.addEventListener("focusout", blur);
+    if (inRail) {
+      dock.addEventListener("pointerleave", leave);
+      dock.addEventListener("scroll", leave);
+    }
     apply();
-    return () => { window.removeEventListener("pointermove", move); window.removeEventListener("mouseleave", leave); window.removeEventListener("resize", leave); dock.removeEventListener("focusin", focus); dock.removeEventListener("focusout", blur); };
-  }, [apps]);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("mouseleave", leave);
+      window.removeEventListener("resize", leave);
+      dock.removeEventListener("focusin", focus);
+      dock.removeEventListener("focusout", blur);
+      dock.removeEventListener("pointerleave", leave);
+      dock.removeEventListener("scroll", leave);
+    };
+  }, [apps, inRail, reduceRailMotion]);
+
+  if (inRail) {
+    const currentApp = windows.find((w) => !w.minimized && w.id === focusedWindowId)?.app;
+    return <>
+      <nav ref={railRef} className="ot-windowx-dock" aria-label="Studio dock">
+        <div className="ot-windowx-dock-items">
+          {items.map((item) => (
+            <DockEntry key={item.id} item={item} lifted={liftedId === item.id} reduced={reduced} inRail
+              current={item.id === currentApp} expanded={item.orb ? rosieOpen : undefined} />
+          ))}
+        </div>
+      </nav>
+      <DockName item={items.find((item) => item.id === lastId)} visible={liftedId != null} reduced={reduced} dockRef={railRef} labelRef={labelRef} inRail />
+    </>;
+  }
 
   return <div className="ot-dock-wrap">
-    <div className="ot-dock" ref={dockRef}>
+    <div className="ot-dock ot-dock-material" ref={dockRef}>
       <ThemeBorder />
       {items.map((item) => <DockEntry key={item.id} item={item} lifted={liftedId === item.id} reduced={reduced} />)}
     </div>
@@ -114,12 +168,21 @@ export function Dock() {
   </div>;
 }
 
-function DockEntry({ item, lifted, reduced }: { item: Item; lifted: boolean; reduced: boolean }) {
+function DockEntry({ item, lifted, reduced, inRail = false, current, expanded }: {
+  item: Item; lifted: boolean; reduced: boolean; inRail?: boolean; current?: boolean; expanded?: boolean;
+}) {
+  const label = dockLabel(item.name, item.shortcut);
+  const art = item.orb ? <RosieOrb reduced={reduced} variant={inRail ? "rail" : "dock"} />
+    : <DockIcon glyph={item.glyph} Icon={item.Icon!} utility={item.utility} lifted={lifted} reduced={reduced} />;
+  const button = (
+    <button type="button" className={`ot-dock-item${item.orb ? " ot-dock-orb-slot" : ""}${item.active ? " active" : ""}${lifted ? " labeled" : ""}`}
+      aria-label={label} aria-current={current || undefined} aria-expanded={expanded}
+      data-coach={item.coachId} data-dock-id={item.id} style={colorStyle(item.color)} onClick={item.onClick}>
+      {inRail ? <span className="ot-windowx-dock-art">{art}</span> : art}
+    </button>
+  );
   return <>
     {item.id === "spotlight" && <div className="ot-dock-divider" aria-hidden="true" />}
-    <button type="button" className={`ot-dock-item${item.orb ? " ot-dock-orb-slot" : ""}${item.active ? " active" : ""}${lifted ? " labeled" : ""}`}
-      aria-label={dockLabel(item.name, item.shortcut)} data-coach={item.coachId} data-dock-id={item.id} style={colorStyle(item.color)} onClick={item.onClick}>
-      {item.orb ? <RosieOrb reduced={reduced} /> : <DockIcon glyph={item.glyph} Icon={item.Icon!} utility={item.utility} lifted={lifted} reduced={reduced} />}
-    </button>
+    {button}
   </>;
 }
