@@ -2,16 +2,18 @@
 
 ## Development setup
 
-macOS Apple Silicon is the verified build target. Install Node **22.13+**, stable Rust, Xcode command-line tools, and Tauri 2 prerequisites.
+For a packaged app, follow [Build Alpha v1](../README.md#build-alpha-v1). To run the current checkout on an Apple Silicon Mac, install Node.js **22.13+**, npm, stable Rust, Xcode Command Line Tools and the [Tauri 2 prerequisites](https://tauri.app/start/prerequisites/).
 
 ```sh
 npm ci
-npm run doctor
-npm run verify
+npm run doctor -- --strict
+NODE_OPTIONS=--max-old-space-size=4096 npm run build
 npm run tauri dev
 ```
 
-Orion language servers:
+The first web build generates `dist/licenses/`, a Tauri bundle resource. Repeat it after clearing `dist/`. Run [the verification suite](#repeatable-gates) separately when testing a change.
+
+To add TypeScript, Python and Rust language servers to Orion, run the following commands.
 
 ```sh
 npm i -g typescript-language-server typescript@5 pyright
@@ -22,7 +24,7 @@ rustup component add rust-analyzer
 
 ## Distribution license materials
 
-Normal builds check frozen license inventories and source/notice hashes offline. After dependency changes, review and run `npm run licenses:prepare` (Python3.11+, locked Cargo packages downloaded; bounded public notice/source downloads), then `npm run licenses:check`. Commit the reviewed generated materials with their lock changes before expecting CI to pass. Main and worker notices plus matching MPL source archives are bundled readably; see the [inventory and provenance limits](aaa-rebuild/2026-09-13-distribution-licenses.md).
+Normal builds check frozen license inventories and source/notice hashes offline. After dependency changes, review and run `npm run licenses:prepare` (Python 3.11+, locked Cargo packages downloaded; bounded public notice/source downloads), then `npm run licenses:check`. Commit the reviewed generated materials with their lock changes before expecting CI to pass. Main and worker notices plus matching MPL source archives are bundled readably; see the [inventory and provenance limits](aaa-rebuild/2026-09-13-distribution-licenses.md).
 
 ## Connect your AI
 

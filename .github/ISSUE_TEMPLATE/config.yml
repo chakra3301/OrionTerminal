@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability privately
+    url: https://github.com/chakra3301/OrionTerminal/security/advisories/new
+    about: Share sensitive security findings with the maintainers.
+  - name: Installation and troubleshooting
+    url: https://github.com/chakra3301/OrionTerminal/blob/main/docs/README.md
+    about: Find build instructions, provider requirements and recovery steps.

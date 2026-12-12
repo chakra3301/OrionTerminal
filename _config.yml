@@ -1,0 +1,8 @@
+# GitHub Pages builds from the repository root. Keep the desktop entry point,
+# source files and historical Markdown with Liquid examples out of the site.
+title: Orion Studio
+baseurl: /OrionTerminal
+theme: jekyll-theme-primer
+description: Linked notes, code and design in one app for Apple Silicon Macs.
+exclude: ["*"]
+include: ["docs", "github-pages.md", "default.html"]

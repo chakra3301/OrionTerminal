@@ -1,0 +1,27 @@
+name: Feature request
+description: Propose a change to a Studio workflow.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search [existing requests](https://github.com/chakra3301/OrionTerminal/issues?q=is%3Aissue+label%3Aenhancement) first. Keep examples free of private data.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Name the app or tool, describe the task and explain where the current workflow falls short.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What would a good result look like?
+      description: Give one concrete example of how the proposed change would help.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Alternatives or constraints
+      description: Share any workarounds, accessibility needs, offline requirements or compatibility concerns.

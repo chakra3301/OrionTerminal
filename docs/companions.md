@@ -1,9 +1,16 @@
 # Companion library
 
-Orion's built-in companions are Fox, Demon, Mushroom, Angel, Robot, Pigtail and Rosie.
-Choose one in Settings → Characters. Each GLB contains its own rig,
-textures and the same 20 Mixamo clip names. Fox is the default; retired built-in selections
-fall back to Fox. Saved custom uploads remain selectable.
+Choose a companion in **Welcome** or change it later in **Control Panel → Characters**. Alpha v1 includes five models. R.O.S.I.E is the default when a saved selection is unavailable. Studio keeps saved custom uploads in the picker.
+
+| R.O.S.I.E | M.X.S.H.Y | A.N.G.3.L | S.U.K.I | Jester |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Rosie card](../public/companions/cards/rosie.webp) | ![Mxshy card](../public/companions/cards/mxshy.webp) | ![Ang3l card](../public/companions/cards/ang3l.webp) | ![Suki card](../public/companions/cards/suki.webp) | ![Jester card](../public/companions/cards/jester.webp) |
+
+The [catalog](../src/features/characters/catalog.ts) defines the display names and cards. The [asset manifest](../public/characters/manifest.json) records model hashes and animation clips. The repository includes the runtime models, so a normal build needs no 3D authoring tools.
+
+## Historical production notes
+
+The following notes describe earlier rigs and the retired six-character library. The scripts rely on original artwork outside this checkout and may replace runtime files. They are preserved here for provenance.
 
 Rosie's fitted source has no skeleton. Her runtime copy uses a local humanoid rig
 and Blender heat binding, after Mixamo repeatedly returned “Unknown error while

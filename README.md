@@ -1,110 +1,77 @@
 <div align="center">
 
-<img src="docs/assets/icon.png" width="128" alt="Orion Studio" />
+<img src="landing/consumer/assets/social-studio.jpg" width="760" alt="Orion Studio — Think. Make. Connect." />
 
 # Orion Studio
 
-**A personal workstation — one desktop shell, deeply integrated apps, and your choice of context-aware AI collaborator.**
+**Linked notes, a code editor and a design canvas in one Mac app.**
 
-[![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)](https://tauri.app)
-[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![Rust](https://img.shields.io/badge/Rust-stable-CE412B?logo=rust&logoColor=white)](https://www.rust-lang.org)
+[Website](https://orionterminal.app) · [Build from source](#getting-started) · [User guide](BETA.md) · [Documentation](docs/README.md) · [Contribute](CONTRIBUTING.md)
 
-**Alpha v1** · [Release notes](docs/releases/v0.1.0-alpha.v1.md)
+[![Verification on main](https://github.com/chakra3301/OrionTerminal/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/chakra3301/OrionTerminal/actions/workflows/ci.yml?query=branch%3Amain)
+[![License](https://img.shields.io/badge/license-Apache%202.0-3765a3)](LICENSE)
 
 </div>
 
----
+> **Alpha v1 · Apple Silicon Macs**
+>
+> [`v0.1.0-alpha.v1`](https://github.com/chakra3301/OrionTerminal/tree/v0.1.0-alpha.v1) is a source checkpoint. Build it using the steps below. GitHub has no installer attached for this version. See [what was tested](docs/releases/v0.1.0-alpha.v1.md) before using it with important work.
 
-## Download & install (macOS, Apple Silicon)
+## Inside Studio
 
-**Alpha v1 is a source checkpoint.** Build it from the tagged source using the instructions below. Installers on the [Releases page](https://github.com/chakra3301/OrionTerminal/releases) correspond to earlier tags. See the [alpha guide](BETA.md).
+Keep a reference board open while editing a project, or switch to a full-screen canvas. Press **⌘K** to search across apps in Spotlight. Local editing works without an AI account.
 
-1. Use a trusted **`.dmg`**. For a downloaded installer, compare its SHA-256 with the checksum provided for that exact build.
-2. Open the `.dmg` and drag **Orion Studio** into **Applications**.
-3. The app is **ad-hoc signed, not notarized**, so macOS may warn it can’t verify the developer. Approve only a build you trust:
-   - **macOS 14 Sonoma & earlier:** right-click the app → **Open** → **Open** in the dialog.
-   - **macOS 15 Sequoia & later:** double-click (it’s blocked once), then go to **System Settings → Privacy & Security** → scroll down → **Open Anyway**.
-   - If macOS refuses approval, stop and report the exact warning. Do not disable Gatekeeper.
-4. On first launch, enter a display name and choose a companion in **Welcome**. Use **Simple setup** to skip the 3D sequence. Set up the optional local lock later in **Control Panel → Sign-in** and enable additional apps in **Control Panel → Plugins**.
+| App | What you can do |
+| --- | --- |
+| **[Archives 47](src/apps/archives)** | Link notes, keep a journal, explore connections in Brain and collect images or 3D models on mood boards. |
+| **[Orion](src/apps/orion)** | Open a project folder, edit code in Monaco, preview a site and run commands in the integrated terminal. Review Git changes and connect optional language servers. |
+| **[XDesign](src/apps/xdesign)** | Arrange designs on the Infinity canvas, edit photos, draw in Pencil and open linked FX scenes to refine motion. |
 
-> macOS Apple Silicon (`aarch64`) is the release target. Other platforms are not verified. See [Getting started](#getting-started).
+**Rosie** keeps conversations and tasks across sessions and can work with a shared wiki in Archives. Choose Claude, ChatGPT/Codex, Gemini or a configured API or local model in **Control Panel → Providers**. You can set a default and override it per tool. [Provider support varies](docs/setup-and-verification.md#capability-matrix). Inline edits and Tab completion require an Anthropic API key.
 
----
-
-## What it is
-
-Orion Studio is a single desktop OS-style shell — wallpaper, menubar, dock, draggable in-canvas windows, and a unified Spotlight (`⌘K`) — hosting three core apps plus Hermes and Command. Shared AI rails receive app-specific context and use the connector/model you select. Specialist capabilities differ; see the [setup and capability matrix](docs/setup-and-verification.md).
-
-| App | What it is | Accent |
-| --- | --- | --- |
-| 🟢 **Archives 47** | Notes, journals, linked knowledge, 3D media, mood boards and Studio Original or Atlas Brain views | Green |
-| 🔵 **Orion** | Code editor with Monaco, terminal, Git, LSP and a project-aware agent | Cyan |
-| 🟣 **XDesign** | Editable Infinity canvas with linked FX, Photo, Pencil, website and presentation projects | Magenta |
-
-All three share a command registry, configurable AI routing, and cross-app memory surfaced in Spotlight.
-
-## Highlights
-
-- **In-canvas windowing** — draggable app windows, fullscreen and a `⌃⌘Tab` app switcher.
-- **Choose your AI** — Claude, ChatGPT/Codex, Gemini, and configured API/local connectors. Set a global default or choose per surface. Inline editing and Tab completion still use the Anthropic API.
-- **Appearance** — Liquid glass, Minimal, BMW M and Ivory Keep, with configurable colours and surface finishes.
-- **Local-first** — SQLite via `tauri-plugin-sql`, append-only migrations, atomic file saves, rotating backups.
-- **R.O.S.I.E.** — saved conversations, a shared local wiki and delegated work across Studio apps.
-- **EMP** — an optional workspace available from **Control Panel → Plugins**.
-
-## Tech stack
-
-Tauri 2 · React 19 · Vite · TypeScript · Rust · Monaco · BlockNote · xterm.js · Zustand · SQLite · `fuse.js` · Three.js
+**Development preview.** The [December development branch](https://github.com/chakra3301/OrionTerminal/tree/validation/alpha-2026-09-14) adds the WindowX app rail, a browser with separate tabs for you and Rosie, and a draggable Rosie panel. These changes came after the Alpha v1 source tag.
 
 ## Getting started
 
-**Prerequisites:** [Node 22.13+](https://nodejs.org), [Rust (stable)](https://rustup.rs), and the [Tauri 2 system deps](https://tauri.app/start/prerequisites/).
+Use a Mac with Apple Silicon, Xcode Command Line Tools, [Node.js](https://nodejs.org/) 22.13 or newer, npm and [stable Rust](https://rustup.rs/). Check the [Tauri 2 prerequisites](https://tauri.app/start/prerequisites/) for macOS.
 
-```bash
-# install locked JS deps
+### Build Alpha v1
+
+```sh
+git clone --depth 1 --branch v0.1.0-alpha.v1 https://github.com/chakra3301/OrionTerminal.git
+cd OrionTerminal
 npm ci
-
-# run the app in dev (hot-reload)
-npm run tauri dev
-
-# inspect setup without printing credentials or making AI requests
-npm run doctor
-
-# type-check, frontend/bridge/native tests, and production web build
-npm run verify
-
-# produce a release .app + .dmg
-npm run tauri build
+npm run doctor -- --strict
+NODE_OPTIONS=--max-old-space-size=4096 npm run tauri build
 ```
 
-Optional language servers for Orion's LSP features:
+Open `src-tauri/target/release/bundle/macos/Orion Studio.app`. The disk image is in the adjacent `dmg/` directory. Personal builds use ad hoc signing and lack notarization. See the [installation guide](BETA.md#install) for macOS prompts and upgrade precautions.
 
-```bash
-npm i -g typescript-language-server typescript@5 pyright
-rustup component add rust-analyzer
-```
+### First session
 
-## Project structure
+1. Enter a display name in **Welcome** and choose a [companion](docs/companions.md). **Simple setup** skips the 3D introduction.
+2. Open Archives 47 and create a test note. Use **⌘K** to find it again.
+3. Try a project in Orion or XDesign. Open **Control Panel → Plugins** to enable Incubator for reviewing repositories and skills.
 
-```
-src/shell/        wallpaper, menubar, dock, windowframe, spotlight, fullscreen nav
-src/apps/         archives · orion · xdesign · command · hermes
-src/components/   ClaudeChat (props-driven, reused per app) + workspace
-src/features/     auth, onboarding, settings, lsp, ai edits, rosie, …
-src/styles/       design tokens + themes
-src-tauri/        Rust backend — SQLite, connectors, image generation, MCP
-```
+Studio stores workspace data locally. The database and its backups are unencrypted. Back up your work before testing an upgrade. AI requests can send relevant content to the provider you select. [Background AI](docs/setup-and-verification.md#background-uploads) starts off.
 
-## Verification and release status
+## Development
 
-See the [Alpha v1 release notes](docs/releases/v0.1.0-alpha.v1.md) for the scope of the source checkpoint and the earlier Apple Silicon installer acceptance. Provider access and model entitlements vary by account.
+Start from a [working branch of `main`](CONTRIBUTING.md#local-development) for contributions. The desktop uses Tauri 2, Rust, React 19, TypeScript, Vite and SQLite.
 
-[Setup, connector limitations, and smoke tests](docs/setup-and-verification.md) · [Polish audit and remaining gates](docs/aaa-rebuild/2026-09-11-polish-audit.md).
+| Task | Command |
+| --- | --- |
+| Check prerequisites and optional connectors | `npm run doctor` |
+| Generate the frontend and bundled license files | `npm run build` |
+| Run the desktop in development mode | `npm run tauri dev` |
+| Check types, run frontend and bridge tests, build and run Rust library tests | `npm run verify` |
 
-See the [alpha guide](BETA.md) for installation, provider setup and recovery.
+[Code map](CONTRIBUTING.md#code-map) · [Plugin SDK](docs/plugin-sdk/getting-started.md) · [Test and recovery guides](docs/README.md#development) · [Version history](docs/README.md#versions)
+
+## Help and contributions
+
+[Report a bug or propose a change](https://github.com/chakra3301/OrionTerminal/issues/new/choose) with a minimal example. Read [Contributing](CONTRIBUTING.md) before opening a pull request. Report suspected vulnerabilities [privately](SECURITY.md).
 
 ## License
 
-Original code and creator-owned bundled character/companion models are licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY_NOTICES.md) for attribution and exceptions. User-imported content and third-party dependencies retain their own licenses. Licensing the original work does not certify every optional integration for redistribution; current release gates are tracked in [the closure audit](docs/aaa-rebuild/2026-09-11-release-closure.md).
+Original code and the creator-owned assets listed in [NOTICE](NOTICE) are licensed under [Apache 2.0](LICENSE). [Third-party materials](THIRD_PARTY_NOTICES.md), optional runtimes and user imports retain their own terms.

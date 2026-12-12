@@ -1,0 +1,63 @@
+name: Bug report
+description: Report a problem you can reproduce in Orion Studio.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report will be **public**. Use a disposable project. Remove names, paths, prompts, tokens and account details. Never attach a database, backup, transcript or authentication file.
+        [Report vulnerabilities privately](https://github.com/chakra3301/OrionTerminal/security/advisories/new).
+  - type: input
+    id: build
+    attributes:
+      label: Studio version or commit
+      description: Include the tag or commit and how you installed or built it.
+      placeholder: v0.1.0-alpha.v1 built from source
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: macOS version and Mac chip
+      placeholder: macOS 15.6 on Apple M3 Pro
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did this happen?
+      options:
+        - Installation or startup
+        - Desktop, Spotlight or Control Panel
+        - Archives 47
+        - Orion editor or terminal
+        - XDesign
+        - Rosie or AI providers
+        - Plugins
+        - Build or developer tools
+        - Other or multiple areas
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start with a new project if possible. Mention how often this happens.
+      placeholder: |
+        1. Open…
+        2. Select…
+        3. Save and reopen…
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What did you expect and what happened instead?
+      description: Include the exact redacted error message if available.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: A theme, provider and model, or cropped screenshot can help. For performance issues, describe the workload and how you measured it.
