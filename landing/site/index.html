@@ -10,7 +10,7 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="Orion Studio — Think. Make. Connect.">
 <meta property="og:description" content="Notes, code and design in one desktop, with your AI built into each app. Free public alpha for Apple Silicon Macs.">
-<meta property="og:image" content="assets/social.jpg">
+<meta property="og:image" content="https://raw.githubusercontent.com/chakra3301/OrionTerminal/main/landing/consumer/assets/orion-studio.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="assets/favicon.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -85,7 +85,7 @@
       <span class="k-pill-label">Search</span>
       <kbd data-mod-key>⌘K</kbd>
     </button>
-    <a class="btn btn-primary btn-sm" href="#download"><span>Download<span class="hide-sm"> for Mac</span></span></a>
+    <a class="btn btn-primary btn-sm" href="#download"><span>Build<span class="hide-sm"> from source</span></span></a>
   </div>
 </header>
 
@@ -109,11 +109,11 @@
     <p class="hero-lede reveal">One desktop for your notes, code and designs, with the AI you already use built into each one. Everything you make stays linked, searchable and on your Mac.</p>
     <div class="hero-ctas reveal">
       <a class="btn btn-primary" href="#download">
-        <svg class="ic" aria-hidden="true"><use href="#i-arrow-down-to-line"/></svg> Download for Mac
+        <svg class="ic" aria-hidden="true"><use href="#i-arrow-down-to-line"/></svg> Build from source
       </a>
       <a class="btn btn-ghost" href="#desktop">Try it in your browser <svg class="ic" aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
     </div>
-    <p class="hero-meta reveal mono">v0.1.0-alpha.2 · 67.0 MB · macOS on Apple Silicon · Free</p>
+    <p class="hero-meta reveal mono">Alpha v1 · Source build · macOS on Apple Silicon · Free</p>
   </div>
 
   <figure class="hero-orb" aria-hidden="true">
@@ -443,19 +443,19 @@
   <div class="dl-glow" aria-hidden="true"></div>
   <img class="dl-orb" src="assets/orb-640.webp" alt="Orion Studio app icon" width="640" height="640" loading="lazy">
   <h2 id="dl-title">Ready when you are.</h2>
-  <p class="section-lede">Free public alpha for Macs with Apple Silicon (M1 or newer).</p>
+  <p class="section-lede">Build the open-source alpha on a Mac with Apple Silicon (M1 or newer).</p>
   <div class="dl-ctas">
-    <a class="btn btn-primary btn-lg" href="https://github.com/chakra3301/OrionTerminal/releases/download/v0.1.0-alpha.2/Orion-Studio_aarch64.dmg" rel="noopener">
-      <svg class="ic" aria-hidden="true"><use href="#i-arrow-down-to-line"/></svg> Download for Mac
+    <a class="btn btn-primary btn-lg" href="https://github.com/chakra3301/OrionTerminal#build-alpha-v1" rel="noopener">
+      <svg class="ic" aria-hidden="true"><use href="#i-arrow-down-to-line"/></svg> Build from source
     </a>
-    <a class="btn btn-ghost" href="https://github.com/chakra3301/OrionTerminal/releases/tag/v0.1.0-alpha.2" target="_blank" rel="noopener noreferrer">Release notes</a>
+    <a class="btn btn-ghost" href="https://github.com/chakra3301/OrionTerminal/blob/main/docs/releases/v0.1.0-alpha.v1.md" target="_blank" rel="noopener noreferrer">Release notes</a>
   </div>
-  <p class="hero-meta mono">Orion-Studio_aarch64.dmg · 67.0 MB · v0.1.0-alpha.2</p>
+  <p class="hero-meta mono">Alpha v1 · Node.js 22.13+ · Rust · Xcode Command Line Tools</p>
 
   <ol class="steps">
-    <li><span class="step-n mono">1</span><h3>Download</h3><p>Get the .dmg above. For extra care, compare its checksum with <code>SHA256SUMS.txt</code> on the release page.</p></li>
-    <li><span class="step-n mono">2</span><h3>Drag to Applications</h3><p>Open the disk image and drag Orion Studio into your Applications folder.</p></li>
-    <li><span class="step-n mono">3</span><h3>Allow the first open</h3><p>The alpha isn't notarized by Apple yet. If macOS blocks it, go to <b>System Settings → Privacy &amp; Security</b> and click <b>Open Anyway</b>.</p></li>
+    <li><span class="step-n mono">1</span><h3>Get the source</h3><p>Follow the build guide to clone the Alpha v1 tag and check your tools.</p></li>
+    <li><span class="step-n mono">2</span><h3>Build Studio</h3><p>Run the Tauri build from the guide. The macOS bundle appears in the release folder.</p></li>
+    <li><span class="step-n mono">3</span><h3>Open the app</h3><p>Move Orion Studio to Applications. Local builds are not notarized. Check the setup guide for first launch.</p></li>
   </ol>
 </section>
 
@@ -470,7 +470,7 @@
     <details data-k="intel windows linux requirements m1 m2 m3 m4 system compatible"><summary>Which Macs does it run on?</summary><p>Macs with Apple Silicon (M1 or newer). There's no Intel, Windows or Linux build yet.</p></details>
     <details data-k="api key anthropic billing claude chatgpt openai gemini offline"><summary>Do I need an AI subscription?</summary><p>No. Notes, code and design all work without AI. To use the assistants, connect an account you already have in <b>Control Panel → Providers</b>. Inline code edits and Tab autocomplete use an Anthropic API key, which is billed separately from subscriptions.</p></details>
     <details data-k="privacy cloud sync backup encryption files"><summary>Where is my data stored?</summary><p>On your Mac, in a local database with automatic backups. There's no Orion cloud. Local data isn't encrypted, so treat it like any other files on your computer. When you use AI, the content you send goes to the provider you chose.</p></details>
-    <details data-k="notary notarized gatekeeper security blocked damaged unidentified developer open anyway"><summary>Why does macOS warn me when I first open it?</summary><p>The alpha is signed but not yet notarized by Apple. Approve only a download you trust, using <b>Open Anyway</b> in Privacy &amp; Security. Please don't turn off Gatekeeper.</p></details>
+    <details data-k="notary notarized gatekeeper security blocked damaged unidentified developer open anyway"><summary>Why does macOS warn me when I first open it?</summary><p>The alpha is signed but not yet notarized by Apple. Approve only a build you trust, using <b>Open Anyway</b> in Privacy &amp; Security. Please don't turn off Gatekeeper.</p></details>
     <details data-k="beta bugs stable experimental report issue"><summary>What does “alpha” mean here?</summary><p>It's early. The core apps are ready to use, but some features, like FX, video and 3D tools, are experimental. Accessibility work is still in progress. Back up important work and <a href="https://github.com/chakra3301/OrionTerminal/issues/new" target="_blank" rel="noopener noreferrer">report anything odd</a>.</p></details>
   </div>
 </section>
@@ -484,8 +484,8 @@
   </div>
   <nav class="foot-links" aria-label="Footer">
     <a href="https://github.com/chakra3301/OrionTerminal" target="_blank" rel="noopener noreferrer">GitHub</a>
-    <a href="https://github.com/chakra3301/OrionTerminal/releases" target="_blank" rel="noopener noreferrer">Releases</a>
-    <a href="https://github.com/chakra3301/OrionTerminal/blob/v0.1.0-alpha.2/BETA.md" target="_blank" rel="noopener noreferrer">Setup guide</a>
+    <a href="https://github.com/chakra3301/OrionTerminal/blob/main/docs/README.md#versions" target="_blank" rel="noopener noreferrer">Version history</a>
+    <a href="https://github.com/chakra3301/OrionTerminal/blob/main/BETA.md" target="_blank" rel="noopener noreferrer">Setup guide</a>
     <a href="../index.html">Classic site</a>
     <button type="button" class="link-btn" id="motion-toggle" aria-pressed="false">Reduce motion</button>
   </nav>

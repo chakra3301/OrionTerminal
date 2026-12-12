@@ -18,11 +18,11 @@
 
 **FX editor rebuild — implemented locally, reference acceptance open, 2026-11-16.** The owner-directed editor and independent effect expansion is delivered: typed properties/Events and event bars, responsive/shared values and variations, nested off-artboard composition, 122 renderable types plus groups, temporal/simulation families, six video sequence modes and reusable multipass custom shaders. [Current delivery and limits](docs/alpha/fx-full-rebuild.md) · [implementation/acceptance checklist](docs/alpha/fx-rebuild-checklist.md) · [93-entry catalogue with 1,156 control-row dispositions](docs/alpha/fx-unicorn-catalogue.json). Validation: 197 focused FX tests, typecheck/build, ten schema syncs, 123 shader checks, 122 non-flat render fixtures, controlled editor/HTML and actual H.264 matches, native WebKit/storage and theme/narrow-panel review. Matching controls and compile success do not establish one-to-one Unicorn fidelity. Next acceptance work: conditional reference controls, matched default/extreme/animated/layered comparisons, exact Glyph phase/placement/color/pointer behavior, native device/codec and whole-editor performance, owner review. Replicate's reference behavior remains account locked. Hosting/accounts/collaboration are outside this scope. Local changes remain uncommitted; no release or installed-app replacement.
 
-Moved verbatim from the "AAA Rebuild tracker" section of the old CLAUDE.md (2026-10-09). Per-phase build detail and CUT lists stay in [CLAUDE_LOG_ARCHIVE.md](CLAUDE_LOG_ARCHIVE.md).
+Moved verbatim from the "AAA Rebuild tracker" section of the old CLAUDE.md (2026-10-09).
 
 ## AAA Rebuild tracker
 
-Multi-session rebuild (started 2026-06-10): Orion ≥ Cursor, Archives ≥ Notion, XDesign ≥ Figma (single-player), shell = real OS. Per-phase protocol: research → audit → ranked plan (user approval) → green slices (commit each) → user smoke test → ✅. Full per-phase build detail + CUT lists live in [CLAUDE_LOG_ARCHIVE.md](CLAUDE_LOG_ARCHIVE.md).
+Multi-session rebuild (started 2026-06-10): Orion ≥ Cursor, Archives ≥ Notion, XDesign ≥ Figma (single-player), shell = real OS. Per-phase protocol: research → audit → ranked plan (user approval) → green slices (commit each) → user smoke test → ✅.
 
 **Locked first-session decisions (2026-06-10):** Tab autocomplete via Messages API + keychain key, model = Haiku 4.5 (`claude-haiku-4-5-20251001`). New deps OK: LSP servers (typescript-language-server, pyright, rust-analyzer) + a geometry lib for XDesign boolean ops. Light themes originally CUT; **reopened by user 2026-09-15** (five light material themes). Release: unsigned personal .app/.dmg (no signing/notarization).
 

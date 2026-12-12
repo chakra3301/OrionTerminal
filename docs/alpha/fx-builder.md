@@ -6,7 +6,7 @@
 
 **Timeline polish — November 17:** compact transport and Loop controls, separate Events/Keyframes headings, aligned ruler/track columns and shorter empty guidance. Endpoints remain accessible without horizontal scroll; narrow timelines reduce tick density and wrap the scrubber. Shared theme materials and sharp controls remain in use. Typecheck, 42 focused store/retiming tests and dark/light/narrow browser interaction checks pass. Evidence: `output/orion-alpha/fx-builder/timeline-*.png` under the owner’s home directory.
 
-**Shared EMP styling — November 16:** the FX editor now follows Studio's selected accent, surface tint and opacity, sharp control recipes and reduced-glass settings. Library, shader, Assist, Events, timeline and Export controls share those rules; dropdown options and action menus use opaque theme surfaces. Typecheck, production build and Chromium light/dark/custom-colour/narrow-layout checks pass. [Open the local editor review](http://127.0.0.1:1420/fx-preview.html?effect=nebula3). Styling evidence: `output/orion-alpha/fx-builder/style-*.png` under the owner's home directory.
+**Shared EMP styling — November 16:** the FX editor now follows Studio's selected accent, surface tint and opacity, sharp control recipes and reduced-glass settings. Library, shader, Assist, Events, timeline and Export controls share those rules; dropdown options and action menus use opaque theme surfaces. Typecheck, production build and Chromium light/dark/custom-colour/narrow-layout checks pass. [Open the local editor review](http://127.0.0.1:1420/previews/fx-preview.html?effect=nebula3). Styling evidence: `output/orion-alpha/fx-builder/style-*.png` under the owner's home directory.
 
 **Approved integration — November 16:** the latest revision is available through **XDesign → FX scene → Add layer**, with Nebula 3 and Recursive Grid in Featured. Native project editing/save/reopen and frontend integration checks pass. [Current delivery and remaining reference differences](fx-reference-revision.md).
 
@@ -20,7 +20,7 @@ The expanded fidelity work continues in the [foundation report](fx-fidelity-foun
 
 ## Open and use it
 
-Open **XDesign → FX scene**, then **Add layer**. The isolated native FX QA app is left on the **Local / Collective composition study**. The development-only [component review](http://127.0.0.1:1420/fx-preview.html) uses the actual editor with an in-memory scene. Browser native calls are mocked; the separate native FX QA app uses its own fresh identifier/profile. Production projects are not loaded by the fixture.
+Open **XDesign → FX scene**, then **Add layer**. The isolated native FX QA app is left on the **Local / Collective composition study**. The development-only [component review](http://127.0.0.1:1420/previews/fx-preview.html) uses the actual editor with an in-memory scene. Browser native calls are mocked; the separate native FX QA app uses its own fresh identifier/profile. Production projects are not loaded by the fixture.
 
 - Search the library or choose a category. Hover/focus a card for its moving preview. Only one library preview runs at a time. **Scene starters** replace the scene; Undo restores the previous scene.
 - Drag layers to reorder them. Existing duplicate, visibility, blend, opacity, mask and parameter controls remain available. Undo/redo buttons expose the existing scene history and include the new operations.

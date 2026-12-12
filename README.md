@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="landing/consumer/assets/social-studio.jpg" width="760" alt="Orion Studio — Think. Make. Connect." />
+<img src="landing/consumer/assets/orion-studio.jpg" width="760" alt="Orion Studio" />
 
 # Orion Studio
 
-**Linked notes, a code editor and a design canvas in one Mac app.**
+**An open-source Mac workspace for notes, code and design.**
 
-[Website](https://orionterminal.app) · [Build from source](#getting-started) · [User guide](BETA.md) · [Documentation](docs/README.md) · [Contribute](CONTRIBUTING.md)
+[Website](https://orionterminal.app) · [Standalone apps](#standalone-apps) · [Build from source](#getting-started) · [User guide](BETA.md) · [Documentation](docs/README.md) · [Contribute](CONTRIBUTING.md)
 
 [![Verification on main](https://github.com/chakra3301/OrionTerminal/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/chakra3301/OrionTerminal/actions/workflows/ci.yml?query=branch%3Amain)
 [![License](https://img.shields.io/badge/license-Apache%202.0-3765a3)](LICENSE)
@@ -30,6 +30,18 @@ Keep a reference board open while editing a project, or switch to a full-screen 
 **Rosie** keeps conversations and tasks across sessions and can work with a shared wiki in Archives. Choose Claude, ChatGPT/Codex, Gemini or a configured API or local model in **Control Panel → Providers**. You can set a default and override it per tool. [Provider support varies](docs/setup-and-verification.md#capability-matrix). Inline edits and Tab completion require an Anthropic API key.
 
 **Development preview.** The [December development branch](https://github.com/chakra3301/OrionTerminal/tree/validation/alpha-2026-09-14) adds the WindowX app rail, a browser with separate tabs for you and Rosie, and a draggable Rosie panel. These changes came after the Alpha v1 source tag.
+
+## Standalone apps
+
+Use any of the three Studio editors on its own. **EMP** is a separate companion for coding agents. [Run each app from source →](docs/standalone-apps.md)
+
+| [Orion](docs/standalone-apps.md#orion) | [Archives 47](docs/standalone-apps.md#archives-47) |
+| :--- | :--- |
+| [![Orion project tree, code editor and assistant](landing/consumer/assets/orion-capture.webp)](docs/standalone-apps.md#orion) | [![Archives 47 journal and recent captures on the Today dashboard](landing/consumer/assets/archives-capture.webp)](docs/standalone-apps.md#archives-47) |
+| Edit code, run a terminal and review Git changes.<br>[Website](https://orion.orionterminal.app/) · [Source](src/standalone/orion) | Link notes, keep a journal and collect references.<br>[Website](https://archives.orionterminal.app/) · [Source](https://github.com/chakra3301/OrionTerminal/tree/alpha/archives-app) |
+| **[XDesign](docs/standalone-apps.md#xdesign)** | **[EMP](docs/standalone-apps.md#emp)** |
+| [![XDesign canvas with a wordmark study and a pink poster](landing/consumer/assets/xdesign-capture.webp)](docs/standalone-apps.md#xdesign) | [![EMP agent profiles and a list of scheduled tasks](docs/assets/emp-app.webp)](docs/standalone-apps.md#emp) |
+| Draw vectors, edit photos and animate designs.<br>[Website](https://xdesign.orionterminal.app/) · [Source](src/standalone/xdesign) | Schedule agent sessions and take over a terminal.<br>[Website](https://emp.orionterminal.app/) · [Source](https://github.com/chakra3301/emp) |
 
 ## Getting started
 
@@ -66,7 +78,7 @@ Start from a [working branch of `main`](CONTRIBUTING.md#local-development) for c
 | Run the desktop in development mode | `npm run tauri dev` |
 | Check types, run frontend and bridge tests, build and run Rust library tests | `npm run verify` |
 
-[Code map](CONTRIBUTING.md#code-map) · [Plugin SDK](docs/plugin-sdk/getting-started.md) · [Test and recovery guides](docs/README.md#development) · [Version history](docs/README.md#versions)
+[Code map](CONTRIBUTING.md#code-map) · [Build a plugin](docs/plugin-sdk/getting-started.md) · [Plugin SDK](https://github.com/chakra3301/OrionStudio-SDK) · [Test and recovery guides](docs/README.md#development) · [Version history](docs/README.md#versions)
 
 ## Help and contributions
 

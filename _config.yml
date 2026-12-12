@@ -3,6 +3,6 @@
 title: Orion Studio
 baseurl: /OrionTerminal
 theme: jekyll-theme-primer
-description: Linked notes, code and design in one app for Apple Silicon Macs.
+description: An open-source workspace for notes, code and design on Apple Silicon Macs.
 exclude: ["*"]
 include: ["docs", "github-pages.md", "default.html"]

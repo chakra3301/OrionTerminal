@@ -4,12 +4,10 @@ A crisp, responsive implementation of the approved ice-white THINK. MAKE. CONNEC
 
 ## Local preview
 
-The existing preview remains **http://127.0.0.1:4319/consumer/** after copying the checked files into the marketing folder. The saved working copy is also served at **http://127.0.0.1:4320/** during this session.
-
-To start a preview later:
+From `landing/consumer/`, run the following command and open [the local preview](http://127.0.0.1:4320/).
 
 ```sh
-python3 -m http.server 4320 --bind 127.0.0.1 --directory /absolute/path/to/this/folder
+python3 -m http.server 4320 --bind 127.0.0.1
 ```
 
 No packages need installation. HTML, CSS and browser JavaScript are the complete runtime.
@@ -27,14 +25,14 @@ The previous site enlarged an 858px mockup's decorative crops and 551px app wind
 
 - Hero artwork: newly recreated **1672 × 941**, text-free, faithfully based on the approved sphere/Rosie/ice illustration.
 - Closing artwork: newly recreated **2120 × 742**, text-free Rosie scene.
-- App captures: authentic **2048px** images from the owner's original source used in the earlier Orion video project, rather than fabricated app-window mockups. Clicking a preview opens its full-resolution capture.
+- The three 1600 px screenshots show the standalone apps. Each preview opens the matching image in a dialog.
 - Workflow strip: real captures, CSS perspective and a vector green/cyan/magenta ribbon.
 - Responsive phone layout, native dialogs, mobile menu and optional night mode retained.
-- Primary download points to the Studio Apple Silicon alpha, `v0.1.0-alpha.2`, asset `Orion-Studio_aarch64.dmg`, **67,049,264 bytes**. The installer is built and validated with the Studio rebrand; public asset verification is recorded in `docs/alpha/rename-report.md`. Development captures remain labeled.
+- The primary action opens the Alpha v1 source build guide. GitHub has no attached installer for this tag.
 
 ## Assets and provenance
 
-Approved reference pixels were inspected from the existing site's recorded source: `/Users/lucaorion/Downloads/4171a783-749b-4f53-91c6-237d1ae57742.png` (858 × 1832, 2,008,317 bytes), matching concept-26 metadata. Library transfer failed after one retry; no security bypass or guessed storage route was used.
+The original approved concept measured 858 × 1832 pixels. The Orion Studio social banner was created with the built-in image generator. The app screenshots come from the former Orion Studio product repository.
 
 New decorative images used the built-in imagegen tool. See `asset-prompts.md` for their input, prompt set and original output paths. Their delivered resolution is recorded above; no full-page screenshot was upscaled into the website. Hero imagery is a raster illustration, so at extreme display density it is bounded by its intrinsic resolution. Typography and page chrome remain resolution-independent.
 
@@ -46,7 +44,7 @@ The real product mark is the existing repository asset. Original concept app mar
 - `npm run build`: complete static output and local references verified.
 - Actual local Chrome browser on this Mac: desktop and phone visually inspected; navigation and scrolling checked.
 - Widths 360, 390, 700, 900, 1024, 1370 and 1920px: no horizontal overflow, heading clipping, navigation overflow or broken loaded image.
-- All three app dialogs, app → download handoff, Escape, opener focus restoration, 10 consecutive Tab actions inside the download dialog, and phone menu checked.
+- All three app dialogs, app → build handoff, Escape, opener focus restoration, 10 consecutive Tab actions inside the build dialog, and phone menu checked.
 - Final screenshots and browser QA evidence are saved in the task workspace's sibling `qa/` directory.
 
 The existing `check-browser.mjs` is the prior Ego-specific test harness; it is retained for provenance and was not used to claim this task's Chrome checks. Safari/VoiceOver and public deployment are outside this local verification.

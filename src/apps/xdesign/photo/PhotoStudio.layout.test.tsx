@@ -183,10 +183,14 @@ describe("Image workspace layout", () => {
     await act(async()=>usePhotoWorkspace.setState(s=>({state:{...s.state!,activeLayer:1}})));
     expect(blend().value).toBe("Normal");expect([...blend().options].map(option=>option.value)).not.toContain("Pass Through");
   });
-  it("gives every tool its own status bar hint, as Photoshop's Info panel does", async () => {
-    const generic:string[]=[];
-    for(const {id} of IMAGE_TOOL_GROUPS.flatMap(group=>group.tools)){await chooseTool(id);if(container.querySelector(".xd-ps-status-text")!.textContent==="Edits update every linked placement")generic.push(id);}
-    expect(generic).toEqual([]);
+  // Each group gets a fresh workspace and its own test deadline on slower CI runners.
+  it.each(IMAGE_TOOL_GROUPS)("gives every tool in $label its own status bar hint", async ({ tools }) => {
+    for (const { id } of tools) {
+      await chooseTool(id);
+      const hint = container.querySelector(".xd-ps-status-text")!.textContent?.trim();
+      expect(hint, id).toBeTruthy();
+      expect(hint, id).not.toBe("Edits update every linked placement");
+    }
   });
   it("never opens the browser's own menu, whose Reload drops the session, but keeps it in text fields", async () => {
     await showDocument();

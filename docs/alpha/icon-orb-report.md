@@ -66,10 +66,10 @@ Colours remain stable and automatic for new/duplicated/imported skills and plugi
 ## Review artifact
 
 - Offline file: `/Users/lucaorion/output/orion-alpha/orion-icons-and-orbs.html`.
-- Source: `icon-orb-review.html`, `src/identity/preview.tsx`, `src/identity/preview.css`.
+- Source: `previews/icon-orb-review.html`, `src/identity/preview.tsx`, `src/identity/preview.css`.
 - Original Rosie reference, eight selectable spatial skill orbs, isolated form, same-colour/light/motion controls, approved/generated app icons, live identity generator and SVG export.
 - Rebuild: `node scripts/export-identity-preview.mjs`.
-- Dev server: `./node_modules/.bin/vite --config .identity-vite.config.mjs --configLoader runner`; URL `http://127.0.0.1:1541/icon-orb-review.html`.
+- Dev server: `./node_modules/.bin/vite --config .identity-vite.config.mjs --configLoader runner`; URL `http://127.0.0.1:1541/previews/icon-orb-review.html`.
 - Build/cache output stays outside the checkout, including with shared node_modules.
 
 ## Validation

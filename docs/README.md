@@ -8,6 +8,7 @@
 | --- | --- |
 | Install a local build or move from Orion Terminal | [Installation and first launch](../BETA.md#install) |
 | Explore the desktop, Archives 47, Orion and XDesign | [First projects and shortcuts](../BETA.md#what-to-try) |
+| Run Orion, Archives 47, XDesign or EMP separately | [Standalone apps and build instructions](standalone-apps.md) |
 | Pick a companion or check which models ship | [Companion library](companions.md) |
 | Choose a model, switch accounts or understand billing | [Connect your AI](setup-and-verification.md#connect-your-ai) · [Supported tools](setup-and-verification.md#capability-matrix) |
 | Review what can be sent to a provider | [Background uploads](setup-and-verification.md#background-uploads) · [Disconnect and sign out](setup-and-verification.md#disconnect-and-account-switching) |
@@ -16,6 +17,7 @@
 
 ## Development
 
+- [Development previews](../previews) run under the Vite server. For example, open `/previews/fx-preview.html` while running `npm run dev`.
 - [Contributing and code map](../CONTRIBUTING.md) covers local setup, focused tests and pull requests.
 - [Verification](setup-and-verification.md#repeatable-gates) explains the automated checks. The [desktop checklist](setup-and-verification.md#desktop-smoke-test--still-required) covers work that needs a real Mac.
 - [Plugin SDK](plugin-sdk/getting-started.md) walks through installing the [Hello Orion example](../examples/plugins/hello-orion.orion-plugin). See [plugin appearance](plugin-sdk/appearance.md) for theming.
@@ -25,7 +27,7 @@
 
 ## Versions
 
-Use the source tag to reproduce a particular version. Older release notes describe the downloads available when they were written. The GitHub release list currently has no attached macOS installers.
+Use the source tag to reproduce a particular version. Older GitHub releases are archived source snapshots without attached macOS installers.
 
 | Milestone | Source | Scope |
 | --- | --- | --- |

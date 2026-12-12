@@ -60,3 +60,7 @@ DerivedData
 
 # Character source GLBs (126MB originals — optimized copies live in public/characters)
 scripts/characters-src/
+
+# Local session handoffs and working notes
+/PROGRESS.md
+/CLAUDE_LOG_ARCHIVE.md

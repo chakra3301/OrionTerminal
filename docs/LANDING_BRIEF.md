@@ -99,7 +99,7 @@ glow-magenta: 0 0 24px -4px rgba(255,62,165,0.5)
 - GitHub: `https://github.com/chakra3301/OrionTerminal`
 - Beta release (DMG): `https://github.com/chakra3301/OrionTerminal/releases/tag/v0.1.0-beta.1`
 - Install/known-issues: `https://github.com/chakra3301/OrionTerminal/blob/main/BETA.md`
-- App icon available at `docs/assets/icon.png` (use for the logo/favicon; recreate the dock icons in CSS).
+- App icon available at `landing/consumer/assets/orion-mark.webp` (use for the logo/favicon; recreate the dock icons in CSS).
 
 ## CONSTRAINTS
 

@@ -24,7 +24,7 @@ The accepted models and reference models have matching bone names, local bind tr
 
 The active motion packs contain approximately 4.9 MB of JSON; all new welcome public assets total approximately 11 MB. They include the existing Orion sword, sword-rain LOD, supplied Salazar skull and fonts. Skull Salazar CC BY 4.0 and font notices are retained in `public/welcome/NOTICE.md` and the root third-party notices.
 
-Reduced motion uses static selection/completion. A simple setup form remains available if WebGL, loading or an entrance asset fails. A failed save never silently marks setup complete. The separate `welcome-preview.html` development host mounts the actual app component for review and is excluded from production build inputs.
+Reduced motion uses static selection/completion. A simple setup form remains available if WebGL, loading or an entrance asset fails. A failed save never silently marks setup complete. The separate `previews/welcome-preview.html` development host mounts the actual app component for review and is excluded from production build inputs.
 
 ## Verification
 

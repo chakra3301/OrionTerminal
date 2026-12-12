@@ -7,13 +7,14 @@ import { build } from 'vite';
 const root = fileURLToPath(new URL('../', import.meta.url));
 await build({ root, configFile: path.join(root, '.identity-vite.config.mjs'), configLoader: 'runner', base: './' });
 const dir = path.join(os.tmpdir(), 'orion-identity-build');
-let html = await readFile(path.join(dir, 'icon-orb-review.html'), 'utf8');
+const pageDir = path.join(dir, 'previews');
+let html = await readFile(path.join(pageDir, 'icon-orb-review.html'), 'utf8');
 for (const match of [...html.matchAll(/<script\b[^>]*src="([^"]+)"[^>]*><\/script>/g)]) {
-  const js = await readFile(path.resolve(dir, match[1]), 'utf8');
+  const js = await readFile(path.resolve(pageDir, match[1]), 'utf8');
   html = html.replace(match[0], () => `<script type="module">${js.replaceAll('</script', '<\\/script')}</script>`);
 }
 for (const match of [...html.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g)]) {
-  const css = await readFile(path.resolve(dir, match[1]), 'utf8');
+  const css = await readFile(path.resolve(pageDir, match[1]), 'utf8');
   html = html.replace(match[0], () => `<style>${css}</style>`);
 }
 for (const pkg of ['@fontsource/space-grotesk', '@fontsource/jetbrains-mono', 'react', 'react-dom', 'lucide-react']) {

@@ -57,7 +57,7 @@ All 28 focused asset/playback tests pass, including a regression check that each
 
 ## Review and reproduction
 
-Open `http://localhost:1420/motion-review.html` while Vite runs. The development-only page plays the original source skeleton and current character together, with character/clip selection, pause, 0.5× speed, scrubbing and orbit controls. Its reference GLB is a development asset, not a production public asset.
+Open `http://localhost:1420/previews/motion-review.html` while Vite runs. The development-only page plays the original source skeleton and current character together, with character/clip selection, pause, 0.5× speed, scrubbing and orbit controls. Its reference GLB is a development asset, not a production public asset.
 
 To reproduce, extract the original FBX folder and place the delivered `source_provenance.json` beside those FBXs. Run against a copy of the packaged models, then validate before installing the output:
 

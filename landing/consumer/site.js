@@ -8,7 +8,6 @@ const themeToggle = document.querySelector('.theme-toggle');
 const apps = {
   archives: {
     title: 'Archives 47',
-    image: 'archives',
     mark: 'archives-mark',
     accent: 'var(--green)',
     description: 'A home for the things you want to remember, and the ideas you haven’t finished yet.',
@@ -20,7 +19,6 @@ const apps = {
   },
   orion: {
     title: 'Orion',
-    image: 'orion',
     mark: 'editor-mark',
     accent: 'var(--cyan)',
     description: 'Turn an idea into something that works, with your files, editor and terminal together.',
@@ -32,7 +30,6 @@ const apps = {
   },
   xdesign: {
     title: 'XDesign',
-    image: 'xdesign',
     mark: 'xdesign-mark',
     accent: 'var(--pink)',
     description: 'A visual space to try things out, shape an idea and bring a design to life.',
@@ -82,10 +79,11 @@ document.querySelectorAll('[data-app]').forEach(button => {
     document.querySelector('#app-dialog-title').textContent = app.title;
     document.querySelector('#app-dialog-description').textContent = app.description;
     const image = document.querySelector('#app-dialog-image');
-    image.src = `assets/${app.image}-capture.webp`;
-    image.alt = `${app.title} actual app capture`;
-    image.width = 2048;
-    image.height = app.image === 'orion' ? 914 : 1170;
+    const capture = button.closest('.app-row').querySelector('.app-visual img');
+    image.src = capture.src;
+    image.alt = capture.alt;
+    image.width = Number(capture.getAttribute('width'));
+    image.height = Number(capture.getAttribute('height'));
     document.querySelector('#app-dialog-mark').src = `assets/${app.mark}.webp`;
     appDialog.style.setProperty('--app-accent', app.accent);
     const features = document.querySelector('#app-dialog-features');

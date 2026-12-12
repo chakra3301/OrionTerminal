@@ -43,9 +43,9 @@ test('external links are HTTPS and new tabs have opener protection', () => {
   }
 });
 
-test('download is pinned to the verified public alpha, not a fabricated latest asset', () => {
-  assert.match(html, /releases\/download\/v0\.1\.0-alpha\.2\/Orion-Studio_aarch64\.dmg/);
-  assert.doesNotMatch(html, /releases\/latest\/download/);
+test('the source build link does not promise an unavailable installer', () => {
+  assert.match(html, /href="https:\/\/github\.com\/chakra3301\/OrionTerminal#build-alpha-v1"/);
+  assert.doesNotMatch(html, /releases\/(latest\/)?download|\.dmg|SHA256SUMS/i);
   assert.match(html, /not notarized/);
   assert.match(html, /Apple Silicon/);
   assert.match(html, /never disable Gatekeeper/);

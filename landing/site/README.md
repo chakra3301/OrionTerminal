@@ -1,6 +1,6 @@
 # Orion Studio · consumer site (`landing/site/`)
 
-A third, standalone site. `landing/index.html` (classic) and `landing/consumer/` (icy-reference build) are untouched. Static HTML/CSS/vanilla ES modules, no build step, no dependencies, CDNs, trackers or remote requests. About 820 KB total.
+This standalone site uses static HTML, CSS and JavaScript modules. It has no build step or runtime dependencies. The social preview uses the shared Orion Studio banner.
 
 ## Preview
 
@@ -21,7 +21,7 @@ Open **http://127.0.0.1:4319/site/**. ES modules need HTTP; `file://` won't run 
 | Spotlight | **⌘K / Ctrl K or `/` opens a real site-wide Spotlight.** It fuzzy-matches sections, apps and FAQ, and `>` limits results to commands, as in the app. |
 | AI | Provider preview (Claude / ChatGPT / Gemini / Cursor) that retitles every `… · listening` label and replays the chat. |
 | FX | Full-bleed live shader studio: Aurora, Nebula, Glyph (runtime JetBrains Mono atlas) and Synthwave, all cursor-reactive. Labeled Experimental. |
-| Privacy / Download / FAQ | Plain-language local-first claims with fine print, a 3-step install including Open Anyway, and searchable FAQ. |
+| Privacy / Build / FAQ | Plain-language local-first claims with fine print, a three-step source build, and searchable FAQ. |
 
 Handoff copy used verbatim: `Ready when you are.`, `claude · listening`, `status : saved`, window titles `ARCHIVES 47 today`, `ORION orix47`.
 
@@ -35,18 +35,18 @@ Handoff copy used verbatim: `Ready when you are.`, `claude · listening`, `statu
 
 - Rendered screenshots reviewed at 1440, 1024, 768 and 390px. Zero horizontal overflow at 1440/1024/768/600/360.
 - Drag, focus, menubar app name, dock minimize/restore, maximize, reset; Spotlight open, `>` filtering, ranking (e.g. "notary" → Gatekeeper FAQ, "xdes" → XDesign), Enter, Esc, `/`; provider switch; FX tab switching; motion toggle persistence; reduced-motion emulation. No page errors.
-- The download link points at the pinned Studio `v0.1.0-alpha.2` asset `Orion-Studio_aarch64.dmg`, 67,049,264 bytes. Build and public download verification are recorded in `docs/alpha/rename-report.md`.
+- The primary action and Spotlight both link to the Alpha v1 build guide. GitHub has no attached installer for this tag.
 
 **Not verified:** real Safari/WebKit, real GPU frame rates, VoiceOver, Lighthouse, owner visual sign-off. Headless WebGL ran on SwiftShader (software), so real-hardware appearance may be sharper.
 
 ## Honesty notes
 
-Claims are limited to the public alpha (release notes `docs/releases/v0.1.0-alpha.2.md`): Apple Silicon only, ad-hoc signed and not notarized, unencrypted local data, advanced FX experimental, inline edits/Tab need an Anthropic API key, Cursor via key. Post-alpha working-tree features (Incubator, Downloads, custom themes) are deliberately not advertised. The demo is labeled as an illustrative recreation.
+Claims are limited to the public alpha (release notes `docs/releases/v0.1.0-alpha.v1.md`): Apple Silicon only, ad-hoc signed and not notarized, unencrypted local data, advanced FX experimental, inline edits/Tab need an Anthropic API key, Cursor via key. Post-alpha working-tree features (Incubator, Downloads, custom themes) are deliberately not advertised. The demo is labeled as an illustrative recreation.
 
 ## Assets and licenses
 
 - `assets/wallpaper*.webp`: repository stock wallpaper (creator-owned, Apache-2.0 per release notes).
-- `assets/orb-*.webp`, favicons, `social.jpg`: derived from repository `app-icon.png` (owner-confirmed authorship).
+- `assets/orb-*.webp`, favicons: derived from repository `app-icon.png` (owner-confirmed authorship).
 - Fonts: Space Grotesk and JetBrains Mono from the repo's `@fontsource` packages (SIL OFL; `licenses/`).
 - Icons: Lucide 0.475.0 paths, inlined as an SVG sprite (ISC; `licenses/`).
 - All shaders, noise and graph code are original to this site.

@@ -57,7 +57,7 @@ Design Partner can add an editable FX board, move, resize, or rename boards from
 - TypeScript and production frontend build pass. Existing mixed-import, browser externalization and bundle-size warnings remain.
 - Native portable round-trip test verifies embedded FX resources and responsive/variation media variables. Full native suite passes: 1,571 tests, zero failures, 20 ignored, with two test threads. An initial contention-sensitive performance failure passed both its isolated retry and the complete rerun; details are in `PROGRESS.md`.
 - Actual browser review covered desktop/tablet/mobile rendered comparisons, mobile-only edits preserving base values, focus round-trips, separate board movement/undo, a running FX embed inside the existing website, a live modern Design engine edited from the overview, design-engine identity surviving FX focus, light/dark and 640px layout without horizontal document overflow.
-- Evidence: `~/output/orion-alpha/infinity-{final,responsive,shared-web,modern-light,narrow-light}.png`. Review page: `http://127.0.0.1:1420/infinity-preview.html` (development-only, isolated fixtures).
+- Evidence: `~/output/orion-alpha/infinity-{final,responsive,shared-web,modern-light,narrow-light}.png`. Review page: `http://127.0.0.1:1420/previews/infinity-preview.html` (development-only, isolated fixtures).
 
 ## macOS verification
 

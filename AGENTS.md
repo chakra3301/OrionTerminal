@@ -2,7 +2,7 @@
 
 <!-- CLAUDE.md in this repo is a symlink to this file. Edit AGENTS.md only. -->
 
-Durable orientation for agents. Keep it lean: what it is, locked decisions, stack, commands, architecture, rules. Current state lives in [PROGRESS.md](PROGRESS.md), the rebuild plan in [PLAN.md](PLAN.md), design in [design/](design/DESIGN.md), and per-session detail in [CLAUDE_LOG_ARCHIVE.md](CLAUDE_LOG_ARCHIVE.md). The whole file should still read end-to-end in ~60 seconds a year from now.
+Read [PLAN.md](PLAN.md) for the rebuild plan and [design/](design/DESIGN.md) for design decisions. Session logs stay local. Use Git history for changes shared across checkouts.
 
 ## Summary
 
@@ -19,15 +19,15 @@ Durable orientation for agents. Keep it lean: what it is, locked decisions, stac
 
 **Start of session, before touching code:**
 
-1. Read this file, `PLAN.md`, `PROGRESS.md` and `design/` (`DESIGN.md` + `tokens.json`).
-2. Confirm you're on the branch the latest `PROGRESS.md` entry names (`git branch --show-current`).
+1. Read this file, `PLAN.md`, the latest local `PROGRESS.md` entry if present, and `design/` (`DESIGN.md` + `tokens.json`).
+2. Check the working branch with `git branch --show-current` and compare it with any local session notes.
 
 **End of session, before stopping — even if the work is unfinished:**
 
-1. Add an entry at the top of `PROGRESS.md`: what changed, what's next, open questions, current branch. Long per-session detail goes to `CLAUDE_LOG_ARCHIVE.md`.
+1. Add an entry at the top of the local `PROGRESS.md` with the changes, next steps, open questions and branch. Create it if missing. Keep long session details in the local `CLAUDE_LOG_ARCHIVE.md`. Both files are ignored.
 2. Commit only if the owner has authorized commits for this work (see Repo rules). Otherwise leave the changes uncommitted and say so in the entry.
 
-Claude and GPT models may alternate between sessions. The next session starts from `PROGRESS.md`, not from chat history.
+Read the local handoff and recent commits when resuming a session.
 
 ## Stack (locked — do not propose alternatives)
 
@@ -120,7 +120,7 @@ type WindowState = {
 
 ### Repo rules
 
-Lifted from owner notes in the project log (originals kept verbatim in PROGRESS.md):
+These rules come from the project owner.
 
 - No commits, pushes, releases or production replacement unless the owner authorizes that specific action.
 - Preserve pre-existing dirty work.

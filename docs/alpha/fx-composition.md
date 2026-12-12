@@ -16,7 +16,7 @@ All controls use the existing sharp, neutral Studio theme roles. Artwork colors 
 
 ## Review
 
-Open [the live editor](http://127.0.0.1:1420/fx-preview.html), or the dedicated `/tmp/Orion FX Fidelity QA.app`. Import `/Users/lucaorion/output/orion-alpha/fx-builder/composition/composition-study.json` through **Export → Import → Scene JSON…**. The browser is left on its original nested Assembly; native QA is left on the additional group made during the save/reopen check. This development-only fixture uses the actual editor; only the browser persistence bridge is mocked. Native QA uses its own profile and real `saveFxDoc`/`loadFxDoc`.
+Open [the live editor](http://127.0.0.1:1420/previews/fx-preview.html), or the dedicated `/tmp/Orion FX Fidelity QA.app`. Import `/Users/lucaorion/output/orion-alpha/fx-builder/composition/composition-study.json` through **Export → Import → Scene JSON…**. The browser is left on its original nested Assembly; native QA is left on the additional group made during the save/reopen check. This development-only fixture uses the actual editor; only the browser persistence bridge is mocked. Native QA uses its own profile and real `saveFxDoc`/`loadFxDoc`.
 
 Select Pearl and Block with Shift, move/resize them, group them, then Undo. Select Assembly to see its nested Ring, source children and shared grain effect. Try clipping, numeric transforms, Parent, locks and alignment. Canvas picking selects top-level groups; select their children in Layers.
 
