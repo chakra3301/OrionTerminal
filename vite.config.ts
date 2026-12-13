@@ -78,6 +78,9 @@ function appConfig(mode: string) {
       input: xdesign ? path.resolve(__dirname, "xdesign.html") : standalone ? editorEntry : { main: path.resolve(__dirname, "index.html"), welcome: path.resolve(__dirname, "welcome.html") },
       output: {
         manualChunks(id) {
+          // Otherwise Rollup can put Vite's shared dynamic-import helper in
+          // vendor-monaco, pulling all of Monaco into every workspace at boot.
+          if (id === "\0vite/preload-helper.js") return "preload-helper";
           if (!id.includes("node_modules")) return;
           // Only split heavy, self-contained leaf vendors. react and the
           // markdown stack are entangled (react-three needs react, the markdown

@@ -9,7 +9,10 @@ import {customConfig,readCustomLibrary,saveCustomEffect,writeCustomLibrary,type 
 import {FX_VERTEX_SRC,type FxParamSpec} from './fxModel';
 import {FxValueInput} from './FxValueInput';
 import {toast} from '@/store/toastStore';
-const Monaco=lazy(()=>import('@monaco-editor/react'));
+const Monaco = lazy(async () => {
+  await import("@/lib/monacoRuntime");
+  return import("@monaco-editor/react");
+});
 export function FxShaderModal({layerId,initialCode,onClose}:{layerId:string;initialCode:string;onClose:()=>void}){
  const modalRef=useRef<HTMLDivElement>(null);
  useEffect(()=>{const previous=document.activeElement as HTMLElement|null;modalRef.current?.querySelector<HTMLButtonElement>('button')?.focus();return()=>previous?.focus();},[]);
