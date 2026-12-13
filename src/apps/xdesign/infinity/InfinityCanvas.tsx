@@ -1,5 +1,5 @@
 import { useInfinityFxInWebsite } from "./web";
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { Infinity as InfinityIcon, Frame, Globe, Image as ImageIcon, Layers, Maximize2, Minus, Plus, ArrowUpRight, Undo2, Redo2, Trash2 } from "lucide-react";
 import { useXDesign } from "../store";
@@ -14,51 +14,88 @@ import { toast } from "@/store/toastStore";
 import { buildEmbedHtml, renderFxSnapshot } from "../fx/fxExport";
 import { prepareFxEmbed } from "../fx/fxPortable";
 import type { InfinityBoard } from "./model";
-import { zoomInfinity } from "./model";
-import { addInfinityFx, bringFxToInfinity, checkpointInfinity, focusInfinity, infinityHistory, patchInfinityBoard, removeInfinityBoard, useInfinity } from "./runtime";
+import { canvasWheel, zoomInfinity } from "./model";
+import { useWindowVisible } from "@/shell/WindowOcclusionContext";
+import { BoardField } from "./BoardField";
+import { useBoardGesture } from "./boardGesture";
+import { addInfinityFx, bringFxToInfinity, syncPhotoBoards, focusInfinity, infinityHistory, removeInfinityBoard, useInfinity } from "./runtime";
 import "./infinity.css";
 
 const icons = {design:Frame,web:Globe,image:ImageIcon,fx:Layers,artifact:Globe};
 const attempt = (task:Promise<unknown>) => void task.catch(e=>toast.error("Infinity",{body:String(e)}));
 const attemptSync = (task:()=>unknown) => {try{task();}catch(e){toast.error("Infinity",{body:String(e)});}};
 
-export function WebPreview({html,w,h}:{html:string;w:number;h:number}) {
+export const WebPreview = memo(function WebPreview({html,w,h}:{html:string;w:number;h:number}) {
   const prepared=useMemo(()=>prepareHtmlPreview(html),[html]);
   useEffect(()=>()=>prepared.release(),[prepared]);
   return <iframe title="Website canvas preview" sandbox={HTML_PREVIEW_SANDBOX} srcDoc={prepared.srcDoc} style={{width:w,height:h}} tabIndex={-1}/>;
+});
+
+// One offscreen render at a time. A snapshot may outlive its mounted board,
+// but it must not hold the scene or any of its resources alive.
+let snapshotQueue: Promise<unknown> = Promise.resolve();
+const snapshots = new WeakMap<object, Blob>();
+
+function BoardPicture({blob, title}: {blob: Blob; title: string}) {
+  const image = useRef<HTMLImageElement>(null);
+  useLayoutEffect(() => {
+    const el = image.current;
+    if (!el) return;
+    const url = URL.createObjectURL(blob);
+    el.src = url;
+    return () => { el.removeAttribute("src"); URL.revokeObjectURL(url); };
+  }, [blob]);
+  return <img ref={image} alt={title}/>;
 }
 
-// Share one offscreen renderer job at a time across canvas tiles.
-let snapshotQueue:Promise<unknown>=Promise.resolve();
-export function FxPreview({board,live}:{board:InfinityBoard;live:boolean}) {
-  const scene=board.fx!.scene;
-  const [picture,setPicture]=useState<string|null>(null);
-  const [html,setHtml]=useState<string|null>(null);
-  const [error,setError]=useState<string|null>(null);
-  useEffect(()=>{
-    let cancelled=false,url:string|null=null;
+export const FxPreview = memo(function FxPreview({board, live, suspended = false}: {
+  board: InfinityBoard; live: boolean; suspended?: boolean;
+}) {
+  const scene = board.fx!.scene;
+  const [picture,setPicture] = useState<Blob | null>(null);
+  const [html,setHtml] = useState<string | null>(null);
+  const [error,setError] = useState<string | null>(null);
+  const edge = Math.max(1, Math.round(Math.min(1440, Math.max(board.w, board.h) * (window.devicePixelRatio || 1))));
+  useEffect(() => {
+    let cancelled = false, timer = 0;
     setError(null);
-    const scale=Math.min(1,720/Math.max(scene.width,scene.height));
-    const timer=window.setTimeout(()=>{
-      snapshotQueue=snapshotQueue.catch(()=>{}).then(async()=>{
-        if(cancelled)return;
-        const blob=await renderFxSnapshot(scene,1,Math.max(1,Math.round(scene.width*scale)),Math.max(1,Math.round(scene.height*scale)));
-        if(!cancelled&&blob){url=URL.createObjectURL(blob);setPicture(url);}
-      }).catch(e=>{if(!cancelled)setError(String(e));});
-    },150);
-    return()=>{cancelled=true;window.clearTimeout(timer);if(url)URL.revokeObjectURL(url);};
-  },[scene]);
-  useEffect(()=>{
-    let cancelled=false;
+    setPicture(null);
     setHtml(null);
-    if(live)void prepareFxEmbed(scene).then(({sources,resources})=>{
-      if(!cancelled)setHtml(buildEmbedHtml(scene,sources,board.name,resources));
-    }).catch(e=>{if(!cancelled)setError(String(e));});
-    return()=>{cancelled=true;};
-  },[scene,live,board.name]);
-  if(html)return <WebPreview html={html} w={board.w} h={board.h}/>;
-  return picture?<img src={picture} alt={board.name}/>:<div className="xd-infinity-empty"><Layers size={28}/><strong>{error?"Preview unavailable":scene.layers.length?"Rendering scene…":"Your FX scene"}</strong><span>{error||"Open FX to add effects, layers and responsive layouts."}</span></div>;
-}
+    if (!scene.layers.length || suspended) return;
+    const show = (blob: Blob) => {
+      if (!cancelled) setPicture(blob);
+    };
+    const cached = snapshots.get(scene);
+    if (cached) show(cached);
+    const fail = (e: unknown) => { if (!cancelled) setError(String(e)); };
+    if (live) {
+      void prepareFxEmbed(scene).then(({sources,resources}) => {
+        if (!cancelled) setHtml(buildEmbedHtml(scene, sources, board.name, resources, edge));
+      }).catch(fail);
+    } else if (!cached) {
+      const scale = Math.min(1, 720 / Math.max(scene.width,scene.height));
+      timer = window.setTimeout(() => {
+        snapshotQueue = snapshotQueue.then(async () => {
+          if (cancelled) return;
+          const blob = snapshots.get(scene) ?? await renderFxSnapshot(scene, 1,
+            Math.max(1, Math.round(scene.width*scale)), Math.max(1, Math.round(scene.height*scale)));
+          if (!blob) throw new Error("Could not render the FX preview.");
+          snapshots.set(scene, blob);
+          show(blob);
+        }).catch(fail);
+      }, 100);
+    }
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [scene,live,suspended,board.name,edge]);
+  if (html && live && !suspended) return <WebPreview html={html} w={board.w} h={board.h}/>;
+  if (picture) return <BoardPicture blob={picture} title={board.name}/>;
+  return <div className="xd-infinity-empty"><Layers size={28}/>
+    <strong>{error?"Preview unavailable":scene.layers.length?"Rendering scene…":"Your FX scene"}</strong>
+    <span>{error||"Open FX to add effects, layers and responsive layouts."}</span></div>;
+});
 
 export function InfinityCanvas({newImage,openImage}:{newImage:()=>void;openImage:()=>void}) {
   const root=useRef<HTMLDivElement>(null);
@@ -78,7 +115,9 @@ export function InfinityCanvas({newImage,openImage}:{newImage:()=>void;openImage
   const [importing,setImporting]=useState(false);
   const [packaging,setPackaging]=useState(false);
   const [canvasSize,setCanvasSize]=useState({w:0,h:0});
-  const drag=useRef<{type:"pan"|"move"|"size";id?:string;px:number;py:number;x:number;y:number;w:number;h:number;changed?:boolean}|null>(null);
+  const windowVisible = useWindowVisible();
+  const gesture = useBoardGesture(doc.viewport.zoom, !windowVisible);
+  useEffect(() => { setInteractive(false); }, [selected, windowVisible]);
   const vp=doc.viewport;
   useEffect(()=>{
     if(!pencilDocument||!pencilReady)return;
@@ -104,23 +143,20 @@ export function InfinityCanvas({newImage,openImage}:{newImage:()=>void;openImage
     const observer=new ResizeObserver(([entry])=>{if(entry)setCanvasSize({w:entry.contentRect.width,h:entry.contentRect.height});});
     observer.observe(el);return()=>observer.disconnect();
   },[]);
-  useEffect(()=>{
-    const missing=Object.values(photos).filter(p=>!doc.boards.some(b=>b.photoId===p.id));
-    if(!missing.length)return;
-    useXDesign.setState({infinity:{...doc,boards:[...doc.boards,...missing.slice(0,256-doc.boards.length).map((p,i)=>({id:`image:${p.id}`,kind:"image" as const,name:p.name,photoId:p.id,x:((doc.boards.length+i)%2)*800,y:Math.floor((doc.boards.length+i)/2)*580,w:720,h:480}))]}});
-  },[photos,doc]);
+  useEffect(syncPhotoBoards, [photos, doc.boards]);
   useEffect(()=>{
     const el=root.current;if(!el)return;
     const wheel=(e:WheelEvent)=>{
-      if(interactive)return;
       e.preventDefault();
+      if(gesture.active())return;
+      const {dx,dy}=canvasWheel(e,el.clientHeight);
       const current=useXDesign.getState().infinity!;
       const rect=el.getBoundingClientRect();
-      const viewport=e.ctrlKey||e.metaKey?zoomInfinity(current.viewport,Math.exp(-e.deltaY*.008),{x:e.clientX-rect.left,y:e.clientY-rect.top}):{...current.viewport,x:current.viewport.x-e.deltaX,y:current.viewport.y-e.deltaY};
+      const viewport=e.ctrlKey||e.metaKey?zoomInfinity(current.viewport,Math.exp(-dy*.008),{x:e.clientX-rect.left,y:e.clientY-rect.top}):{...current.viewport,x:current.viewport.x-dx,y:current.viewport.y-dy};
       useXDesign.setState({infinity:{...current,viewport}});
     };
     el.addEventListener("wheel",wheel,{passive:false});return()=>el.removeEventListener("wheel",wheel);
-  },[interactive]);
+  },[]);
   const setViewport=(viewport:typeof vp)=>useXDesign.setState(s=>({infinity:{...s.infinity!,viewport}}));
   const zoom=(factor:number)=>{const r=root.current!.getBoundingClientRect();setViewport(zoomInfinity(vp,factor,{x:r.width/2,y:r.height/2}));};
   const fit=()=>{
@@ -130,21 +166,18 @@ export function InfinityCanvas({newImage,openImage}:{newImage:()=>void;openImage
     const zoom=Math.max(.05,Math.min(1,(r.width-96)/width,(r.height-120)/height));
     setViewport({zoom,x:(r.width-width*zoom)/2-left*zoom,y:(r.height-height*zoom)/2-top*zoom});
   };
-  const begin=(e:PointerEvent<HTMLDivElement>,b?:InfinityBoard,size=false)=>{
-    if(e.button!==0&&e.button!==1)return;
-    e.preventDefault();e.stopPropagation();root.current?.focus();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const pan=!b||hand||space||e.button===1;
-    drag.current={type:pan?"pan":size?"size":"move",id:b?.id,px:e.clientX,py:e.clientY,x:pan?vp.x:b!.x,y:pan?vp.y:b!.y,w:b?.w??0,h:b?.h??0};
-    if(b)useInfinity.setState({selectedId:b.id});else useInfinity.setState({selectedId:null});
-  };
-  const move=(e:PointerEvent)=>{
-    const d=drag.current;if(!d)return;
-    const dx=e.clientX-d.px,dy=e.clientY-d.py;
-    if(d.type!=="pan"&&!d.changed){if(Math.hypot(dx,dy)<3)return;checkpointInfinity();d.changed=true;}
-    if(d.type==="pan")setViewport({...vp,x:d.x+dx,y:d.y+dy});
-    else if(d.type==="move")patchInfinityBoard(d.id!,{x:d.x+dx/vp.zoom,y:d.y+dy/vp.zoom});
-    else patchInfinityBoard(d.id!,{w:Math.max(240,d.w+dx/vp.zoom),h:Math.max(160,d.h+dy/vp.zoom)});
+  const begin=(e:PointerEvent<HTMLDivElement>,b?:InfinityBoard,resize=false)=>{
+    if (gesture.active() || e.button > 1) return;
+    if (!b || hand || space || e.button === 1) {
+      if (!b && !space && !hand && e.button === 0) useInfinity.setState({selectedId:null});
+      gesture.begin(e,{pan:(dx,dy)=>{
+        const current=useXDesign.getState().infinity;
+        if(current)setViewport({...current.viewport,x:current.viewport.x+dx,y:current.viewport.y+dy});
+      }});
+    } else {
+      useInfinity.setState({selectedId:b.id});
+      gesture.begin(e,{board:b,resize});
+    }
   };
   const focus=(b:InfinityBoard)=>attempt((async()=>{
     await focusInfinity(b.id);
@@ -171,7 +204,7 @@ export function InfinityCanvas({newImage,openImage}:{newImage:()=>void;openImage
         <select aria-label="Bring an existing FX project into this canvas" value="" disabled={importing} onChange={e=>{if(!e.target.value)return;setImporting(true);attempt(bringFxToInfinity(e.target.value).finally(()=>setImporting(false)));}}><option value="">Bring in FX…</option>{registry.filter(p=>p.kind==="fx").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
         <button className="xd-infinity-ai" onClick={()=>useRailIntent.getState().request("open")}>Design partner</button>
       </div>
-      <div ref={root} className={`xd-infinity-canvas${hand||space?" is-hand":""}`} tabIndex={0} aria-label="Infinity canvas" onPointerDown={e=>{if(interactive&&(e.target as HTMLElement).closest(".xd-infinity-board"))return;begin(e);}} onPointerMove={move} onPointerUp={()=>{drag.current=null;}} onPointerCancel={()=>{drag.current=null;}} onBlur={()=>setSpace(false)}
+      <div ref={root} className={`xd-infinity-canvas${hand||space?" is-hand":""}`} tabIndex={0} aria-label="Infinity canvas" onPointerDown={e=>{if(interactive&&(e.target as HTMLElement).closest(".xd-infinity-board"))return;begin(e);}} onBlur={()=>setSpace(false)}
         onKeyDown={e=>{
           if((e.target as HTMLElement).closest("input,textarea,select,button"))return;
           if(e.code==="Space"){e.preventDefault();setSpace(true);}
@@ -180,10 +213,10 @@ export function InfinityCanvas({newImage,openImage}:{newImage:()=>void;openImage
           if(e.key==="Escape")setInteractive(false);
         }} onKeyUp={e=>{if(e.code==="Space")setSpace(false);}} style={{backgroundSize:`${24*vp.zoom}px ${24*vp.zoom}px`,backgroundPosition:`${vp.x}px ${vp.y}px`}}>
         <div className="xd-infinity-world" style={{transform:`translate(${vp.x}px,${vp.y}px) scale(${vp.zoom})`}}>
-          {doc.boards.map(b=>{const Icon=icons[b.kind];const visible=(b.x+b.w)*vp.zoom+vp.x>-160&&b.x*vp.zoom+vp.x<canvasSize.w+160&&(b.y+b.h)*vp.zoom+vp.y>-160&&b.y*vp.zoom+vp.y<canvasSize.h+160;return <div key={b.id} className={`xd-infinity-board${selected===b.id?" selected":""}`} style={{left:b.x,top:b.y,width:b.w,height:b.h}} onPointerDown={e=>{if(!interactive)begin(e,b);}} onDoubleClick={()=>focus(b)}>
-            <div className="xd-infinity-board-label" onPointerDown={e=>begin(e,b)}><Icon size={15}/><input aria-label={`Board name: ${b.name}`} value={b.name} onPointerDown={e=>e.stopPropagation()} onFocus={checkpointInfinity} onChange={e=>patchInfinityBoard(b.id,{name:e.target.value.slice(0,256)})}/><span>{Math.round(b.w)} × {Math.round(b.h)}</span><button title={`Focus ${b.name}`} aria-label={`Focus ${b.name}`} onPointerDown={e=>e.stopPropagation()} onClick={()=>focus(b)}><ArrowUpRight size={16}/></button></div>
-            <div className="xd-infinity-board-content" style={{pointerEvents:interactive&&selected===b.id?"auto":"none"}}>
-              {visible&&(b.artifact?<WebPreview html={b.artifact.html} w={b.w} h={b.h}/>:b.kind==="fx"?<FxPreview board={b} live={selected===b.id}/>:b.kind==="web"?html?<WebPreview html={html} w={b.w} h={b.h}/>:<div className="xd-infinity-empty"><Globe size={28}/><strong>Your website, beside your work</strong><span>Open Website to generate, refine and preview a page in this project.</span></div>:b.kind==="image"?photos[b.photoId!]?<img src={convertFileSrc(photos[b.photoId!]!.previewPath)} alt={b.name}/>:<span>Image missing</span>:!pencilDocument&&hasShapes?<XDesignCanvasPreview/>:(preview||doc.designPreview)?<img src={preview||doc.designPreview!} alt="Design canvas"/>:<div className="xd-infinity-empty"><Frame size={28}/><strong>Your design workspace</strong><span>Double-click to draw, arrange frames and work with your project’s assets.</span></div>)}
+          {doc.boards.map(b=>{const rect=gesture.preview?.board===b?gesture.preview.rect:b;const Icon=icons[b.kind];const visible=(b.x+b.w)*vp.zoom+vp.x>-160&&b.x*vp.zoom+vp.x<canvasSize.w+160&&(b.y+b.h)*vp.zoom+vp.y>-160&&b.y*vp.zoom+vp.y<canvasSize.h+160;return <div key={b.id} className={`xd-infinity-board${selected===b.id?" selected":""}`} style={{left:rect.x,top:rect.y,width:rect.w,height:rect.h}} onPointerDown={e=>{if(!interactive||selected!==b.id||space||hand||e.button===1)begin(e,b);}} onDoubleClick={()=>focus(b)}>
+            <div className="xd-infinity-board-label" onPointerDown={e=>begin(e,b)}><Icon size={15}/><BoardField board={b} field="name" label={`Board name: ${b.name}`}/><span>{Math.round(rect.w)} × {Math.round(rect.h)}</span><button title={`Focus ${b.name}`} aria-label={`Focus ${b.name}`} onPointerDown={e=>e.stopPropagation()} onClick={()=>focus(b)}><ArrowUpRight size={16}/></button></div>
+            <div className="xd-infinity-board-content" style={{pointerEvents:interactive&&selected===b.id&&!space&&!hand?"auto":"none"}}>
+              {visible&&(b.artifact?<WebPreview html={b.artifact.html} w={b.w} h={b.h}/>:b.kind==="fx"?<FxPreview board={b} live={selected===b.id&&windowVisible} suspended={!windowVisible}/>:b.kind==="web"?html?<WebPreview html={html} w={b.w} h={b.h}/>:<div className="xd-infinity-empty"><Globe size={28}/><strong>Your website, beside your work</strong><span>Open Website to generate, refine and preview a page in this project.</span></div>:b.kind==="image"?photos[b.photoId!]?<img src={convertFileSrc(photos[b.photoId!]!.previewPath)} alt={b.name}/>:<span>Image missing</span>:!pencilDocument&&hasShapes?<XDesignCanvasPreview/>:(preview||doc.designPreview)?<img src={preview||doc.designPreview!} alt="Design canvas"/>:<div className="xd-infinity-empty"><Frame size={28}/><strong>Your design workspace</strong><span>Double-click to draw, arrange frames and work with your project’s assets.</span></div>)}
             </div>
             <div className="xd-infinity-resize" aria-label={`Resize ${b.name}`} onPointerDown={e=>begin(e,b,true)}/>
           </div>;})}

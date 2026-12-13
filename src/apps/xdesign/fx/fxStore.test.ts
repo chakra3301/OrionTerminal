@@ -273,6 +273,18 @@ describe("sanitizeScene", () => {
 describe("undo / redo", () => {
   const S = () => useFxStore.getState();
 
+  it.each(["particleEmission", "srcImage", "srcVideo"])("undoes an immediate clear of %s media separately from adding it", effectId => {
+    S().addLayer(effectId);
+    const id = S().scene.layers[0]!.id;
+    const file = effectId === "srcVideo" ? "preview.mp4" : "marker.png";
+    S().setParam(id, "file", file);
+    S().setParam(id, "file", "");
+    S().undo();
+    expect(S().scene.layers[0]!.params.file).toBe(file);
+    S().redo();
+    expect(S().scene.layers[0]!.params.file).toBe("");
+  });
+
   it("undoes and redoes layer add and remove", () => {
     S().addLayer("gradient");
     const id = S().scene.layers[0]!.id;

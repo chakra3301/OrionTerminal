@@ -2,7 +2,8 @@ export const GLYPH_CALIBRATION_VERSION = 4;
 export const GLYPH_SPRITE_VERSION = 5;
 export const GLYPH_DETAIL_VERSION = 6;
 export const GLYPH_DIRECTIONAL_VERSION = 7;
-export const GLYPH_RENDER_VERSION = 8;
+export const GLYPH_PATTERN_VERSION = 8;
+export const GLYPH_RENDER_VERSION = 9;
 export const GLYPH_SPRITE_TILE = 32;
 
 export function glyphSpriteColumns(width: number, height: number, rows: number, columns: number): number {
@@ -60,7 +61,7 @@ export function drawGlyphShape(ctx: CanvasRenderingContext2D, preset: number, de
   const calibrated = version >= GLYPH_CALIBRATION_VERSION;
   const refined = version >= GLYPH_DETAIL_VERSION;
   const directional = version >= GLYPH_DIRECTIONAL_VERSION;
-  const revised = version >= GLYPH_RENDER_VERSION;
+  const revised = version >= GLYPH_PATTERN_VERSION;
   const r = t * (refined ? 0.387 : 0.4);
   ctx.fillStyle = "#fff";
   ctx.strokeStyle = "#fff";

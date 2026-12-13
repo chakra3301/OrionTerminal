@@ -17,6 +17,10 @@ export function composeFxIntoWebsite(html:string|null, embed:string, id:string, 
   canvas.id=canvasId;canvas.style.cssText="display:block;width:100%;height:100%;touch-action:pan-y";
   const section=document.createElement("section");section.dataset.orionFxBoard=id;section.setAttribute("aria-label",name);
   section.style.cssText=`position:relative;width:100%;aspect-ratio:${scene.width}/${scene.height};overflow:hidden`;
+  // Keep this board’s portable fonts with the board so that replacing it
+  // removes outdated faces without copying the player’s page-level styles.
+  const fonts = source.querySelector("style[data-orion-fx-fonts]");
+  if (fonts) section.append(document.importNode(fonts, true));
   section.append(document.importNode(canvas,true));
   for(const original of source.querySelectorAll("script")) {
     const script=document.createElement("script");

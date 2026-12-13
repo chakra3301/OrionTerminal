@@ -9,7 +9,7 @@ export function createFxSimulation(pathDrawVersion = PATH_DRAW_RENDER_VERSION){
  type Blob={id:number;x:number;y:number;w:number;h:number;age:number;missing:number};
  type Point=[number,number];
  type TrailPoint={x:number;y:number;time:number;start?:boolean};
- type State={kind:string;time:number;acc:number;seed:number;cursor:Point;particles:Particle[];cloth:Cloth[];blobs:Blob[];trail:TrailPoint[];pathHead?:Point;canvas?:HTMLCanvasElement;asset?:TexImageSource;mask?:ImageData;emitted:number;nextBlob:number;formationKey?:string};
+ type State={kind:string;time:number;acc:number;seed:number;cursor:Point;particles:Particle[];cloth:Cloth[];blobs:Blob[];trail:TrailPoint[];pathHead?:Point;canvas?:HTMLCanvasElement;asset?:TexImageSource;mask?:ImageData;emitted:number;nextBlob:number;formationKey?:string;sprite?:{key:string;canvas:HTMLCanvasElement}};
  const states=new Map<string,State>(),fixed=1/120,grid=20;
  const n=(p:FxLayer['params'],k:string,d:number)=>typeof p[k]==='number'&&Number.isFinite(p[k])?p[k] as number:d;
  const clamp=(v:number,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -208,7 +208,15 @@ export function createFxSimulation(pathDrawVersion = PATH_DRAW_RENDER_VERSION){
    s.time=time;
    return s;
   }
-  if(asset&&s.asset!==asset){s.asset=asset;const c=document.createElement('canvas');c.width=c.height=128;const ctx=c.getContext('2d',{willReadFrequently:true});try{ctx?.drawImage(asset as CanvasImageSource,0,0,128,128);s.mask=ctx?.getImageData(0,0,128,128);s.particles=[];}catch{s.mask=undefined;}}
+  const formation=layer.effectId==='particleFormation';
+  const modern=layer.effectId.startsWith('particle')&&n(layer.params,'renderVersion',1)>=3;
+  if(modern){
+   const axes=n(layer.params,'mouseAxes',0);
+   if(axes===1)mouse=[mouse[0],.5];
+   if(axes===2)mouse=[.5,mouse[1]];
+   if(formation&&!asset&&s.asset){s.asset=undefined;s.mask=undefined;s.particles=[];}
+  }
+  if((formation||(!modern&&layer.effectId==='particleEmission'))&&asset&&s.asset!==asset){s.asset=asset;const c=document.createElement('canvas');c.width=c.height=128;const ctx=c.getContext('2d',{willReadFrequently:true});try{ctx?.drawImage(asset as CanvasImageSource,0,0,128,128);s.mask=ctx?.getImageData(0,0,128,128);s.particles=[];}catch{s.mask=undefined;}}
   if(layer.effectId==='particleFormation'){const key=JSON.stringify([layer.params.position,layer.params.scale,layer.params.formationShape]);if(s.formationKey!==key){s.particles=[];s.formationKey=key;}if(!s.particles.length)particles(s,layer,mouse,0);}
   if(layer.effectId==='clothPhysics'&&(!s.cloth.length||n(layer.params,'renderVersion',1)>1.5))cloth(s,layer,mouse,0);
   const gap=Math.max(0,time-s.time);let elapsed=delta>0?Math.min(.1,delta):0;if(gap>.2)elapsed=Math.min(8,gap);s.acc+=elapsed;let steps=0;
@@ -216,18 +224,68 @@ export function createFxSimulation(pathDrawVersion = PATH_DRAW_RENDER_VERSION){
   if(layer.effectId==='pathDraw'&&time>s.time-.01){const last=s.trail.at(-1);if(!last||Math.hypot(last.x-mouse[0],last.y-(1-mouse[1]))>.001)s.trail.push({x:mouse[0],y:1-mouse[1],time});const life=.1+n(layer.params,'decay',.5)*6;s.trail=s.trail.filter(q=>time-q.time<life).slice(-1024);}
   s.time=time;s.cursor=[...mouse];return s;
  }
- function track(s:State,l:FxLayer,input:ImageData,dt:number){const w=input.width,h=input.height,p=l.params,threshold=n(p,'threshold',.5)*255,seen=new Uint8Array(w*h),boxes:Omit<Blob,'id'|'age'|'missing'>[]=[],queue=new Int32Array(w*h),max=Math.round(n(p,'maxBlobs',8));
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const start=y*w+x;if(seen[start])continue;seen[start]=1;const bright=(i:number)=>{const b=i*4;return (.2126*input.data[b]!+.7152*input.data[b+1]!+.0722*input.data[b+2]!)*input.data[b+3]!/255>=threshold;};if(!bright(start))continue;let head=0,tail=1,minX=x,maxX=x,minY=y,maxY=y;queue[0]=start;
-   while(head<tail){const i=queue[head++]!,cx=i%w,cy=Math.floor(i/w);minX=Math.min(minX,cx);maxX=Math.max(maxX,cx);minY=Math.min(minY,cy);maxY=Math.max(maxY,cy);for(const j of [cx>0?i-1:-1,cx<w-1?i+1:-1,cy>0?i-w:-1,cy<h-1?i+w:-1]){if(j<0||seen[j])continue;seen[j]=1;if(bright(j))queue[tail++]=j;}}
+ // The tracker runs synchronously, so all layers can share one work queue.
+ let marks=new Uint8Array(0),queue=new Int32Array(0);
+ function track(s:State,l:FxLayer,input:ImageData,dt:number){
+  const {width:w,height:h,data}=input,p=l.params,threshold=n(p,'threshold',.5)*255;
+  const boxes:Omit<Blob,'id'|'age'|'missing'>[]=[],max=Math.round(n(p,'maxBlobs',8));
+  if(marks.length<w*h){marks=new Uint8Array(w*h);queue=new Int32Array(w*h);}
+  for(let i=0,b=0;i<w*h;i++,b+=4){
+   marks[i]=(.2126*data[b]!+.7152*data[b+1]!+.0722*data[b+2]!)*data[b+3]!/255>=threshold?1:0;
+  }
+  for(let start=0;start<w*h;start++){
+   if(!marks[start])continue;
+   marks[start]=0;
+   let head=0,tail=1,minX=start%w,maxX=minX,minY=Math.floor(start/w),maxY=minY;
+   queue[0]=start;
+   while(head<tail){
+    const i=queue[head++]!,x=i%w,y=Math.floor(i/w);
+    minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+    if(x>0&&marks[i-1]){marks[i-1]=0;queue[tail++]=i-1;}
+    if(x<w-1&&marks[i+1]){marks[i+1]=0;queue[tail++]=i+1;}
+    if(y>0&&marks[i-w]){marks[i-w]=0;queue[tail++]=i-w;}
+    if(y<h-1&&marks[i+w]){marks[i+w]=0;queue[tail++]=i+w;}
+   }
    if(tail>=4)boxes.push({x:minX/w,y:1-(maxY+1)/h,w:(maxX-minX+1)/w,h:(maxY-minY+1)/h});
   }
   boxes.sort((a,b)=>b.w*b.h-a.w*a.h);const fresh=boxes.slice(0,max),used=new Set<number>(),smooth=1-Math.exp(-Math.max(.001,dt)/(n(p,'smoothing',.5)*.4+.001));
   const next:Blob[]=fresh.map(b=>{let old:Blob|undefined,best=.25;for(const c of s.blobs){const d=Math.hypot(c.x+c.w/2-b.x-b.w/2,c.y+c.h/2-b.y-b.h/2);if(!used.has(c.id)&&d<best){old=c;best=d;}}if(old){used.add(old.id);return{...old,x:old.x+(b.x-old.x)*smooth,y:old.y+(b.y-old.y)*smooth,w:old.w+(b.w-old.w)*smooth,h:old.h+(b.h-old.h)*smooth,age:old.age+dt,missing:0};}return{...b,id:s.nextBlob++,age:0,missing:0};});
   for(const b of s.blobs)if(!used.has(b.id)&&b.missing+dt<n(p,'persistence',.25)*2)next.push({...b,missing:b.missing+dt});s.blobs=next.slice(0,max);
  }
+ // A single lit sprite replaces a gradient or three shaded faces for every particle.
+ function litSprite(s:State,shape:number,color:string,light:number){
+  const key=shape+':'+color+':'+light;
+  if(s.sprite?.key===key)return s.sprite.canvas;
+  const canvas=s.sprite?.canvas??document.createElement('canvas');
+  canvas.width=canvas.height=96;
+  const ctx=canvas.getContext('2d');
+  if(!ctx)return;
+  ctx.fillStyle=color;
+  if(shape===1){
+   ctx.beginPath();
+   ctx.moveTo(48,0);ctx.lineTo(96,23);ctx.lineTo(96,73);
+   ctx.lineTo(48,96);ctx.lineTo(0,73);ctx.lineTo(0,23);ctx.closePath();ctx.fill();
+   ctx.globalCompositeOperation='source-atop';
+   ctx.fillStyle='#fff';ctx.globalAlpha=.72*light;
+   ctx.beginPath();ctx.moveTo(0,23);ctx.lineTo(48,46);ctx.lineTo(96,23);ctx.lineTo(96,0);ctx.lineTo(0,0);ctx.fill();
+   ctx.fillStyle='#000';ctx.globalAlpha=.53*light;
+   ctx.beginPath();ctx.moveTo(48,46);ctx.lineTo(96,23);ctx.lineTo(96,96);ctx.lineTo(48,96);ctx.fill();
+  }else{
+   ctx.beginPath();ctx.arc(48,48,48,0,2*Math.PI);ctx.fill();
+   ctx.globalCompositeOperation='source-atop';
+   const shade=ctx.createRadialGradient(31,26,0,48,48,48);
+   shade.addColorStop(0,'#fff');shade.addColorStop(.24,'rgba(255,255,255,.35)');
+   shade.addColorStop(.48,'rgba(255,255,255,0)');shade.addColorStop(.9,'rgba(0,0,0,.58)');
+   shade.addColorStop(1,'rgba(0,0,0,.34)');
+   ctx.fillStyle=shade;ctx.globalAlpha=light;ctx.fillRect(0,0,96,96);
+  }
+  s.sprite={key,canvas};
+  return canvas;
+ }
  function render(l:FxLayer,time:number,mouse:Point,delta:number,w:number,h:number,asset?:TexImageSource,input?:ImageData,pathPointer?:Point|null){const s=step(l,time,mouse,delta,asset,pathPointer),p=l.params;if(input)track(s,l,input,delta);const canvas=s.canvas??(s.canvas=document.createElement('canvas'));if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;const ctx=canvas.getContext('2d');if(!ctx)return canvas;ctx.clearRect(0,0,w,h);const color=String(p.color??'#dbe7ee');ctx.fillStyle=ctx.strokeStyle=color;
   if(l.effectId.startsWith('particle')){const shape=n(p,'shape',0),size=n(p,'size',.025)*Math.min(w,h),blur=n(p,'motionBlur',0),lighting=n(p,'lighting',.5);ctx.globalAlpha=n(p,'alpha',1);
-   for(const q of [...s.particles].sort((a,b)=>a.z-b.z)){const perspective=1/Math.max(.45,1-q.z*.5),x=(.5+(q.x-.5)*perspective)*w,y=(.5+(q.y-.5)*perspective)*h,r=Math.max(.4,size*q.size*.5*perspective),fade=l.effectId==='particleFormation'?1:Math.sin(Math.PI*clamp(q.age/q.life))**.5;ctx.globalAlpha=fade*n(p,'alpha',1);ctx.fillStyle=color;ctx.beginPath();if(shape===0)ctx.rect(x-r,y-r,r*2,r*2);else if(shape===1){ctx.moveTo(x,y-r);ctx.lineTo(x+r,y-r*.4);ctx.lineTo(x+r,y+r*.6);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y+r*.4);ctx.lineTo(x-r,y-r*.6);ctx.closePath();}else if(shape===2||shape===3){const grad=ctx.createRadialGradient(x-r*.3,y-r*.4,0,x,y,r*(shape===3?2:1));grad.addColorStop(0,shape===2&&lighting>.1?'#fff':color);grad.addColorStop(.4,color);grad.addColorStop(1,shape===3?'transparent':color);ctx.fillStyle=grad;ctx.arc(x,y,r*(shape===3?2:1),0,Math.PI*2);}else if(shape===4){ctx.moveTo(x,y);ctx.lineTo(x-q.vx*w*.08-r,y-q.vy*h*.08-r);ctx.lineWidth=Math.max(1,r);ctx.stroke();}else if(shape===5){ctx.font=`${Math.max(5,r*2)}px monospace`;ctx.fillText('01+#*'[Math.floor(q.seed*5)]!,x,y);}else if(shape===7&&asset){ctx.drawImage(asset as CanvasImageSource,x-r,y-r,r*2,r*2);}else{ctx.moveTo(x,y-r);ctx.lineTo(x+r,y+r);ctx.lineTo(x-r,y+r);ctx.closePath();}ctx.fill();if(blur>0){ctx.strokeStyle=color;ctx.lineWidth=Math.max(.5,r);ctx.globalAlpha*=blur*.4;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-q.vx*w*blur*.2,y-q.vy*h*blur*.2);ctx.stroke();}}
+   const sprite=(shape===1||shape===2)&&n(p,'renderVersion',1)>=3?litSprite(s,shape,color,clamp(lighting)):undefined;
+   for(const q of [...s.particles].sort((a,b)=>a.z-b.z)){const perspective=1/Math.max(.45,1-q.z*.5),x=(.5+(q.x-.5)*perspective)*w,y=(.5+(q.y-.5)*perspective)*h,r=Math.max(.4,size*q.size*.5*perspective),fade=l.effectId==='particleFormation'?1:Math.sin(Math.PI*clamp(q.age/q.life))**.5;ctx.globalAlpha=fade*n(p,'alpha',1);ctx.fillStyle=color;ctx.beginPath();if(sprite)ctx.drawImage(sprite,x-r,y-r,r*2,r*2);else if(shape===0)ctx.rect(x-r,y-r,r*2,r*2);else if(shape===1){ctx.moveTo(x,y-r);ctx.lineTo(x+r,y-r*.4);ctx.lineTo(x+r,y+r*.6);ctx.lineTo(x,y+r);ctx.lineTo(x-r,y+r*.4);ctx.lineTo(x-r,y-r*.6);ctx.closePath();}else if(shape===2||shape===3){const grad=ctx.createRadialGradient(x-r*.3,y-r*.4,0,x,y,r*(shape===3?2:1));grad.addColorStop(0,shape===2&&lighting>.1?'#fff':color);grad.addColorStop(.4,color);grad.addColorStop(1,shape===3?'transparent':color);ctx.fillStyle=grad;ctx.arc(x,y,r*(shape===3?2:1),0,Math.PI*2);}else if(shape===4){ctx.moveTo(x,y);ctx.lineTo(x-q.vx*w*.08-r,y-q.vy*h*.08-r);ctx.lineWidth=Math.max(1,r);ctx.stroke();}else if(shape===5){ctx.font=`${Math.max(5,r*2)}px monospace`;ctx.fillText('01+#*'[Math.floor(q.seed*5)]!,x,y);}else if(shape===7&&asset){ctx.drawImage(asset as CanvasImageSource,x-r,y-r,r*2,r*2);}else{ctx.moveTo(x,y-r);ctx.lineTo(x+r,y+r);ctx.lineTo(x-r,y+r);ctx.closePath();}ctx.fill();if(blur>0){ctx.strokeStyle=color;ctx.lineWidth=Math.max(.5,r);ctx.globalAlpha*=blur*.4;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-q.vx*w*blur*.2,y-q.vy*h*blur*.2);ctx.stroke();}}
   }else if(l.effectId==='clothPhysics'){
    const modern=n(p,'renderVersion',1)>1.5;
    const mode=n(p,'mode',1),light=Array.isArray(p.lightPosition)?p.lightPosition:[.25,.75],lighting=n(p,'lighting',.5),rough=n(p,'roughness',.5);
@@ -256,5 +314,5 @@ export function createFxSimulation(pathDrawVersion = PATH_DRAW_RENDER_VERSION){
   }
   ctx.globalAlpha=1;ctx.setLineDash([]);return canvas;
  }
- return{step,render,prune(ids:string[]){const keep=new Set(ids);for(const id of states.keys())if(!keep.has(id))states.delete(id);},dispose(){states.clear();},inspect(id:string){const s=states.get(id);return s?{particles:s.particles.map(q=>({...q})),cloth:s.cloth.map(q=>({...q})),blobs:s.blobs.map(q=>({...q})),time:s.time}:null;}};
+ return{grid,step,render,prune(ids:string[]){const keep=new Set(ids);for(const id of states.keys())if(!keep.has(id))states.delete(id);},dispose(){states.clear();},inspect(id:string){const s=states.get(id);return s?{particles:s.particles.map(q=>({...q})),cloth:s.cloth.map(q=>({...q})),blobs:s.blobs.map(q=>({...q})),time:s.time}:null;}};
 }

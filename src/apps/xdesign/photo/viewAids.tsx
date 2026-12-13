@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { ContextMenu } from "../EditorMenus";
 import { useDesignDialog } from "../useDesignDialog";
 import { PhotoDialog } from "./photoDialog";
-import { EMPTY_LAYOUT, RULER_SIZE, documentGuides, gridSteps, gridVisible, guidesVisible, layoutGuides, rulerTicks, snapContext, snapValue, useViewAids, type Guide, type GuideAxis, type GuideLayout } from "./viewGuides";
+import { EMPTY_LAYOUT, RULER_SIZE, gridSteps, gridVisible, guidesVisible, layoutGuides, rulerTicks, snapContext, snapValue, useViewAids, type Guide, type GuideAxis, type GuideLayout } from "./viewGuides";
 import { NO_TURN, turnedSize, useViewTurn, type ViewTurn } from "./viewTurn";
-import { unitsPerPixel, usePreferences, type GridStyle, type Preferences } from "./preferences";
+import { LINE_COLORS, unitsPerPixel, usePreferences, type GridStyle, type Preferences } from "./preferences";
 import "./viewAids.css";
 
 type View = { ox: number; oy: number; w: number; h: number; sx: number; sy: number };
-type Drag = { id: number; axis: GuideAxis; pointer: number };
+type Drag = { id: number; axis: GuideAxis; pointer: number; docId: string; origin?: number; offset: number };
 const NO_GUIDES: Guide[] = [];
 // Guide and grid colours come from Preferences and are content colours, not chrome: they must read on any photo, so
 // they ignore the theme. Subdivisions are the gridline colour, fainter.
@@ -15,9 +16,11 @@ const GRID_MAJOR = .6, GRID_MINOR = .28;
 const DASHES: Record<GridStyle, number[]> = { lines: [], dashed: [4, 4], dots: [1, 3] };
 
 function prepare(canvas: HTMLCanvasElement | null, width: number, height: number) {
-  if (!canvas) return null;
+  if (!canvas || width <= 0 || height <= 0) return null;
   const ratio = window.devicePixelRatio || 1;
-  canvas.width = Math.max(1, Math.round(width * ratio)); canvas.height = Math.max(1, Math.round(height * ratio));
+  const w = Math.max(1, Math.round(width * ratio)), h = Math.max(1, Math.round(height * ratio));
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, width, height);
@@ -67,7 +70,7 @@ function drawContent(canvas: HTMLCanvasElement | null, view: View, zoom: number,
       }
     }
   }
-  for (const guide of guides) line(guide.axis, guide.pos, preferences.guides.color, preferences.guides.style);
+  for (const guide of guides) line(guide.axis, guide.pos, guide.color ?? preferences.guides.color, preferences.guides.style);
 }
 
 export function ViewAids({ stage, image, docId, width, height, zoom, resolution = 72, moveTool, onRulerMenu, onRulerDoubleClick }: { stage: RefObject<HTMLDivElement | null>; image: RefObject<HTMLDivElement | null>; docId: string; width: number; height: number; zoom: number; resolution?: number; moveTool: boolean; onRulerMenu?: (at: { x: number; y: number }) => void; onRulerDoubleClick?: () => void }) {
@@ -77,23 +80,28 @@ export function ViewAids({ stage, image, docId, width, height, zoom, resolution 
   const turn = useViewTurn(state => state.turns[docId]) ?? NO_TURN, turned = turn.angle !== 0 || turn.flip;
   const [view, setView] = useState<View>({ ox: 0, oy: 0, w: 0, h: 0, sx: 0, sy: 0 });
   const [command, setCommand] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const top = useRef<HTMLCanvasElement>(null), left = useRef<HTMLCanvasElement>(null), content = useRef<HTMLCanvasElement>(null);
   const markX = useRef<HTMLDivElement>(null), markY = useRef<HTMLDivElement>(null), drag = useRef<Drag | null>(null), frame = useRef(0);
   const showGuides = guidesVisible(flags), showGrid = gridVisible(flags), movable = showGuides && !flags.lockGuides && (moveTool || command) && !turned;
 
+  const drawing = showGrid || showGuides && guides.length > 0, visible = flags.rulers || drawing;
+  const canDrag = !flags.lockGuides && !turned && (flags.rulers || showGuides && guides.length > 0);
   const measure = () => {
+    if (!visible) return;
     const stageEl = stage.current, imageEl = image.current;
     if (!stageEl || !imageEl) return;
     const s = stageEl.getBoundingClientRect(), i = imageEl.getBoundingClientRect();
     const next = { ox: i.left - s.left, oy: i.top - s.top, w: stageEl.clientWidth, h: stageEl.clientHeight, sx: stageEl.offsetLeft, sy: stageEl.offsetTop };
     setView(current => Object.keys(next).every(key => current[key as keyof View] === next[key as keyof View]) ? current : next);
   };
-  useLayoutEffect(measure, [zoom, width, height, docId, flags.rulers, turn]);
+  useLayoutEffect(measure, [visible, zoom, width, height, docId, flags.rulers, turn]);
   useEffect(() => {
     const el = stage.current;
-    if (!el) return;
+    if (!el || !visible) return;
     const schedule = () => { if (!frame.current) frame.current = requestAnimationFrame(() => { frame.current = 0; measure(); }); };
     const moveMarker = (event: PointerEvent) => {
+      if (!markX.current && !markY.current) return;
       const box = el.getBoundingClientRect();
       if (markX.current) markX.current.style.transform = `translateX(${event.clientX - box.left}px)`;
       if (markY.current) markY.current.style.transform = `translateY(${event.clientY - box.top}px)`;
@@ -101,12 +109,10 @@ export function ViewAids({ stage, image, docId, width, height, zoom, resolution 
     const observer = new ResizeObserver(schedule); observer.observe(el);
     el.addEventListener("scroll", schedule); el.addEventListener("pointermove", moveMarker);
     return () => { observer.disconnect(); el.removeEventListener("scroll", schedule); el.removeEventListener("pointermove", moveMarker); cancelAnimationFrame(frame.current); frame.current = 0; };
-  }, [stage, docId]);
+  }, [visible, stage, docId]);
   useEffect(() => {
-    const sync = (event: KeyboardEvent) => setCommand(event.metaKey || event.ctrlKey), clear = () => setCommand(false);
-    window.addEventListener("keydown", sync); window.addEventListener("keyup", sync); window.addEventListener("blur", clear);
-    return () => { window.removeEventListener("keydown", sync); window.removeEventListener("keyup", sync); window.removeEventListener("blur", clear); };
-  }, []);
+    if (!movable) setMenu(null);
+  }, [movable, docId]);
 
   useLayoutEffect(() => {
     if (!flags.rulers) return;
@@ -121,42 +127,124 @@ export function ViewAids({ stage, image, docId, width, height, zoom, resolution 
     const box = image.current?.getBoundingClientRect();
     return box ? ((axis === "h" ? event.clientY - box.top : event.clientX - box.left) / zoom) : 0;
   };
-  const begin = (event: ReactPointerEvent, id: number, axis: GuideAxis) => {
+  function cancelDrag() {
+    const current = drag.current;
+    if (!current) return;
+    drag.current = null;
+    const state = useViewAids.getState();
+    if (current.origin === undefined) state.deleteGuide(current.docId, current.id);
+    else state.moveGuide(current.docId, current.id, current.origin);
+  }
+  useEffect(() => {
+    if (!canDrag) return;
+    const sync = (event: KeyboardEvent) => setCommand(event.metaKey || event.ctrlKey);
+    const clear = () => { setCommand(false); cancelDrag(); };
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || !drag.current) return;
+      event.stopPropagation(); event.preventDefault(); cancelDrag();
+    }
+    window.addEventListener("keydown", escape, true);
+    window.addEventListener("keydown", sync);
+    window.addEventListener("keyup", sync);
+    window.addEventListener("blur", clear);
+    return () => {
+      window.removeEventListener("keydown", escape, true);
+      window.removeEventListener("keydown", sync);
+      window.removeEventListener("keyup", sync);
+      window.removeEventListener("blur", clear);
+      clear();
+    };
+  }, [docId, canDrag]);
+  const begin = (event: ReactPointerEvent, id: number, axis: GuideAxis, origin?: number) => {
     event.preventDefault(); event.stopPropagation();
-    (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
-    drag.current = { id, axis, pointer: event.pointerId ?? 1 };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    const offset = origin === undefined ? 0 : origin - docPosition(event, axis);
+    drag.current = { docId, id, axis, origin, offset, pointer: event.pointerId ?? 1 };
   };
   const move = (event: ReactPointerEvent) => {
     const current = drag.current;
     if (!current || current.pointer !== (event.pointerId ?? 1)) return;
-    const raw = docPosition(event, current.axis), ctx = snapContext(docId, width, height, zoom, resolution);
-    useViewAids.getState().moveGuide(docId, current.id, Math.round(ctx ? snapValue(current.axis, raw, { ...ctx, guides: documentGuides(docId) }, current.id) : raw));
+    const raw = docPosition(event, current.axis) + current.offset, ctx = snapContext(docId, width, height, zoom, resolution);
+    useViewAids.getState().moveGuide(docId, current.id, Math.round(ctx ? snapValue(current.axis, raw, ctx, current.id) : raw));
   };
   const end = (event: ReactPointerEvent) => {
     const current = drag.current;
     if (!current || current.pointer !== (event.pointerId ?? 1)) return;
     drag.current = null;
     const box = stage.current?.getBoundingClientRect(), edge = flags.rulers ? RULER_SIZE : 0;
-    // Releasing on a ruler, or outside the view, throws the guide away.
-    if (box && (current.axis === "h" ? event.clientY < box.top + edge : event.clientX < box.left + edge)) useViewAids.getState().deleteGuide(docId, current.id);
+    if (box && (current.axis === "h" ? event.clientY < box.top + edge || event.clientY > box.bottom : event.clientX < box.left + edge || event.clientX > box.right)) useViewAids.getState().deleteGuide(docId, current.id);
   };
   const fromRuler = (event: ReactPointerEvent, horizontal: boolean) => {
-    if (event.button !== 0 || flags.lockGuides || turned) return;
-    // Alt switches orientation: the top ruler then yields a vertical guide.
+    if (event.button !== 0 || flags.lockGuides || turned || drag.current) return;
     const axis: GuideAxis = horizontal !== event.altKey ? "h" : "v";
-    begin(event, useViewAids.getState().newGuide(docId, axis, Math.round(docPosition(event, axis))), axis);
+    const state = useViewAids.getState();
+    if (!showGuides) state.setFlags({ extras: true, guides: true });
+    begin(event, state.newGuide(docId, axis, Math.round(docPosition(event, axis))), axis);
     move(event);
   };
-  const handlers = { onPointerMove: move, onPointerUp: end, onPointerCancel: end };
+  const handlers = {
+    onPointerMove: move, onPointerUp: end,
+    onPointerCancel: (event: ReactPointerEvent) => { if (drag.current?.pointer === (event.pointerId ?? 1)) cancelDrag(); },
+    onLostPointerCapture: (event: ReactPointerEvent) => { if (drag.current?.pointer === (event.pointerId ?? 1)) cancelDrag(); },
+  };
+  const select = (event: ReactPointerEvent<HTMLDivElement>, guide: Guide) => {
+    if (event.button !== 0 || drag.current) return;
+    event.currentTarget.focus({ preventScroll: true });
+    const multiple = event.altKey && event.shiftKey;
+    useViewAids.getState().selectGuide(docId, guide.id, multiple);
+    if (multiple) { event.preventDefault(); event.stopPropagation(); return; }
+    begin(event, guide.id, guide.axis, guide.pos);
+  };
+  const edit = () => useViewAids.getState().setDialog({ edit: docId });
+  const remove = () => useViewAids.getState().clearSelectedGuides(docId);
+  const guideKeys = (event: React.KeyboardEvent, guide: Guide) => {
+    const { key } = event;
+    if (event.metaKey || event.ctrlKey || !["Delete", "Backspace", "Enter", "Escape", " ", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key)) return;
+    event.preventDefault(); event.stopPropagation();
+    if (drag.current) return;
+    const state = useViewAids.getState();
+    if (key === "Escape") { state.selectGuide(docId, null); stage.current?.focus({ preventScroll: true }); return; }
+    if (key === " ") { if (!event.repeat) state.selectGuide(docId, guide.id, event.shiftKey); return; }
+    if ((key === "Delete" || key === "Backspace" || key === "Enter") && event.repeat) return;
+    if (!guide.selected) state.selectGuide(docId, guide.id);
+    if (key === "Enter") { edit(); return; }
+    if (key === "Delete" || key === "Backspace") { remove(); stage.current?.focus({ preventScroll: true }); return; }
+    if ((guide.axis === "v") !== (key === "ArrowLeft" || key === "ArrowRight")) return;
+    const delta = (key === "ArrowUp" || key === "ArrowLeft" ? -1 : 1) * (event.shiftKey ? 10 : 1);
+    state.moveGuide(docId, guide.id, Math.max(0, Math.min(guide.axis === "v" ? width : height, guide.pos + delta)));
+  };
+  const hasSelection = guides.some(g => g.selected);
+  useEffect(() => {
+    const el = stage.current;
+    if (!el || !hasSelection) return;
+    const deselect = () => useViewAids.getState().selectGuide(docId, null);
+    el.addEventListener("pointerdown", deselect);
+    return () => el.removeEventListener("pointerdown", deselect);
+  }, [docId, stage, hasSelection]);
   // As in Photoshop: right-click a ruler for its units, double-click it for Units & Rulers.
   const rulerHandlers = { onContextMenu: (event: ReactMouseEvent) => { event.preventDefault(); onRulerMenu?.({ x: event.clientX, y: event.clientY }); }, onDoubleClick: onRulerDoubleClick };
 
-  return <div className="xd-view-aids" aria-hidden={!flags.rulers && !movable ? true : undefined}>
+  if (!visible) return null;
+  return <>
+    {menu && movable && <ContextMenu {...menu} label="Guides" close={() => setMenu(null)} items={[
+      { label: "Edit Selected Guides", run: edit },
+      { label: "Clear Selected Guides", run: remove },
+      "-",
+      { label: "Lock Guides", run: () => useViewAids.getState().setFlags({ lockGuides: true }) },
+    ]}/>}
+    <div className="xd-view-aids" aria-hidden={!flags.rulers && !movable ? true : undefined}>
     <div className="xd-view-frame" style={{ left: view.sx, top: view.sy, width: view.w, height: view.h }}>
-      <canvas ref={content} className="xd-view-content" style={{ width: view.w, height: view.h }}/>
+      {drawing && <canvas ref={content} className="xd-view-content" style={{ width: view.w, height: view.h }}/>}
       {movable && guides.map(guide => <div key={guide.id} className="xd-view-guide-hit" data-guide={guide.id} data-axis={guide.axis}
         style={guide.axis === "h" ? { left: 0, width: view.w, top: view.oy + guide.pos * zoom - 3, height: 7, cursor: "ns-resize" } : { top: 0, height: view.h, left: view.ox + guide.pos * zoom - 3, width: 7, cursor: "ew-resize" }}
-        onPointerDown={event => { if (event.button === 0) begin(event, guide.id, guide.axis); }} {...handlers}/>)}
+        role="button" tabIndex={0} aria-label={`${guide.axis === "h" ? "Horizontal" : "Vertical"} guide at ${guide.pos} px`} aria-pressed={!!guide.selected}
+        title="Drag to move · Option+Shift-click to select more · Double-click to edit"
+        onPointerDown={event => select(event, guide)} onKeyDown={event => guideKeys(event, guide)}
+        onDoubleClick={edit} onContextMenu={event => {
+          event.preventDefault(); event.stopPropagation(); event.currentTarget.focus({ preventScroll: true });
+          if (!guide.selected) useViewAids.getState().selectGuide(docId, guide.id);
+          setMenu({ x: event.clientX, y: event.clientY });
+        }} {...handlers}/>)}
       {flags.rulers && <>
         <canvas ref={top} className="xd-view-ruler is-top" aria-label="Horizontal ruler" style={{ width: view.w, height: RULER_SIZE }} onPointerDown={event => fromRuler(event, true)} {...handlers} {...rulerHandlers}/>
         <canvas ref={left} className="xd-view-ruler is-left" aria-label="Vertical ruler" style={{ width: RULER_SIZE, height: view.h }} onPointerDown={event => fromRuler(event, false)} {...handlers} {...rulerHandlers}/>
@@ -165,21 +253,59 @@ export function ViewAids({ stage, image, docId, width, height, zoom, resolution 
         <div ref={markY} className="xd-view-marker is-y" style={{ width: RULER_SIZE }}/>
       </>}
     </div>
-  </div>;
+  </div></>;
 }
 
 const Field = ({ label, unit, children }: { label: string; unit?: string; children: React.ReactNode }) => <label className="xd-ps-dialog-field"><span>{label}:</span>{children}<span className="xd-ps-dialog-unit">{unit ?? ""}</span></label>;
 
-function NewGuideDialog({ docId, width, height, close }: { docId: string; width: number; height: number; close: () => void }) {
-  const [axis, setAxis] = useState<GuideAxis>("v"), [text, setText] = useState("0");
+function GuideDialog({ docId, width, height, close, selected = [] }: {
+  docId: string; width: number; height: number; close: () => void; selected?: Guide[];
+}) {
+  const editing = selected.length > 0, multiple = selected.length > 1, first = selected[0];
+  const [axis, setAxis] = useState<GuideAxis | null>(multiple ? null : first?.axis ?? "v");
+  const [text, setText] = useState(String(first?.pos ?? 0));
+  const [color, setColor] = useState(selected.some(g => g.color !== first?.color) ? "mixed" : first?.color ?? "default");
+  const defaultColor = usePreferences(state => state.guides.color);
+  const [custom, setCustom] = useState(first?.color ?? defaultColor);
   const dialog = useDesignDialog<HTMLFormElement>(close);
-  const pos = Number(text), limit = axis === "v" ? width : height, valid = text.trim() !== "" && Number.isFinite(pos) && pos >= 0 && pos <= limit;
-  return <PhotoDialog dialog={dialog} title="New Guide" close={close} okDisabled={!valid} onSubmit={event => { event.preventDefault(); if (!valid) return; useViewAids.getState().newGuide(docId, axis, pos); close(); }}>
+  const pos = Number(text), limit = axis === "v" ? width : height;
+  const valid = multiple ? axis === null || selected.every(g => g.pos >= 0 && g.pos <= limit)
+    : text.trim() !== "" && Number.isFinite(pos) && pos >= 0 && pos <= limit;
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!valid) return;
+    const state = useViewAids.getState();
+    const chosen = color === "custom" ? custom : color;
+    if (editing) {
+      state.editSelectedGuides(docId, {
+        ...(axis && { axis }), ...(!multiple && { pos }),
+        ...(chosen !== "mixed" && { color: chosen === "default" ? null : chosen }),
+      });
+    } else {
+      state.setFlags({ extras: true, guides: true });
+      state.newGuide(docId, axis!, pos, chosen === "default" ? undefined : chosen);
+    }
+    close();
+  };
+  const named = color === "mixed" || color === "default" || LINE_COLORS.some(([, value]) => value === color);
+  return <PhotoDialog dialog={dialog} title={editing ? "Edit Selected Guides" : "New Guide"} close={close} okDisabled={!valid} onSubmit={submit}>
     <fieldset className="xd-ps-dialog-group"><legend>Orientation</legend>
+      {multiple && <label className="xd-ps-dialog-check"><input type="radio" name="guide-orientation" checked={axis === null} onChange={() => setAxis(null)}/>Keep current orientations</label>}
       <label className="xd-ps-dialog-check"><input type="radio" name="guide-orientation" aria-label="Horizontal" checked={axis === "h"} onChange={() => setAxis("h")}/>Horizontal</label>
       <label className="xd-ps-dialog-check"><input type="radio" name="guide-orientation" aria-label="Vertical" checked={axis === "v"} onChange={() => setAxis("v")}/>Vertical</label>
     </fieldset>
-    <div className="xd-ps-dialog-grid"><Field label="Position" unit="px"><input type="number" step="any" aria-label="Position" value={text} onChange={event => setText(event.target.value)}/></Field></div>
+    <div className="xd-ps-dialog-grid xd-view-guide-color">
+      {!multiple && <Field label="Position" unit="px"><input type="number" step="any" min={0} max={limit} aria-label="Position" value={text} onChange={event => setText(event.target.value)}/></Field>}
+      <label className="xd-ps-dialog-field"><span>Color:</span><select aria-label="Guide color" value={named ? color : "custom"} onChange={event => setColor(event.target.value)}>
+        {multiple && <option value="mixed">Keep current colors</option>}
+        <option value="default">Default</option>
+        {LINE_COLORS.map(([name, hex]) => <option key={name} value={hex}>{name}</option>)}
+        <option value="custom">Custom</option>
+      </select></label>
+      <input type="color" aria-label="Guide custom color" value={color.startsWith("#") ? color : color === "default" ? defaultColor : custom}
+        onChange={event => { setCustom(event.target.value); setColor("custom"); }}/>
+    </div>
+    {!valid && <span role="status">{multiple ? "Some guides would be outside the image." : "Choose a position between 0 and " + limit + " px."}</span>}
   </PhotoDialog>;
 }
 
@@ -192,7 +318,7 @@ function LayoutDialog({ docId, width, height, close }: { docId: string; width: n
   const value = (key: string) => { const n = Number(draft[key]); return Number.isFinite(n) && n > 0 ? n : 0; };
   const layout: GuideLayout = { ...EMPTY_LAYOUT, columns: { number: value("columns.number"), size: value("columns.size"), gutter: value("columns.gutter") }, rows: { number: value("rows.number"), size: value("rows.size"), gutter: value("rows.gutter") }, margin: { top: value("margin.top"), left: value("margin.left"), bottom: value("margin.bottom"), right: value("margin.right") }, center, clear };
   const input = (key: (typeof LAYOUT_KEYS)[number], label: string) => <input type="number" min="0" step="any" aria-label={label} value={draft[key] ?? ""} onChange={event => setDraft(current => ({ ...current, [key]: event.target.value }))}/>;
-  return <PhotoDialog dialog={dialog} title="New Guide Layout" close={close} onSubmit={event => { event.preventDefault(); useViewAids.getState().addGuides(docId, layoutGuides(layout, width, height), clear); close(); }}>
+  return <PhotoDialog dialog={dialog} title="New Guide Layout" close={close} onSubmit={event => { event.preventDefault(); useViewAids.getState().setFlags({ extras: true, guides: true }); useViewAids.getState().addGuides(docId, layoutGuides(layout, width, height), clear); close(); }}>
     <fieldset className="xd-ps-dialog-group"><legend>Columns</legend><div className="xd-ps-dialog-grid">
       <Field label="Number">{input("columns.number", "Columns number")}</Field><Field label="Width" unit="px">{input("columns.size", "Columns width")}</Field><Field label="Gutter" unit="px">{input("columns.gutter", "Columns gutter")}</Field>
     </div></fieldset>
@@ -209,7 +335,12 @@ function LayoutDialog({ docId, width, height, close }: { docId: string; width: n
 
 export function GuideDialogs({ docId, width, height }: { docId: string; width: number; height: number }) {
   const dialog = useViewAids(state => state.dialog), close = () => useViewAids.getState().setDialog(null);
-  if (dialog === "new") return <NewGuideDialog key={docId} docId={docId} width={width} height={height} close={close}/>;
+  const guides = useViewAids(state => typeof dialog === "object" && dialog?.edit === docId ? state.documents[docId] : undefined);
+  if (guides) {
+    const selected = guides.filter(g => g.selected);
+    if (selected.length) return <GuideDialog key={docId} docId={docId} width={width} height={height} selected={selected} close={close}/>;
+  }
+  if (dialog === "new") return <GuideDialog key={docId} docId={docId} width={width} height={height} close={close}/>;
   if (dialog === "layout") return <LayoutDialog key={docId} docId={docId} width={width} height={height} close={close}/>;
   return null;
 }

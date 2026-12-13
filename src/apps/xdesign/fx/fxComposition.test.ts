@@ -62,6 +62,21 @@ describe("scoped effects", () => {
     expect(useFxStore.getState().scene.layers).toHaveLength(2);
   });
 
+  it.each([
+    ["reveal", 5],
+    ["simpleGrain", 6],
+    ["gradientMap", 6],
+  ] as const)("keeps saved %s frames on their original rendering version", (effectId, current) => {
+    const layers = Array.from({ length: current }, (_, version) =>
+      layer(`saved-${version}`, effectId, { params: version ? { renderVersion: version } : {} }));
+    layers.push(layer("fresh", effectId));
+    const scene = sceneFromJson(sceneToJson({ ...emptyScene(), layers }))!;
+    const restored = sanitizeScene(scene);
+    expect(restored.layers.map(item => item.params.renderVersion)).toEqual(
+      layers.map((_, version) => Math.max(1, version)),
+    );
+  });
+
   it("backfills old glyph scenes without replacing their ramp or color response", () => {
     const scene = sanitizeScene({ ...emptyScene(), layers: [layer("e", "ascii", { params: { ramp: " .@", cells: 80, boost: 1.7, colorMode: 0, color: "#39ff88" } })] });
     expect(scene.layers[0]!.params).toMatchObject({ preset: 0, legacy: 1, renderVersion: 1, ramp: " .@", cells: 80, boost: 1.7 });

@@ -15,9 +15,9 @@ const rgb = (hex: string) => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2),
 const toHex = (values: number[]) => `#${values.map(value => Math.round(value).toString(16).padStart(2, "0")).join("")}`;
 
 export function stopWidget(fill: GradientFill): StopWidget {
-  const source = unbaked(fill.stops);
+  const source = unbaked(fill.stops, true);
   // Midpoints pair with the stops as stored, before sorting, as in the engine.
-  const stops = (source?.stops ?? fill.stops).map(([location, color], at): LiveStop => ({ location, color, midpoint: source ? .5 : fill.midpoints[at] ?? .5 })).sort((a, b) => a.location - b.location);
+  const stops = (source?.stops ?? fill.stops).map(([location, color], at): LiveStop => ({ location, color, midpoint: (source ? source.midpoints : fill.midpoints)?.[at] ?? .5 })).sort((a, b) => a.location - b.location);
   return { from: fill.from, to: fill.to, reverse: fill.reverse, stops, method: source?.method ?? null };
 }
 
@@ -35,8 +35,7 @@ export function lineLocation(widget: StopWidget, at: XY): { location: number; aw
 }
 
 const midpointAt = (stops: LiveStop[], index: number) => stops[index]!.location + (stops[index + 1]!.location - stops[index]!.location) * stops[index]!.midpoint;
-/** Midpoint diamonds sit on segments of some length, and only on a fill's own stops: baked stops keep no midpoints. */
-const diamonds = (widget: StopWidget) => widget.method ? [] : widget.stops.slice(0, -1).flatMap((stop, index) => widget.stops[index + 1]!.location > stop.location ? [index] : []);
+const diamonds = (widget: StopWidget) => widget.stops.slice(0, -1).flatMap((stop, index) => widget.stops[index + 1]!.location > stop.location ? [index] : []);
 
 export function midpointPoints(widget: StopWidget): { index: number; at: [number, number] }[] {
   return diamonds(widget).map(index => ({ index, at: linePoint(widget, midpointAt(widget.stops, index)) }));
@@ -131,11 +130,21 @@ export function stopCommand(fill: GradientFill, edit: StopEdit, layer: number): 
     return { id: "gradient.fill.stop", params: { layer, kind: "color", ...edit, ...color && { color } } };
   }
   const stops: [number, string][] = widget.stops.map(({ location, color }) => [location, color]);
-  if (edit.action === "add") stops.push([edit.location, sampled(fill.stops, edit.location)]);
-  else if (edit.action === "move" && stop) stops[edit.index] = [edit.location, stop.color];
-  else if (edit.action === "delete" && stop && stops.length > 2) stops.splice(edit.index, 1);
-  else if (edit.action === "color" && stop) stops[edit.index] = [stop.location, edit.color.slice(0, 7)];
-  else return null;
-  const baked = bakeRemembered(stops.sort((a, b) => a[0] - b[0]), widget.method);
+  const locations = stops.map(([at]) => at);
+  let mids = widget.stops.slice(0, -1).map(item => item.midpoint);
+  if (edit.action === "add") {
+    mids = addedMidpoints(locations, mids, edit.location);
+    stops.push([edit.location, sampled(fill.stops, edit.location)]);
+  } else if (edit.action === "move" && stop) {
+    mids = movedMidpoints(locations, mids, edit.index, edit.location);
+    stops[edit.index] = [edit.location, stop.color];
+  } else if (edit.action === "delete" && stop && stops.length > 2) {
+    mids = removedMidpoints(stops.length, mids, edit.index);
+    stops.splice(edit.index, 1);
+  } else if (edit.action === "color" && stop) stops[edit.index] = [stop.location, edit.color.slice(0, 7)];
+  else if (edit.action === "midpoint" && stop && edit.index < stops.length - 1) {
+    mids = withMidpoint(stops.length, mids, edit.index, edit.location);
+  } else return null;
+  const baked = bakeRemembered(stops.sort((a, b) => a[0] - b[0]), widget.method, mids);
   return baked ? { id: "gradient.fill.set", params: { layer, stops: baked } } : null;
 }

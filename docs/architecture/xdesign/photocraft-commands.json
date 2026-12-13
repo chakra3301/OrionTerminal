@@ -39,7 +39,7 @@
       "shortcut": "Cmd+Z",
       "verification": "native-engine-smoke",
       "engineRegistered": true,
-      "hostDispatch": false,
+      "hostDispatch": true,
       "surface": "shared-project-undo"
     },
     {
@@ -53,7 +53,7 @@
       "shortcut": "Cmd+Shift+Z",
       "verification": "native-engine-smoke",
       "engineRegistered": true,
-      "hostDispatch": false,
+      "hostDispatch": true,
       "surface": "shared-project-redo"
     },
     {
@@ -65,10 +65,10 @@
       ],
       "params": "{\"contents\":\"foreground|background|color|contentAware|pattern|history|black|gray|white\"=\"color\",\"color\":\"#rrggbb|[r,g,b,a]\"=foreground (contents=color),\"pattern\":id|name (contents=pattern),\"scale\":%=100,\"angle\":deg,\"state\":index? (contents=history; default the oldest state),\"colorAdaptation\":bool=true (contents=contentAware),\"mode\":\"normal|multiply|…\"=\"normal\",\"opacity\":0..100=100,\"preserveTransparency\":bool=false,\"target\":\"pixels\"|{\"channel\":i}|\"quickMask\"?}",
       "shortcut": "Shift+F5",
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.clear",
@@ -82,7 +82,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "select.all",
@@ -96,7 +96,7 @@
       "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "select.deselect",
@@ -230,7 +230,7 @@
       "menu": [],
       "params": "{\"layer\":id?,\"name\":str?,\"visible\":bool?,\"opacity\":0..1?,\"fill\":0..1?,\"blend\":\"Multiply|…\"?,\"clipped\":bool?,\"locked\":bool?,\"locks\":{\"transparency\",\"pixels\",\"position\",\"artboard\",\"all\":bool}?,\"channels\":[bool,…]? (Advanced Blending: which colour channels blend, R G B / C M Y K / L a b)}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "dedicated-controls"
@@ -278,7 +278,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.arrange.sendToBack",
@@ -293,7 +293,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.createClippingMask",
@@ -409,7 +409,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.newFillLayer.solidColor",
@@ -424,7 +424,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.newFillLayer.gradient",
@@ -439,7 +439,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.setAdjustment",
@@ -505,7 +505,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.imageRotation.180",
@@ -520,7 +520,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.imageRotation.90cw",
@@ -550,7 +550,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.adjustments.desaturate",
@@ -565,7 +565,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "paint.stroke",
@@ -670,7 +670,7 @@
       "menu": [],
       "params": "{\"x\":i32,\"y\":i32}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": false,
       "surface": null
@@ -1273,7 +1273,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.layerStyle.bevelEmboss",
@@ -1288,7 +1288,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.layerStyle.satin",
@@ -1318,7 +1318,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.blur.gaussianBlur",
@@ -1348,7 +1348,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.blur.blurMore",
@@ -1363,7 +1363,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.sharpen.sharpen",
@@ -1378,7 +1378,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.sharpen.sharpenMore",
@@ -1393,7 +1393,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.sharpen.sharpenEdges",
@@ -1408,7 +1408,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.noise.despeckle",
@@ -1423,7 +1423,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.blur.boxBlur",
@@ -1438,7 +1438,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.blur.motionBlur",
@@ -1468,7 +1468,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.blur.surfaceBlur",
@@ -1483,7 +1483,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.sharpen.unsharpMask",
@@ -1513,7 +1513,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.noise.addNoise",
@@ -1543,7 +1543,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.noise.dustAndScratches",
@@ -1558,7 +1558,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.pixelate.mosaic",
@@ -1588,7 +1588,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.stylize.findEdges",
@@ -1603,7 +1603,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.stylize.solarize",
@@ -1618,7 +1618,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.distort.twirl",
@@ -1648,7 +1648,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.distort.spherize",
@@ -1663,7 +1663,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.distort.wave",
@@ -1678,7 +1678,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.distort.ripple",
@@ -1693,7 +1693,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.distort.polarCoordinates",
@@ -1708,7 +1708,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.other.highPass",
@@ -1723,7 +1723,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.other.minimum",
@@ -1738,7 +1738,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.other.maximum",
@@ -1753,7 +1753,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.other.offset",
@@ -1768,7 +1768,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.lastFilter",
@@ -1779,10 +1779,10 @@
       ],
       "params": "{}",
       "shortcut": "Cmd+Alt+F",
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.pixelate.colorHalftone",
@@ -1797,7 +1797,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.pixelate.crystallize",
@@ -1812,7 +1812,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.pixelate.facet",
@@ -1872,7 +1872,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.stylize.diffuse",
@@ -1947,7 +1947,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.stylize.wind",
@@ -2067,7 +2067,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.blur.smartBlur",
@@ -2097,7 +2097,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.blur.shapeBlur",
@@ -2112,7 +2112,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.blurGallery.tiltShift",
@@ -2127,7 +2127,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.blurGallery.irisBlur",
@@ -2142,7 +2142,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.blurGallery.fieldBlur",
@@ -2154,10 +2154,10 @@
       ],
       "params": "{\"blur\":0..500=15,\"centerX\":0..1=0.5,\"centerY\":0..1=0.5,\"pins\":json}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.blurGallery.spinBlur",
@@ -2172,7 +2172,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.blurGallery.pathBlur",
@@ -2187,7 +2187,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.other.custom",
@@ -2199,7 +2199,7 @@
       ],
       "params": "{\"kernel\":int[25],\"scale\":1..9999=1,\"offset\":-9999..9999=0}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "image-actions-browser"
@@ -2217,7 +2217,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.video.deInterlace",
@@ -2261,7 +2261,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.coloredPencil",
@@ -2273,7 +2273,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.cutout",
@@ -2285,7 +2285,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.dryBrush",
@@ -2297,7 +2297,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.filmGrain",
@@ -2309,7 +2309,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.fresco",
@@ -2321,7 +2321,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.neonGlow",
@@ -2333,7 +2333,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.paintDaubs",
@@ -2345,7 +2345,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.paletteKnife",
@@ -2357,7 +2357,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.plasticWrap",
@@ -2369,7 +2369,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.posterEdges",
@@ -2381,7 +2381,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.roughPastels",
@@ -2393,7 +2393,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.smudgeStick",
@@ -2405,7 +2405,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.sponge",
@@ -2417,7 +2417,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.underpainting",
@@ -2429,7 +2429,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.watercolor",
@@ -2441,7 +2441,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.accentedEdges",
@@ -2453,7 +2453,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.angledStrokes",
@@ -2465,7 +2465,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.crosshatch",
@@ -2477,7 +2477,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.darkStrokes",
@@ -2489,7 +2489,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.inkOutlines",
@@ -2501,7 +2501,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.spatter",
@@ -2513,7 +2513,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.sprayedStrokes",
@@ -2525,7 +2525,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.sumiE",
@@ -2537,7 +2537,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.diffuseGlow",
@@ -2549,7 +2549,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.glass",
@@ -2561,7 +2561,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.oceanRipple",
@@ -2573,7 +2573,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.basRelief",
@@ -2585,7 +2585,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.chalkCharcoal",
@@ -2597,7 +2597,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.charcoal",
@@ -2609,7 +2609,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.chrome",
@@ -2621,7 +2621,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.conteCrayon",
@@ -2633,7 +2633,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.graphicPen",
@@ -2645,7 +2645,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.halftonePattern",
@@ -2657,7 +2657,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.notePaper",
@@ -2669,7 +2669,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.photocopy",
@@ -2681,7 +2681,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.plaster",
@@ -2693,7 +2693,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.reticulation",
@@ -2705,7 +2705,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.stamp",
@@ -2717,7 +2717,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.tornEdges",
@@ -2729,7 +2729,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.waterPaper",
@@ -2741,7 +2741,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.glowingEdges",
@@ -2753,7 +2753,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.craquelure",
@@ -2765,7 +2765,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.grain",
@@ -2777,7 +2777,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.mosaicTiles",
@@ -2789,7 +2789,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.patchwork",
@@ -2801,7 +2801,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.stainedGlass",
@@ -2813,7 +2813,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.gallery.texturizer",
@@ -2825,7 +2825,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "gradient.fill.create",
@@ -2861,7 +2861,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "gradient.fill.get",
@@ -2948,10 +2948,10 @@
       "menu": [],
       "params": "{\"family\":str? (faces of one family)}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.transform",
@@ -2978,7 +2978,7 @@
       "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "shape.edit",
@@ -2990,7 +2990,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "shape.info",
@@ -3002,7 +3002,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "shape.rasterize",
@@ -3185,7 +3185,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "path.fill",
@@ -3224,7 +3224,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.vectorMask.fromPath",
@@ -3239,7 +3239,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.vectorMask.edit",
@@ -3266,7 +3266,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.rasterize.vectorMask",
@@ -3278,7 +3278,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.vectorMask.revealAll",
@@ -3314,7 +3314,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.vectorMask.enabled",
@@ -3350,7 +3350,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.combineShapes.unite",
@@ -3410,7 +3410,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "select.convertToShape",
@@ -3510,7 +3510,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "paint.symmetryDisable",
@@ -3522,7 +3522,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.cut",
@@ -3619,10 +3619,10 @@
       ],
       "params": "{}",
       "shortcut": "Cmd+J",
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.new.layerViaCut",
@@ -3637,7 +3637,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.mergeVisible",
@@ -3651,7 +3651,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.autoTone",
@@ -3665,7 +3665,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.autoContrast",
@@ -3679,7 +3679,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.autoColor",
@@ -3693,7 +3693,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.toggleLastState",
@@ -3722,7 +3722,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.transform.againCopy",
@@ -4069,10 +4069,10 @@
       "menu": [],
       "params": "{\"x\":px,\"y\":px,\"tolerance\":0..255=32,\"antiAlias\":bool=true,\"contiguous\":bool=true,\"sampleAllLayers\":bool=false,\"opacity\":1..100=100}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "paint.backgroundEraser",
@@ -4081,10 +4081,10 @@
       "menu": [],
       "params": "{\"points\":[[x,y,pressure?],…],\"size\":px?,\"hardness\":0..1?,\"brush\":{…}?,\"preset\":name?,\"sampling\":\"continuous|once|backgroundSwatch\"=\"continuous\",\"limits\":\"discontiguous|contiguous|findEdges\"=\"contiguous\",\"tolerance\":0..100=50,\"protectForegroundColor\":bool=false,\"seed\":u64?}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "brush.presets.importAbr",
@@ -4153,10 +4153,10 @@
       "menu": [],
       "params": "{\"offset\":[dx,dy] (how far the selection was dragged),\"mode\":\"source|destination\"=\"source\",\"layer\":id?=active,\"target\":\"pixels\"|\"mask\"|\"quickMask\"|{\"channel\":i}=Channels panel target} → {\"damage\",\"offset\"}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "paint.dodge",
@@ -4326,7 +4326,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.mode.cmyk",
@@ -4405,7 +4405,7 @@
     },
     {
       "id": "image.duplicate",
-      "integration": "pending",
+      "integration": "workspace-adapter",
       "label": "Duplicate…",
       "menu": [
         "Image"
@@ -4415,7 +4415,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": false,
-      "surface": null
+      "surface": "new-image-documents"
     },
     {
       "id": "select.magicWand",
@@ -4456,7 +4456,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "select.modify.smooth",
@@ -4471,7 +4471,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "select.modify.expand",
@@ -4486,7 +4486,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "select.modify.contract",
@@ -4501,7 +4501,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "select.modify.feather",
@@ -4516,7 +4516,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "select.grow",
@@ -4530,7 +4530,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "select.similar",
@@ -4544,7 +4544,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "select.lasso",
@@ -4570,7 +4570,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "select.isolateLayers",
@@ -4584,7 +4584,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "select.transformSelection",
@@ -4598,7 +4598,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "paint.bucket",
@@ -4636,7 +4636,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.transform.rotate180",
@@ -4651,7 +4651,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.transform.rotate90Cw",
@@ -4666,7 +4666,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.transform.rotate90Ccw",
@@ -4681,7 +4681,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.transform.flipHorizontal",
@@ -4696,7 +4696,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.transform.flipVertical",
@@ -4711,7 +4711,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.pasteSpecial.pasteInto",
@@ -4755,7 +4755,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.adjustments.equalize",
@@ -4770,7 +4770,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.revealAll",
@@ -4784,7 +4784,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.new.layerFromBackground",
@@ -4799,7 +4799,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.layerStyle.copyLayerStyle",
@@ -4871,7 +4871,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.layerMask.linked",
@@ -4886,7 +4886,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.rasterize.layer",
@@ -4901,7 +4901,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.rasterize.allLayers",
@@ -4916,7 +4916,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.rasterize.type",
@@ -4931,7 +4931,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.rasterize.fillContent",
@@ -4946,7 +4946,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.rasterize.smartObject",
@@ -4961,7 +4961,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.delete.hiddenLayers",
@@ -4976,11 +4976,11 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "file.scripts.deleteAllEmptyLayers",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Delete All Empty Layers",
       "menu": [
         "File",
@@ -4990,8 +4990,8 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "image-actions-browser"
     },
     {
       "id": "layer.ungroupLayers",
@@ -5005,7 +5005,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.hideLayers",
@@ -5019,7 +5019,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.showLayers",
@@ -5031,7 +5031,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.blur.average",
@@ -5150,7 +5150,7 @@
     },
     {
       "id": "file.placeEmbedded",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Place Embedded…",
       "menu": [
         "File"
@@ -5159,12 +5159,12 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "image-actions-browser"
     },
     {
       "id": "file.placeLinked",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Place Linked…",
       "menu": [
         "File"
@@ -5173,12 +5173,12 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "image-actions-browser"
     },
     {
       "id": "file.fileInfo",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "File Info…",
       "menu": [
         "File"
@@ -5187,8 +5187,8 @@
       "shortcut": "Cmd+Alt+Shift+I",
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "image-actions-browser"
     },
     {
       "id": "file.automate.fitImage",
@@ -5267,7 +5267,7 @@
     },
     {
       "id": "file.scripts.flattenAllLayerEffects",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Flatten All Layer Effects",
       "menu": [
         "File",
@@ -5277,12 +5277,12 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "image-actions-browser"
     },
     {
       "id": "file.scripts.flattenAllMasks",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Flatten All Masks",
       "menu": [
         "File",
@@ -5292,12 +5292,12 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "image-actions-browser"
     },
     {
       "id": "file.export.layersToFiles",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Layers to Files…",
       "menu": [
         "File",
@@ -5307,12 +5307,12 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "image-actions-browser"
     },
     {
       "id": "file.export.colorLookupTables",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Color Lookup Tables…",
       "menu": [
         "File",
@@ -5322,8 +5322,8 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "image-actions-browser"
     },
     {
       "id": "view.newGuideLayout",
@@ -5664,7 +5664,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "type.convertToShape",
@@ -5678,7 +5678,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "type.rasterizeTypeLayer",
@@ -5692,7 +5692,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "type.convertToParagraphText",
@@ -5748,7 +5748,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "type.replaceAllMissingFonts",
@@ -5762,7 +5762,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "type.resolveMissingFonts",
@@ -5790,7 +5790,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "type.saveDefaultTypeStyles",
@@ -5804,7 +5804,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "type.loadDefaultTypeStyles",
@@ -5818,7 +5818,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "type.characterStyle.new",
@@ -5827,7 +5827,7 @@
       "menu": [],
       "params": "{\"name\":str?,\"attrs\":{model fields as in type.info (\"size_pt\":36,\"font_family\":\"Inter\",\"align\":\"Center\",…) or Character/Paragraph panel keys as in type.setStyle (\"size\":36,\"font\":\"Inter\",\"color\":\"#rrggbb\",\"align\":\"center\",…)}?,\"fromSelection\":bool=true (start from the targeted text's formatting),\"apply\":bool=false,\"layer\":id? | \"layers\":[id]? (default: the selected type layers),\"range\":[startChar,endChar]? (one layer; default all text)} → {\"id\",\"name\"}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "image-actions-browser"
@@ -5887,7 +5887,7 @@
       "menu": [],
       "params": "{\"id\":u32|0|null (0/null: None / Basic Paragraph),\"clearOverrides\":bool=false (Alt-click),\"layer\":id? | \"layers\":[id]? (default: the selected type layers),\"range\":[startChar,endChar]? (one layer; default all text)}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "image-actions-browser"
@@ -5923,7 +5923,7 @@
       "menu": [],
       "params": "{\"layer\":id? | \"layers\":[id]? (default: the selected type layers),\"range\":[startChar,endChar]? (one layer; default all text)} → {\"styles\":[{\"id\",\"name\",attributes,\"resolved\"}],\"current\":{\"character\":id|null (mixed),\"characterOverride\":bool,\"paragraph\":id|null,\"paragraphOverride\":bool}}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "image-actions-browser"
@@ -5935,7 +5935,7 @@
       "menu": [],
       "params": "{\"name\":str?,\"attrs\":{model fields as in type.info (\"size_pt\":36,\"font_family\":\"Inter\",\"align\":\"Center\",…) or Character/Paragraph panel keys as in type.setStyle (\"size\":36,\"font\":\"Inter\",\"color\":\"#rrggbb\",\"align\":\"center\",…)}?,\"fromSelection\":bool=true (start from the targeted text's formatting),\"apply\":bool=false,\"layer\":id? | \"layers\":[id]? (default: the selected type layers),\"range\":[startChar,endChar]? (one layer; default all text)} → {\"id\",\"name\"}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "image-actions-browser"
@@ -6031,14 +6031,14 @@
       "menu": [],
       "params": "{\"layer\":id? | \"layers\":[id]? (default: the selected type layers),\"range\":[startChar,endChar]? (one layer; default all text)} → {\"styles\":[{\"id\",\"name\",attributes,\"resolved\"}],\"current\":{\"character\":id|null (mixed),\"characterOverride\":bool,\"paragraph\":id|null,\"paragraphOverride\":bool}}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "image-actions-browser"
     },
     {
       "id": "edit.checkSpelling",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Check Spelling…",
       "menu": [
         "Edit"
@@ -6047,8 +6047,8 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "dedicated-controls"
     },
     {
       "id": "type.insertText",
@@ -6060,7 +6060,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.smartObjects.convertToSmartObject",
@@ -6089,7 +6089,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.smartObjects.newSmartObjectViaCopy",
@@ -6104,7 +6104,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.smartObjects.rasterize",
@@ -6119,7 +6119,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.smartObjects.editContents",
@@ -6191,7 +6191,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.smartObjects.updateModifiedContent",
@@ -6221,7 +6221,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.smartObjects.convertToEmbedded",
@@ -6278,7 +6278,7 @@
       ],
       "params": "{\"layer\":id?}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "dedicated-controls"
@@ -6293,7 +6293,7 @@
       ],
       "params": "{\"layer\":id?,\"enabled\":bool? (default: toggle)}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "dedicated-controls"
@@ -6326,7 +6326,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.smartFilter.setVisible",
@@ -6347,7 +6347,7 @@
       "menu": [],
       "params": "{\"layer\":id?,\"index\":u32?,\"params\":{…} (merged)}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "dedicated-controls"
@@ -6388,7 +6388,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "select.deselectLayers",
@@ -6402,7 +6402,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "select.findLayers",
@@ -6430,7 +6430,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.align.topEdges",
@@ -6625,7 +6625,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.distribute.vertically",
@@ -6640,7 +6640,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.linkLayers",
@@ -6654,7 +6654,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.mergeLayers",
@@ -6668,7 +6668,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.new.groupFromLayers",
@@ -6683,7 +6683,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.arrange.reverse",
@@ -6698,7 +6698,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.lockLayers",
@@ -6709,10 +6709,10 @@
       ],
       "params": "{\"transparency\":bool?,\"pixels\":bool?,\"position\":bool?,\"artboard\":bool?,\"all\":bool?} (none given: toggle lock all)",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.renameLayer",
@@ -7078,7 +7078,7 @@
     },
     {
       "id": "edit.fade",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Fade…",
       "menu": [
         "Edit"
@@ -7087,8 +7087,8 @@
       "shortcut": "Cmd+Shift+F",
       "verification": "native-engine-smoke",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.purge.undo",
@@ -7107,7 +7107,7 @@
     },
     {
       "id": "edit.purge.clipboard",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Clipboard",
       "menu": [
         "Edit",
@@ -7117,12 +7117,12 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.purge.histories",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Histories",
       "menu": [
         "Edit",
@@ -7132,8 +7132,8 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.purge.videoCache",
@@ -7152,7 +7152,7 @@
     },
     {
       "id": "edit.purge.all",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "All",
       "menu": [
         "Edit",
@@ -7162,12 +7162,12 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.contentAwareFill",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Content-Aware Fill…",
       "menu": [
         "Edit"
@@ -7176,12 +7176,12 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.contentAwareScale",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Content-Aware Scale",
       "menu": [
         "Edit"
@@ -7190,12 +7190,12 @@
       "shortcut": "Cmd+Alt+Shift+C",
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.defineBrushPreset",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Define Brush Preset…",
       "menu": [
         "Edit"
@@ -7204,12 +7204,12 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.defineCustomShape",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Define Custom Shape…",
       "menu": [
         "Edit"
@@ -7218,12 +7218,12 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.findAndReplaceText",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Find and Replace Text…",
       "menu": [
         "Edit"
@@ -7232,12 +7232,12 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.presets.presetManager",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Preset Manager…",
       "menu": [
         "Edit",
@@ -7247,8 +7247,8 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.presets.exportImportPresets",
@@ -7323,7 +7323,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.stampDown",
@@ -7335,11 +7335,11 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.autoAlignLayers",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Auto-Align Layers…",
       "menu": [
         "Edit"
@@ -7348,12 +7348,12 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.autoBlendLayers",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Auto-Blend Layers…",
       "menu": [
         "Edit"
@@ -7362,12 +7362,12 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "dedicated-controls"
     },
     {
       "id": "file.automate.photomerge",
-      "integration": "pending",
+      "integration": "workspace-adapter",
       "label": "Photomerge…",
       "menu": [
         "File",
@@ -7378,11 +7378,11 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": false,
-      "surface": null
+      "surface": "new-image-documents"
     },
     {
       "id": "file.automate.mergeToHdrPro",
-      "integration": "pending",
+      "integration": "workspace-adapter",
       "label": "Merge to HDR Pro…",
       "menu": [
         "File",
@@ -7393,11 +7393,11 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": false,
-      "surface": null
+      "surface": "new-image-documents"
     },
     {
       "id": "file.automate.cropAndStraightenPhotos",
-      "integration": "pending",
+      "integration": "workspace-adapter",
       "label": "Crop and Straighten Photos",
       "menu": [
         "File",
@@ -7408,7 +7408,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": false,
-      "surface": null
+      "surface": "new-image-documents"
     },
     {
       "id": "filter.lensCorrection",
@@ -7419,10 +7419,10 @@
       ],
       "params": "{\"profile\":\"none|auto|generic\",\"focalLength\":mm=0,\"correctDistortion\":bool=true,\"correctVignette\":bool=true,\"correctCA\":bool=true,\"autoScale\":bool=false,\"distortion\":-100..100=0,\"redCyan\":-100..100=0,\"blueYellow\":-100..100=0,\"vignetteAmount\":-100..100=0,\"vignetteMidpoint\":0..100=50,\"vertical\":-100..100=0,\"horizontal\":-100..100=0,\"angle\":-180..180=0,\"scale\":50..150=100,\"edge\":\"transparency|edgeExtension|black|white\",\"straighten\":[[x,y],[x,y]]?}",
       "shortcut": "Cmd+Shift+R",
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.adaptiveWideAngle",
@@ -7436,7 +7436,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.cameraRaw",
@@ -7669,7 +7669,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "channel.split",
@@ -7816,7 +7816,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.adjustments.replaceColor",
@@ -7831,7 +7831,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.adjustments.matchColor",
@@ -7846,7 +7846,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.adjustments.hdrToning",
@@ -7861,7 +7861,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.adjustments.colorLookup.list",
@@ -7903,7 +7903,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.layerMask.hideSelection",
@@ -7918,7 +7918,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.maskAllObjects",
@@ -7932,7 +7932,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.matting.defringe",
@@ -7947,7 +7947,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.matting.removeBlackMatte",
@@ -7962,7 +7962,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.matting.removeWhiteMatte",
@@ -7977,7 +7977,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.matting.colorDecontaminate",
@@ -7992,7 +7992,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.smartObjects.stackMode.entropy",
@@ -8199,7 +8199,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.layerStyle.blendingOptions",
@@ -8259,7 +8259,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.layerContentOptions",
@@ -8313,10 +8313,10 @@
       ],
       "params": "{\"angle\":-359.99..359.99=0,\"direction\":\"cw|ccw\"=\"cw\",\"interpolation\":\"bicubic|bilinear|nearest\"=\"bicubic\"}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.mode.indexedColor",
@@ -8331,7 +8331,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.mode.colorTable",
@@ -8346,7 +8346,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.mode.bitmap",
@@ -8361,7 +8361,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.mode.duotone",
@@ -8376,7 +8376,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.mode.multichannel",
@@ -8391,11 +8391,11 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.definePattern",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Define Pattern…",
       "menu": [
         "Edit"
@@ -8404,8 +8404,8 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "dedicated-controls"
     },
     {
       "id": "pattern.list",
@@ -8480,7 +8480,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "brush.texturePattern",
@@ -8492,7 +8492,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.transform.warp",
@@ -8582,7 +8582,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.transform.warpGrid",
@@ -8594,7 +8594,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layerComp.new",
@@ -8603,7 +8603,7 @@
       "menu": [],
       "params": "{\"name\":str=\"Layer Comp N\",\"comment\":str=\"\",\"visibility\":bool=true,\"position\":bool=true,\"appearance\":bool=true} → {comp}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "image-actions-browser"
@@ -8747,7 +8747,7 @@
       "menu": [],
       "params": "{} → {comps:[{id,name,comment,visibility,position,appearance,layers,missingLayers}],lastApplied,hasLastDocumentState}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "image-actions-browser"
@@ -8780,7 +8780,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.new.artboardFromGroup",
@@ -8795,7 +8795,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.new.artboardFromLayers",
@@ -8810,7 +8810,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.artboard.set",
@@ -8855,7 +8855,7 @@
     },
     {
       "id": "file.export.artboardsToPdf",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Artboards to PDF…",
       "menu": [
         "File",
@@ -8865,8 +8865,8 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "image-actions-browser"
     },
     {
       "id": "filter.liquify",
@@ -8953,7 +8953,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.analysis.selectDataPoints",
@@ -8968,7 +8968,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.analysis.recordMeasurements",
@@ -8980,10 +8980,10 @@
       ],
       "params": "{\"source\":\"auto|selection|ruler|count\"=\"auto\"} → appended Measurement Log rows (selection: summary + one row per feature)",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.analysis.rulerTool",
@@ -8998,7 +8998,7 @@
       "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.analysis.countTool",
@@ -9028,7 +9028,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "image.analysis.straightenLayer",
@@ -9061,7 +9061,7 @@
       "menu": [],
       "params": "{\"x\":px,\"y\":px,\"group\":index?}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "image-actions-browser"
@@ -9145,7 +9145,7 @@
       "menu": [],
       "params": "{} → rows and columns",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "image-actions-browser"
@@ -9181,7 +9181,7 @@
       "menu": [],
       "params": "{\"x\":px,\"y\":px,\"text\":str=\"\",\"author\":str=\"\",\"color\":\"#rrggbb\"|[r,g,b]=pale yellow,\"open\":bool=true}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "image-actions-browser"
@@ -9441,7 +9441,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "pattern.presets.list",
@@ -9690,7 +9690,7 @@
       "menu": [],
       "params": "{} → {active,sources:[{index,source,anchor,offset,layer,width,height,rotation,flipH,flipV}],overlay}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "image-actions-browser"
@@ -9702,7 +9702,7 @@
       "menu": [],
       "params": "{\"index\":0..4}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "image-actions-browser"
@@ -9714,7 +9714,7 @@
       "menu": [],
       "params": "{\"index\":0..4?=active,\"source\":[x,y]? (⌥-click; re-pairs with the next stroke),\"offset\":[dx,dy]?,\"width\":%?,\"height\":%?|\"scale\":[w%,h%]?,\"rotation\":deg?,\"flipH\":bool?,\"flipV\":bool?,\"layer\":id?,\"clear\":bool?,\"select\":bool=true}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "image-actions-browser"
@@ -9726,7 +9726,7 @@
       "menu": [],
       "params": "{\"index\":0..4?=active}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "image-actions-browser"
@@ -9756,7 +9756,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.render.pictureFrame",
@@ -9771,7 +9771,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "filter.render.tree",
@@ -9786,7 +9786,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "slice.new",
@@ -9795,7 +9795,7 @@
       "menu": [],
       "params": "{\"rect\":[x,y,w,h] | \"x\",\"y\",\"width\",\"height\", plus Slice Options (\"name\",\"kind\":\"image|noImage|table\",\"url\",\"target\",\"message\",\"alt\",\"cellText\",\"cellTextIsHtml\",\"background\":\"none|#rrggbb\")?} → {slice, number}",
       "shortcut": null,
-      "verification": "not-run",
+      "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
       "surface": "image-actions-browser"
@@ -9884,11 +9884,11 @@
       "verification": "native-engine-smoke",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "view.lockSlices",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Lock Slices",
       "menu": [
         "View"
@@ -9897,12 +9897,12 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "dedicated-controls"
     },
     {
       "id": "view.clearSlices",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Clear Slices",
       "menu": [
         "View"
@@ -9911,8 +9911,8 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "dedicated-controls"
     },
     {
       "id": "file.export.saveForWebLegacy",
@@ -10102,7 +10102,7 @@
     },
     {
       "id": "file.export.pathsToIllustrator",
-      "integration": "pending",
+      "integration": "host-command",
       "label": "Paths to Illustrator…",
       "menu": [
         "File",
@@ -10112,8 +10112,8 @@
       "shortcut": null,
       "verification": "not-run",
       "engineRegistered": true,
-      "hostDispatch": false,
-      "surface": null
+      "hostDispatch": true,
+      "surface": "image-actions-browser"
     },
     {
       "id": "layer.pickAt",
@@ -10125,7 +10125,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.selectAbove",
@@ -10137,7 +10137,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.selectBelow",
@@ -10149,7 +10149,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.selectTop",
@@ -10161,7 +10161,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.selectBottom",
@@ -10173,7 +10173,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.addAboveToSelection",
@@ -10185,7 +10185,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.addBelowToSelection",
@@ -10197,7 +10197,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.new.frameFromLayers",
@@ -10212,7 +10212,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "edit.presets.migratePresets",
@@ -10241,7 +10241,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "timeline.create",
@@ -10750,7 +10750,7 @@
       "verification": "not-run",
       "engineRegistered": true,
       "hostDispatch": true,
-      "surface": "image-actions-browser"
+      "surface": "dedicated-controls"
     },
     {
       "id": "layer.setEffectsExpanded",
@@ -10807,6 +10807,30 @@
     },
     {
       "id": "layer.layerStyle.duplicateEffect",
+      "engineRegistered": false,
+      "hostDispatch": true,
+      "integration": "orion-host-adapter",
+      "surface": "dedicated-controls-and-image-actions",
+      "verification": "native-host-adapter-smoke"
+    },
+    {
+      "id": "layer.moveLayersTo",
+      "engineRegistered": false,
+      "hostDispatch": true,
+      "integration": "orion-host-adapter",
+      "surface": "dedicated-controls-and-image-actions",
+      "verification": "native-host-adapter-smoke"
+    },
+    {
+      "id": "layer.layerStyle.setEffectsEnabled",
+      "engineRegistered": false,
+      "hostDispatch": true,
+      "integration": "orion-host-adapter",
+      "surface": "dedicated-controls-and-image-actions",
+      "verification": "native-host-adapter-smoke"
+    },
+    {
+      "id": "layer.setGroupsExpanded",
       "engineRegistered": false,
       "hostDispatch": true,
       "integration": "orion-host-adapter",

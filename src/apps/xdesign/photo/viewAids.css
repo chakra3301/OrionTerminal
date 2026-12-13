@@ -10,3 +10,13 @@
 .xd-view-marker.is-x { width:1px; }
 .xd-view-marker.is-y { height:1px; }
 .xd-view-guide-hit { position:absolute;pointer-events:auto;touch-action:none; }
+.xd-photo-stage[data-pan] ~ .xd-view-aids .xd-view-guide-hit { pointer-events:none; }
+.xd-view-guide-hit[aria-pressed=true] { background: var(--xd-hover); }
+.xd-view-guide-hit[aria-pressed=true]::after { content:""; position:absolute; inset:0; border:0 dashed var(--xd-text); opacity:.8; }
+.xd-view-guide-hit[data-axis="v"][aria-pressed=true]::after { border-left-width:1px; border-right-width:1px; }
+.xd-view-guide-hit[data-axis="h"][aria-pressed=true]::after { border-top-width:1px; border-bottom-width:1px; }
+.xd-view-guide-hit:focus-visible { outline:1px solid var(--xd-accent); outline-offset:-1px; }
+.xd-photo .xd-ps-dialog .xd-ps-dialog-grid.xd-view-guide-color { grid-template-columns:auto minmax(116px,1fr) auto; }
+
+.xd-photo .xd-ps-dialog .xd-view-guide-color .xd-ps-dialog-field > select { grid-column:2; min-width:0; width:100%; }
+.xd-photo .xd-ps-dialog .xd-view-guide-color input[type=color] { width:32px; }

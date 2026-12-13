@@ -49,16 +49,17 @@ vec4 fxVisualRevision(vec2 uv){
  strip.rgb=mix(base.rgb*.12,strip.rgb,edge)*(.8+.2*abs(cos(twist)));
  return mix(base,strip,clamp(u_amount*1.8,0.,1.)*fxArea(uv));
 }`,3);
-    case 'bulge3d':return visualRevision(old,{},`
+    case 'bulge3d':return visualRevision(old,{rotation:0},`
 vec4 fxVisualRevision(vec2 uv){
  vec2 epsilon=vec2(.001,0.);float height=fxSpatialEase(u_easing,relief(uv));
  vec2 gradient=vec2(relief(uv+epsilon.xy)-relief(uv-epsilon.xy),relief(uv+epsilon.yx)-relief(uv-epsilon.yx))*250.;
  vec3 normal=normalize(vec3(-gradient,1.));vec2 p=uv-fxCenter();
+ if(u_renderVersion>2.5)p=fxRotate2(radians(u_rotation))*p;
  vec2 at=uv-p*height*(u_amount-.5)*2.-normal.xy*u_extrude*.15;
  vec4 source=texture(uTex,at);vec3 light=normalize(vec3(sin(radians(u_angle)),cos(radians(u_angle)),.7));
  float shade=.6+.5*max(0.,dot(normal,light));
  return vec4(source.rgb*mix(1.,shade,u_intensity),source.a);
-}`);
+}`,3);
     case 'ripple':return visualRevision(old,{amplitude:.5,dissipation:0},`
 vec4 fxVisualRevision(vec2 uv){
  vec2 center=fxDetailCenter(),aspect=vec2(uResolution.x/uResolution.y,1.),p=(uv-center)*aspect,dir=vec2(cos(radians(u_angle)),sin(radians(u_angle)));
@@ -124,9 +125,16 @@ vec4 fxRevisedMain(vec2 uv){
  if(u_amount<=0.)return base;
  bool clustered=u_renderVersion>5.5;
  bool angular=u_renderVersion>6.5;
+ bool cohesive=u_renderVersion>7.5;
  vec2 center=fxCenter(),aspect=vec2(uResolution.x/uResolution.y,1.);
- float frequency=exp2((angular?2.68:clustered?2.77:2.7)+u_scale*5.)*sqrt(u_octaves*.5);
+ float frequency=exp2((cohesive?2.64:angular?2.68:clustered?2.77:2.7)+u_scale*5.)*sqrt(u_octaves*.5);
  vec2 p=(uv-center)*aspect*frequency;
+ vec2 warp=vec2(0.);
+ if(cohesive){
+  // Bend the fracture lines in place, keeping the sampling point aligned.
+  warp=(vec2(fxNoise2(p*.74),fxNoise2(p*.89+83.))-.5)*.75;
+  p+=warp;
+ }
  vec2 cell=floor(p);
  float time=uTime*u_speed;
  float best=10.,second=10.,seed=0.;
@@ -136,7 +144,7 @@ vec4 fxRevisedMain(vec2 uv){
    vec2 random=vec2(fxHash21(id+11.),fxHash21(id+37.));
    float phase=fxHash21(id+91.)*6.2831853;
    vec2 sway=vec2(sin(time*15.4+phase),cos(time*11.9+phase));
-   vec2 at=id+.20+.60*random+sway*.19*min(u_amount*4.,1.);
+   vec2 at=id+.20+.60*random+sway*(cohesive?.14:.19)*min(u_amount*4.,1.);
    vec2 toPoint=p-at;
    float distance=dot(toPoint,toPoint)*mix(.76,1.24,random.x);
    if(distance<best){second=best;best=distance;point=at;seed=phase;}
@@ -154,15 +162,22 @@ vec4 fxRevisedMain(vec2 uv){
    face=fxRotate2(scatter*axis.y*2.)*(p-point);
    face+=axis*sign(fracture)*split*min(1.7,u_amount*3.4);
  }
- vec2 at=center+(point+face)/frequency/aspect;
- at-=(direction*.09+drift*.55)*scatter/aspect;
+ vec2 at=center+(point+face-warp)/frequency/aspect;
+ at-=(direction*.09+drift*(cohesive?.26:.55))*scatter/aspect;
  if(clustered){
    // Adjacent chips are carried by the same larger fracture field.
    vec2 group=point*.23;
    vec2 flow=vec2(fxNoise2(group+time*2.6),fxNoise2(group+19.-time*2.1))-.5;
-   at+=(flow*(angular?.66:.29)+drift*(angular?.25:.07))*u_amount/aspect;
-   at=mix(at,at-(face/frequency/aspect)*(angular?.66:.38),.55+.45*axis.y);
-   if(angular)at+=vec2(axis.y,axis.x)*sin(time*23.+seed)*u_amount*.23/aspect;
+   if(cohesive){
+     // Move connected chips together while the small facets slide across
+     // each other. Keep the movement local enough to retain silhouettes.
+     at+=(flow*.31+drift*.116+axis.yx*sin(time*18.+seed)*.105)*u_amount/aspect;
+     at-=face/(frequency*aspect)*(.16+.16*axis.y);
+   }else{
+     at+=(flow*(angular?.66:.29)+drift*(angular?.25:.07))*u_amount/aspect;
+     at=mix(at,at-(face/frequency/aspect)*(angular?.66:.38),.55+.45*axis.y);
+     if(angular)at+=vec2(axis.y,axis.x)*sin(time*23.+seed)*u_amount*.23/aspect;
+   }
  }
  at.x+=u_skew*scatter*axis.y*.16+u_drift*time*.014;
  vec4 shard=texture(uTex,at);
@@ -174,7 +189,7 @@ vec4 fxRevisedMain(vec2 uv){
  float detail=smoothstep(.12,.26,max(dot(base.rgb,weights),dot(shard.rgb,weights)));
  float bright=smoothstep(.10,.47,dot(base.rgb,weights));
  vec4 gap=vec4(base.rgb*(1.-bright*.85),min(base.a,shard.a));
- if(clustered){
+ if(clustered&&!angular){
    float cluster=fxNoise2(point*.31);
    cut=u_amount*mix(.008,.61,smoothstep(.37,.74,cluster));
    coverage=smoothstep(cut,cut+max(.009,fwidth(edge)*.50)+u_smoothing*.13,edge);
@@ -189,7 +204,7 @@ vec4 fxRevisedMain(vec2 uv){
  }
  if(angular){
    // Narrow strokes should travel as bright chips without disappearing between samples.
-   vec2 footprint=(.06+u_amount*.82)/(frequency*aspect);
+   vec2 footprint=(.06+u_amount*(cohesive?.48:.82))/(frequency*aspect);
    vec2 across=axis.yx*vec2(-1.,1.);
    float peak=dot(shard.rgb,weights)*shard.a;
    vec4 brightest=shard;
@@ -200,27 +215,45 @@ vec4 fxRevisedMain(vec2 uv){
      float value=dot(candidate.rgb,weights)*candidate.a;
      if(value>peak){brightest=candidate;peak=value;}
    }
-   shard=mix(shard,brightest,.67);
+   shard=mix(shard,brightest,cohesive?.54:.67);
    float fieldLuma=dot(base.rgb,weights);
    float chipLuma=dot(shard.rgb,weights);
    float separation=mix(.007,.38,smoothstep(.34,.87,fxNoise2(point*.24+8.)));
    float diagonal=abs(dot(p-point,axis)-axis.y*.24);
    if(fract(seed*13.67)>.64)edge=min(edge,diagonal+.025);
-   float cutWidth=u_amount*separation;
+   float cutWidth=u_amount*separation*(cohesive?.32:1.);
    coverage=smoothstep(cutWidth,cutWidth+max(.008,fwidth(edge)*.58)+u_smoothing*.13,edge);
-   vec2 offset=vec2(.006,-.006)/aspect;
-   vec4 surrounding=(texture(uTex,uv+offset)+texture(uTex,uv-offset)
-     +texture(uTex,uv+vec2(-offset.x,offset.y))+texture(uTex,uv-vec2(-offset.x,offset.y)))*.25;
-   float surroundLuma=dot(surrounding.rgb,weights);
-   vec3 chippedField=surrounding.rgb*min(1.,.130/max(.130,surroundLuma));
-   gap=vec4(mix(base.rgb,chippedField,smoothstep(.088,.17,fieldLuma)),base.a);
-   float backgroundLuma=dot(texture(uTex,uv+(at-uv)*.28).rgb,weights);
-   detail=max(smoothstep(.095,.176,max(fieldLuma,backgroundLuma)),smoothstep(.155,.28,chipLuma));
-   shard.rgb=mix(base.rgb,shard.rgb,smoothstep(.055,.15,max(fieldLuma,chipLuma)));
+   if(cohesive){
+     // Only borrow background from the moving fragment, so high-contrast
+     // edges cannot leave an unmoving copy behind the fractured image.
+     vec4 nearby=texture(uTex,mix(uv,at,.58));
+     float luma=dot(nearby.rgb,weights);
+     gap=vec4(nearby.rgb*min(1.,.115/max(luma,.001)),nearby.a);
+     detail=smoothstep(.08,.17,max(fieldLuma,max(luma,chipLuma)));
+     shard.rgb=mix(nearby.rgb,shard.rgb,smoothstep(.06,.115,chipLuma));
+   }else{
+     vec2 offset=vec2(.006,-.006)/aspect;
+     vec4 surrounding=(texture(uTex,uv+offset)+texture(uTex,uv-offset)
+       +texture(uTex,uv+vec2(-offset.x,offset.y))+texture(uTex,uv-vec2(-offset.x,offset.y)))*.25;
+     float surroundLuma=dot(surrounding.rgb,weights);
+     vec3 chippedField=surrounding.rgb*min(1.,.130/max(.130,surroundLuma));
+     gap=vec4(mix(base.rgb,chippedField,smoothstep(.088,.17,fieldLuma)),base.a);
+     float backgroundLuma=dot(texture(uTex,uv+(at-uv)*.28).rgb,weights);
+     detail=max(smoothstep(.095,.176,max(fieldLuma,backgroundLuma)),smoothstep(.155,.28,chipLuma));
+     shard.rgb=mix(base.rgb,shard.rgb,smoothstep(.055,.15,max(fieldLuma,chipLuma)));
+   }
  }
  vec4 scattered=mix(gap,shard,coverage);
- return mix(base,scattered,max(detail,abs(shard.a-base.a))*fxArea(uv)*min(1.,u_amount*6.));
-}`,undefined,7);
+ float area=fxArea(uv);
+ if(cohesive){
+  // Keep a flat interior. A smooth fade across the whole image used to
+  // double-expose the original type at the edges, even with full Mix.
+  float radius=max(.0001,u_mixRadius);
+  float mask=fxSpatialEase(u_easing,1.-smoothstep(.48*radius,.79*radius,length(uv-center)));
+  area=u_mix*(u_invert>.5?1.-mask:mask);
+ }
+ return mix(base,scattered,max(detail,abs(shard.a-base.a))*area*min(1.,u_amount*6.));
+}`,undefined,8);
     case 'glitch':return visualRevision(old,{},`
 vec4 fxVisualRevision(vec2 uv) {
   vec4 base=texture(uTex,uv);
@@ -308,6 +341,40 @@ vec4 fxVisualRevision(vec2 uv){
 vec4 fxVisualRevision(vec2 uv){
  vec2 center=fxCenter(),aspect=vec2(uResolution.x/uResolution.y,1.);
  vec2 p=fxRotate2(radians(u_angle))*((uv-center)*aspect);
+ if(u_renderVersion>2.5){
+  // A stable binary partition. Seed, depth and threshold control the
+  // hierarchy, with larger tiles in areas of low contrast.
+  float scale=exp2(4.9-4.*u_amount+3.*(.5-u_scale));
+  vec2 at=p*scale;
+  at+=vec2(sin(p.y*8.+uTime*u_speed*.2),sin(p.x*6.-uTime*u_speed*.2))*(u_curve*.13);
+  vec2 lo=floor(at),hi=lo+1.;
+  mat2 undo=fxRotate2(-radians(u_angle));
+  for(int i=0;i<8;i++){
+   if(float(i)>=u_depth)break;
+   vec2 size=hi-lo,mid=(lo+hi)*.5;
+   vec2 id=mid+u_seed*173.+float(i)*23.;
+   if(i>=3){
+    vec2 offset=undo*(size*.31)/scale/aspect;
+    vec2 pos=center+undo*mid/scale/aspect;
+    vec3 delta=abs(texture(uTex,pos-offset).rgb-texture(uTex,pos+offset).rgb);
+    float contrast=dot(delta,vec3(.2126,.7152,.0722));
+    if(contrast*2.+fxHash21(id)*.72 < u_threshold*.73)break;
+   }
+   vec2 axis=size.x>size.y*mix(.75,1.25,fxHash21(id+2.1))?vec2(1.,0.):vec2(0.,1.);
+   float cut=dot(lo+size*(.31+.38*fxHash21(id+4.7)),axis);
+   if(dot(at,axis)<cut)hi+=axis*(cut-dot(hi,axis));
+   else lo+=axis*(cut-dot(lo,axis));
+  }
+  vec2 pos=(lo+hi)*.5;
+  pos+=(vec2(fxHash21(pos+u_seed),fxHash21(pos+u_seed+31.))-.5)*(hi-lo)*u_offset;
+  vec4 sampled=texture(uTex,center+undo*mix(p,pos/scale,u_strength)/aspect);
+  if(u_gap>0.){
+   vec2 edges=min(at-lo,hi-at)/scale;
+   float edge=min(edges.x,edges.y),pixel=1./max(1.,uResolution.y);
+   sampled.rgb=mix(u_gapColor,sampled.rgb,smoothstep(0.,pixel,edge-u_gap*.005));
+  }
+  return mix(texture(uTex,uv),sampled,u_mix*fxArea(uv));
+ }
  float cells=exp2(8.-u_amount*6.);
  vec2 warped=p+vec2(sin(p.y*8.+uTime*u_speed*.2),sin(p.x*6.-uTime*u_speed*.2))*u_curve/cells;
  vec2 id=floor(warped*cells),f=fract(warped*cells);
@@ -320,7 +387,7 @@ vec4 fxVisualRevision(vec2 uv){
  float area=fxSpatialEase(u_easing,clamp(1.-length((uv-center)*aspect)/max(.001,u_mixRadius*2.),0.,1.));
  if(u_invert>.5)area=1.-area;
  return mix(texture(uTex,uv),sampleColor,u_mix*area);
-}`);
+}`,3);
     case 'bulge':return visualRevision(old,{scale:.4},`
 vec4 fxVisualRevision(vec2 uv){
  vec2 center=fxCenter(),aspect=vec2(uResolution.x/uResolution.y,1.);
@@ -341,11 +408,19 @@ vec4 fxVisualRevision(vec2 uv){
  if(u_renderVersion>3.5){
   fall=pow(max(0.,1.-r*.8),2.6);
   float twist=u_amount*12.5663706*(1.+.80*sin(uTime*u_speed*2.55));
+  if(u_renderVersion>4.5){
+   float phase=uTime*u_speed*2.55;
+   twist=-u_amount*7.32*(1.+.45*sin(phase));
+   fall=pow(max(0.,1.-r),2.15);
+   // Pull material into the vortex, with a smooth return at the rim.
+   float ring=(r-.48)*5.2;
+   p*=1.-.76*min(1.,abs(u_amount)*2.)*exp(-ring*ring)*(1.-smoothstep(0.,1.,abs(r-.5)*2.));
+  }
   angle=twist*fall+radians(u_rotation);
  }
  p=fxRotate2(angle)*p*(1.+u_pinch*fall);
  return mix(texture(uTex,uv),texture(uTex,center+p/aspect),u_mix);
-}`,4);
+}`,5);
     case 'mouseLiquid':return visualRevision(old,{amplitude:.5,chromatic:0,mix:.5,skew:0,speed:.25},`
 vec4 fxVisualRevision(vec2 uv){
  vec2 center=fxDetailCenter(),aspect=vec2(uResolution.x/uResolution.y,1.);

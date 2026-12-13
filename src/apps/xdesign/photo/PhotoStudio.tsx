@@ -1,6 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type PointerEvent, type MouseEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type PointerEvent, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, ArrowLeftRight, RotateCcw, SquareDashed, Undo2, Redo2, Plus, Trash2, Eye, EyeOff, Layers, ZoomIn, ZoomOut, Search, SlidersHorizontal, Lock, Link2, CornerLeftDown, House, ChevronDown, ChevronRight, ChevronsRight, X, History as HistoryIcon, Compass, Brush, Sparkles, Shapes, Bookmark, Grid2x2, Move, Contrast, Folder, Menu, Info as InfoIcon, SunMedium, ChartColumn, ChartSpline, Diff, Triangle, Palette, Scale, Camera, Blend, Grid3x3, SquareSplitVertical, ChartNoAxesColumnIncreasing, Mountain, Rainbow, Target, Type, Box, Maximize, Pilcrow, Ruler, StickyNote, Ban, Check, type LucideIcon } from "lucide-react";
 import { pencilPhotoDocumentId, usePencilWorkspace } from "../pencil/runtime";
@@ -56,6 +57,9 @@ import { PerspectiveCropDialog, type CropQuad } from "./PerspectiveCropDialog";
 import { MagneticLassoOverlay } from "./MagneticLassoOverlay";
 import { imageEditTarget, useImageViewPreview } from "./imageView";
 import { PhotoTiles } from "./PhotoTiles";
+import { useLayerThumbnails } from "./useLayerThumbnails";
+import { PhotoPanelDivider } from "./PhotoPanelDivider";
+import { QueuedPaint, independentBrushes, type PaintPoint } from "./queuedPaint";
 import { NativeStrokePreview, strokeSeed, type StrokePreviewRequest } from "./strokePreview";
 import { TileSurface, parseStrokePixels } from "./strokeCanvas";
 import { previewCoversScreen, tileScale } from "./tiles";
@@ -115,7 +119,10 @@ import { ParagraphPanel } from "./ParagraphPanel";
 import { CROP_GUIDES, CROP_OVERLAY_SHOWS, CropOverlay, cropAddedCanvas, type CropBox, type CropGuide, type CropOverlayShow } from "./CropOverlay";
 import { ContextualTaskBar, TASK_BAR_HOME, type TaskBarPlace } from "./ContextualTaskBar";
 import { penKnots, simplifyPath, smoothHandles, type XY } from "./penPath";
-import { PhotoNavigator, type NavigatorView } from "./PhotoNavigator";
+import { PhotoOptionsBar, PhotoZoomField, selectAdjacentTab } from "./PhotoChrome";
+import { useSpringTool } from "./useSpringTool";
+import { usePhotoView, PhotoViewValue } from "./usePhotoView";
+import { PhotoNavigator } from "./PhotoNavigator";
 import { applyCropPreset, matchingCropPreset, useCropPresets } from "./CropPresets";
 import { TypeBar, DistributeMenu, GradientToolPick, typeStyleParams, shapeStyleParams, CropRatioFields, CropRatioSelect, PerspectiveCropBar, cropResolution, CropFillField, CROP_SIZES, cropSizeChoice, cropSizeName, cropSizePixels, BrushBarItems, BrushSettingsToggle, BRUSH_BAR_ITEMS, type BrushBarSettings, type CropSizeValues, type TypeBarProps, type TypeStyle, type TypeAlign } from "./toolBars";
 import { withPatterns } from "./shapeStyle";
@@ -129,20 +136,19 @@ import { ColorPanel, colorPanelMenu, type ColorPanelMode } from "./ColorPanel";
 import { ColorPickerDialog } from "./ColorPickerDialog";
 import { SAMPLE_SIZES, grayHex, sampleImageColor, sampleImageInks, sampleLayerColor } from "./eyedropper";
 import { SamplingRing } from "./SamplingRing";
-import { GRADIENT_METHODS, bakeRemembered, type GradientMethod, type GradientStop } from "./gradientMethod";
 import { GuideDialogs, ViewAids } from "./viewAids";
 import { SNAP_PX, boxTargets, documentGuides, guideInside, guidesVisible, layerEdgesVisible, pixelGridVisible, selectionEdgesVisible, shapeGuides, snapMove, targetPathVisible, snapBox, snapContext, snapXY, useViewAids, type MoveSnap } from "./viewGuides";
-import { NO_TURN, surfaceClient, surfaceFraction, surfaceOffset, surfaceSize, turnTransform, turnedSize, useViewTurn, visibleArea, type ViewTurn } from "./viewTurn";
+import { NO_TURN, zoomPercent, surfaceFraction, surfaceOffset, surfaceProjector, surfaceSize, turnTransform, turnedSize, useViewTurn, visibleArea, type ViewTurn } from "./viewTurn";
 import { useVectorToolPreferences } from "./vectorToolPreferences";
 import { VectorToolBar } from "./VectorToolBar";
 import { constraintGestureOptions, deleteKnot, insertKnot, nearestKnot, nearestSegment, shapeGeometryPath, type ShapeGeometry } from "./vectorGeometry";
 
-type Point = [number, number, number, number, number, number, number];
+type Point = PaintPoint;
 type HeldSample={clientX:number;clientY:number;pressure:number;pointerType:string;tiltX:number;tiltY:number;twist:number;timeStamp:number;shiftKey:boolean;altKey:boolean;metaKey:boolean;ctrlKey:boolean};
 type HeldStroke={pointerId:number;tool:string;down:HeldSample;moves:HeldSample[];up:HeldSample|null;until:number};
 const heldSample=(e:HeldSample):HeldSample=>({clientX:e.clientX,clientY:e.clientY,pressure:e.pressure,pointerType:e.pointerType,tiltX:e.tiltX,tiltY:e.tiltY,twist:e.twist,timeStamp:e.timeStamp,shiftKey:e.shiftKey,altKey:e.altKey,metaKey:e.metaKey,ctrlKey:e.ctrlKey});
 type PatchDrag = {pointerId:number;start:[number,number];current:[number,number];projectId:string;photoId:string;version:string;viewKey:string;mode:"source"|"destination";target:Record<string,unknown>;options:Record<string,unknown>;bounds:[number,number,number,number]|null;inside:Promise<boolean>};
-type PanDrag = {pointerId:number;x:number;y:number;left:number;top:number;spin?:{cx:number;cy:number;from:number;angle:number}};
+type PanDrag = {board?:boolean;pointerId:number;x:number;y:number;left:number;top:number;spin?:{cx:number;cy:number;from:number;angle:number}};
 type StrokeGesture = {feedback:NativeStrokePreview;space:PreviewSurface|TileSurface|null;end:(()=>void)|null};
 const IMAGE_TOOLS=IMAGE_TOOL_GROUPS.flatMap(group=>group.tools);
 // One 28px row per tool group plus the colour chips, Quick Mask and Screen Mode foot; below this height the toolbar folds into two columns like Photoshop's.
@@ -179,8 +185,8 @@ function AdjustmentsPanel({disabled,add}:{disabled:boolean;add:(action:PhotoActi
   })}</div>)}</div>;
 }
 function PanelTabs({label,tabs,active,collapsed,inert,menu,select,toggle}:{label:string;tabs:readonly PanelName[];active:PanelName;collapsed:boolean;inert?:boolean;menu?:MenuEntry[];select:(tab:PanelName)=>void;toggle:()=>void}) {
-  return <div className="xd-ps-tabs" role="tablist" aria-label={label} inert={inert} onDoubleClick={event=>{const target=event.target as HTMLElement;if(!target.closest("button")||target.closest("[aria-selected=true]"))toggle();}}>
-    {tabs.map(tab=><button key={tab} type="button" role="tab" aria-selected={tab===active} onClick={()=>select(tab)}><span>{tab}</span></button>)}
+  return <div className="xd-ps-tabs" data-count={tabs.length} onKeyDown={selectAdjacentTab} role="tablist" aria-label={label} inert={inert} onDoubleClick={event=>{const target=event.target as HTMLElement;if(!target.closest("button")||target.closest("[aria-selected=true]"))toggle();}}>
+    {tabs.map(tab=><button key={tab} type="button" role="tab" title={tab} tabIndex={tab===active?0:-1} aria-selected={tab===active} onClick={()=>select(tab)}><span>{tab}</span></button>)}
     <span className="xd-ps-spacer"/>
     {menu&&<MenuButton label={`${active} panel options`} icon={Menu} iconOnly align="end" className="xd-ps-panel-menu" items={menu}/>}
     <button type="button" className="xd-ps-collapse" aria-label={`${collapsed?"Expand":"Collapse"} ${label}`} title={collapsed?"Expand panel group":"Collapse panel group"} aria-expanded={!collapsed} onClick={toggle}><ChevronDown size={11}/></button>
@@ -311,6 +317,24 @@ function LayerFilterRow({filter,change}:{filter:LayerFilter;change:(filter:Layer
   </div>;
 }
 
+// Changes to the brush, cursor, zoom or status line should not rebuild a long
+// Layers panel. Forward callbacks to the latest committed editor state.
+function LayerTree(props:Parameters<typeof LayerRows>[0]&{filter:LayerFilter}){
+  const handlers=useRef(props);
+  useLayoutEffect(()=>{handlers.current=props;});
+  const {layers,filter,active,busy,editingMask,thumbnails,masks,folds:[shown]}=props;
+  return useMemo(()=><LayerRows layers={filterLayerTree(layers,filter)} active={active} busy={busy}
+    editingMask={editingMask} thumbnails={thumbnails} masks={masks}
+    editMask={(layer,event)=>handlers.current.editMask(layer,event)}
+    selectPixels={()=>handlers.current.selectPixels()}
+    menu={(layer,event)=>handlers.current.menu(layer,event)}
+    openStyle={(layer,pane)=>handlers.current.openStyle(layer,pane)}
+    openProperties={()=>handlers.current.openProperties()}
+    openFill={()=>handlers.current.openFill()}
+    folds={[shown,(groups,open)=>handlers.current.folds[1](groups,open)]}/>,
+    [layers,filter,active,busy,editingMask,thumbnails,masks,shown]);
+}
+
 function LayerRows({layers,active,busy,editMask,editingMask,selectPixels,menu,thumbnails,masks,openStyle,openProperties,openFill,depth=0,folds:[shown,fold]}:{layers:PhotoLayer[];active:number|null;busy:boolean;editMask:(layer:PhotoLayer,event:MouseEvent)=>void;editingMask:boolean;selectPixels:()=>void;menu:(layer:PhotoLayer,event:MouseEvent)=>void;thumbnails:Record<number,string>;masks:Record<number,string>;openStyle:(layer:PhotoLayer,pane:LayerStylePane)=>void;openProperties:()=>void;openFill:()=>void;depth?:number;folds:[Record<number,boolean>,(groups:number[],open:boolean)=>void]}) {
   const [renaming,setRenaming]=useState<number|null>(null),[folded,setFolded]=useState<number[]>([]);
   useEffect(()=>{const rename=(event:Event)=>{const id=(event as CustomEvent<number>).detail;if(layers.some(layer=>layer.id===id))setRenaming(id);};window.addEventListener("xd-photo-rename-layer",rename);return ()=>window.removeEventListener("xd-photo-rename-layer",rename);},[layers]);
@@ -374,6 +398,11 @@ const cloneSourceDocument=(project:string|null,image:string,index:number)=>{
 };
 
 
+// Versions advance after each stroke. A different layer, channel or mask must never inherit the next one.
+const paintTarget=(state:PhotoState|null,mask:boolean)=>JSON.stringify([
+  state?.activeLayer,state?.channels?.target,state?.quickMask,state?.layerMaskView?.layer,mask,
+]);
+
 export function PhotoStudio() {
   const documentId=usePhotoWorkspace(s=>s.documentId);
   const shapeId=usePhotoWorkspace(s=>s.shapeId);
@@ -431,7 +460,8 @@ export function PhotoStudio() {
   useEffect(()=>{setColor(previous=>paintColorHex(state?.tools?.foreground,previous));setBackground(previous=>paintColorHex(state?.tools?.background,previous));},[state?.tools]);
   const [mask,setMask]=useState(false);
   const maskRef=useRef(mask);maskRef.current=mask;
-  const [zoom,setZoom]=useState(1);
+  const {stage,image,scale:zoomScale,getZoom,applyZoom,mode:scaleMode,measured,restoreView,zoomAt,zoomToCenter,centerView,turnCenter,scheduleView,
+    navigatorView,fit,fill}=usePhotoView(document,turn,flyout==="Navigator");
   useEffect(()=>{const settings=state?.brush?.settings;if(typeof settings?.size==="number")setSize(settings.size);if(typeof settings?.opacity==="number")setOpacity(settings.opacity);if(typeof settings?.hardness==="number")setHardness(settings.hardness);},[state?.brush?.settings.size,state?.brush?.settings.opacity,state?.brush?.settings.hardness]);
   const [previewStatus,setPreviewStatus]=useState<string|null>(null);
   const [commandsOpen,setCommandsOpen]=useState(false);
@@ -470,6 +500,8 @@ export function PhotoStudio() {
   const cloneSources=displayState?.presets?.cloneSource,cloneSource=cloneSources?.sources.find(slot=>slot.index===cloneSources.active);
   const viewPreview=useImageViewPreview(document??null,projectId,displayState);
   const overlay=useRef<HTMLCanvasElement>(null);
+  const [queuedPaint]=useState(()=>new QueuedPaint());
+  useLayoutEffect(()=>()=>queuedPaint.reset(),[queuedPaint,projectId,document?.id,shapeId]);
   const cloneMarker=useRef<SVGSVGElement>(null),cloneOverlay=useRef<SVGSVGElement>(null),cloneOverlayClip=`clone-overlay-${useId().replace(/:/g,"")}`;
   const brushTip=useRef<HTMLDivElement>(null),tipPointer=useRef<{x:number;y:number}|null>(null);
   const springMove=useRef(false),movePreview=useRef<MoveDragUpdate|null>(null),brushResize=useRef<{pointerId:number;client:{x:number;y:number};imageX:number;size:number;hardness:number}|null>(null),[resizeReadout,setResizeReadout]=useState<{x:number;y:number}|null>(null);
@@ -481,8 +513,6 @@ export function PhotoStudio() {
     const [x,y]=surfaceOffset(surface,at.x,at.y);element.style.transform=`translate(${x}px, ${y}px) translate(-50%, -50%)`;element.style.display="block";
   };
   useLayoutEffect(placeBrushTip);
-  const image=useRef<HTMLDivElement>(null);
-  const stage=useRef<HTMLDivElement>(null);
   const propertiesScroll=useRef<HTMLDivElement>(null);
   const stroke=useRef<Point[]>([]);
   const lastStrokeEnd=useRef<{document:string;point:StrokeXY}|null>(null),strokeAxis=useRef<Axis|null>(null),lineHint=useRef(false);
@@ -499,16 +529,16 @@ export function PhotoStudio() {
   // null follows the foreground colour; the draft is the swatch while the colour picker is open.
   const [typeColor,setTypeColor]=useState<string|null>(null),[typeColorDraft,setTypeColorDraft]=useState<string|null>(null);
   const [sampleLayer,setSampleLayer]=useState<"all"|"current"|"currentBelow">("all"),[showRing,setShowRing]=useState(true),[ring,setRing]=useState<{x:number;y:number;color:string;previous:string}|null>(null);
-  // Scrubby Zoom is off by default so a plain click keeps zooming at once; Photoshop starts with it on.
-  const [scrubbyZoom,setScrubbyZoom]=useState(false);
+  const [scrubbyZoom,setScrubbyZoom]=useState(true);
   const scrub=useRef<{pointerId:number;x:number;y:number;startZoom:number;moved:boolean;out:boolean}|null>(null);
   const sampleDrag=useRef<{pointerId:number;key:"foreground"|"background";busy:boolean}|null>(null);
   const [cropStraighten,setCropStraighten]=useState(false),[cropShield,setCropShield]=useState(true),[cropShieldOpacity,setCropShieldOpacity]=useState(.75),[cropShowCropped,setCropShowCropped]=useState(true),[cropOverlayShow,setCropOverlayShow]=useState<CropOverlayShow>("always");
   const cycleCropGuide=()=>setCropGuide(value=>{const guides=CROP_GUIDES.map(([guide])=>guide);return guides[(guides.indexOf(value)+1)%guides.length]!;}),turnCropGuide=()=>setCropOrientation(value=>(value+1)%4);
   useEffect(()=>{if(tool!=="crop")setCropStraighten(false);},[tool]);
-  // A tool switch can unmount the focused options-bar control, and WebKit sends no blur for that, so focus would sit on the page body where shortcuts never arrive.
+  const [canvasText,setCanvasText]=useState<CanvasText|null>(null);
+  // A tool switch or a completed text edit can unmount the focused control, and WebKit sends no blur for that, so focus would sit on the page body where shortcuts never arrive.
   // Opening the image hides the design shell, and WebKit drops focus from its canvas only at the next rendering update, after this check; until then ⌘2 reaches the shell.
-  useEffect(()=>{const section=stage.current?.closest<HTMLElement>(".xd-photo"),page=section?.ownerDocument,active=page?.activeElement;if(section&&page&&active&&(active===page.body||!section.contains(active)&&active.closest('[aria-hidden="true"]'))&&page.hasFocus()&&!isDesignDialogOpen()&&!section.closest(".ot-window.unfocused"))section.focus({preventScroll:true});},[tool]);
+  useEffect(()=>{const section=stage.current?.closest<HTMLElement>(".xd-photo"),page=section?.ownerDocument,active=page?.activeElement;if(section&&page&&active&&(active===page.body||!section.contains(active)&&active.closest('[aria-hidden="true"]'))&&page.hasFocus()&&!isDesignDialogOpen()&&!section.closest(".ot-window.unfocused"))section.focus({preventScroll:true});},[tool,!!canvasText]);
   // Opening an image from the studio File menu leaves focus on that menu's button, outside the editor, where ⇧⌘N opens Quick Capture instead of New Layer.
   useEffect(()=>{const section=stage.current?.closest<HTMLElement>(".xd-photo"),page=section?.ownerDocument,active=page?.activeElement;if(section&&page&&active&&!section.contains(active)&&!active.matches("input,textarea,select,[contenteditable]:not([contenteditable='false'])")&&page.hasFocus()&&!isDesignDialogOpen()&&!section.closest(".ot-window.unfocused"))section.focus({preventScroll:true});},[documentId]);
   // WebKit doesn't focus a clicked button, so a click on XDesign's header drops focus to the page, where ⌘L and other shortcuts reach the shell instead of the editor.
@@ -535,67 +565,28 @@ export function PhotoStudio() {
   },[document,locked,stateVersion,error,placementExists,smartTrail.length]);
   useEffect(()=>{if(state&&!findLayer(state.layers,state.activeLayer)?.hasMask)setMask(false);},[state]);
   useEffect(()=>{if(state?.channels?.target&&state.channels.target.kind!=="composite")setMask(false);},[state?.channels?.target]);
-  const fit=()=>{
-    const view=stage.current;
-    const [width,height]=document?turnedSize(document.width,document.height,turn.angle):[0,0];
-    if(view&&document)setZoom(Math.min(1,Math.max(.01,Math.min((view.clientWidth-56)/width,(view.clientHeight-56)/height))));
-  };
-  const fill=()=>{
-    const view=stage.current;
-    if(view&&document)setZoom(Math.min(16,Math.max(.01,Math.max(view.clientWidth/document.width,view.clientHeight/document.height))));
-  };
   // What the last commit showed, so leaving a tab records its label and view rather than the incoming one's.
-  const shownTab=useRef<{tab:PhotoTab;label:string;documentId:string;zoom:number;size:[number,number]}|null>(null),showingTab=useRef(shownTab.current);
+  const shownTab=useRef<{tab:PhotoTab;label:string;documentId:string;auto?:"fit"|"fill";zoom:number;size:[number,number]}|null>(null),showingTab=useRef(shownTab.current);
   useEffect(()=>{shownTab.current=showingTab.current;});
-  const measured=useRef<{documentId:string;center:[number,number]}|null>(null);
   useEffect(()=>{
     const tab=activeTab(),view=tab&&usePhotoWorkspace.getState().tabs.find(item=>sameTab(item,tab))?.view;
-    if(view&&view.documentId===document?.id){if(view.zoom===zoomRef.current)centerView(...view.center);else{viewCenter.current=view.center;setZoom(view.zoom);}}
-    else fit();
+    restoreView(view);
     return()=>{
       const last=shownTab.current;if(!last)return;
       const center=measured.current?.documentId===last.documentId?measured.current.center:[last.size[0]/2,last.size[1]/2] as [number,number];
-      rememberTab(last.tab,{label:last.label,view:{documentId:last.documentId,zoom:last.zoom,center}});
+      rememberTab(last.tab,{label:last.label,view:{documentId:last.documentId,zoom:last.zoom,auto:last.auto,center}});
     };
   },[document?.id,shapeId,sourceKind]);
-  useEffect(()=>{for(const element of [cloneMarker.current,cloneOverlay.current])if(element)element.style.display="none";},[projectId,document?.id,document?.version,displayState?.viewKey,tool,JSON.stringify(cloneSources),JSON.stringify(paintOptions[tool]),zoom,perspectiveCrop,specialDialog,commandsOpen,dialog,channelDialog,compositeDialog,mergeDialog,selectionDialog,profileDialog,colorSettingsOpen,imageDialog,editDialog,fileDialog,picker]);
-  const zoomRef=useRef(zoom);zoomRef.current=zoom;
-  const zoomAnchor=useRef<{x:number;y:number;px:number;py:number}|null>(null);
-  // Keep the image point under the cursor (or the view center) fixed while zooming.
-  const zoomAt=(next:(zoom:number)=>number,clientX?:number,clientY?:number)=>{
-    const view=stage.current,surface=image.current;
-    if(view&&surface){const box=surface.getBoundingClientRect(),frame=view.getBoundingClientRect(),x=clientX??frame.left+view.clientWidth/2,y=clientY??frame.top+view.clientHeight/2;zoomAnchor.current={x,y,px:(x-box.left)/zoomRef.current,py:(y-box.top)/zoomRef.current};}
-    setZoom(z=>Math.min(16,Math.max(.01,next(z))));
-  };
-  const [navigatorView,setNavigatorView]=useState<NavigatorView|null>(null),viewFrame=useRef(0);
-  const measureView=()=>{
-    const view=stage.current,surface=image.current;if(!view||!surface)return;
-    const scale=zoomRef.current,[width,height]=surfaceSize(surface),area=visibleArea(view,surface,scale,width/scale,height/scale);
-    const x0=Math.max(0,area.x),y0=Math.max(0,area.y),x1=Math.min(width/scale,area.x+area.width),y1=Math.min(height/scale,area.y+area.height);
-    setNavigatorView(x1>x0&&y1>y0?{x:x0,y:y0,width:x1-x0,height:y1-y0}:null);
-    const center:[number,number]=[area.x+area.width/2,area.y+area.height/2],id=showingTab.current?.documentId;
-    if(id&&center.every(Number.isFinite))measured.current={documentId:id,center};
-  };
-  const scheduleView=()=>{if(!viewFrame.current)viewFrame.current=requestAnimationFrame(()=>{viewFrame.current=0;measureView();});};
-  useEffect(()=>{const view=stage.current;if(!view)return;const observer=new ResizeObserver(scheduleView);observer.observe(view);scheduleView();return()=>{observer.disconnect();cancelAnimationFrame(viewFrame.current);viewFrame.current=0;};},[document?.id]);
-  const viewCenter=useRef<[number,number]|null>(null);
-  useLayoutEffect(()=>{const anchor=zoomAnchor.current,center=viewCenter.current,view=stage.current,surface=image.current;zoomAnchor.current=null;viewCenter.current=null;scheduleView();if(center){centerView(center[0],center[1]);return;}if(!anchor||!view||!surface)return;const box=surface.getBoundingClientRect();view.scrollLeft+=box.left+anchor.px*zoom-anchor.x;view.scrollTop+=box.top+anchor.py*zoom-anchor.y;},[zoom]);
-  const centerView=(x:number,y:number)=>{const view=stage.current,surface=image.current;if(!view||!surface)return;const frame=view.getBoundingClientRect(),[cx,cy]=surfaceClient(surface,x*zoomRef.current,y*zoomRef.current);view.scrollLeft+=cx-(frame.left+view.clientWidth/2);view.scrollTop+=cy-(frame.top+view.clientHeight/2);scheduleView();};
+  useEffect(()=>{for(const element of [cloneMarker.current,cloneOverlay.current])if(element)element.style.display="none";},[projectId,document?.id,document?.version,displayState?.viewKey,tool,JSON.stringify(cloneSources),JSON.stringify(paintOptions[tool]),perspectiveCrop,specialDialog,commandsOpen,dialog,channelDialog,compositeDialog,mergeDialog,selectionDialog,profileDialog,colorSettingsOpen,imageDialog,editDialog,fileDialog,picker]);
   // Turning keeps the image point at the centre of the view there, as in Photoshop.
   const turnAnchor=useRef<[number,number]|null>(null);
   const turnView=(change:Partial<ViewTurn>)=>{
-    const view=stage.current,surface=image.current;if(!document)return;
-    if(view&&surface){const frame=view.getBoundingClientRect(),[x,y]=surfaceOffset(surface,frame.left+view.clientWidth/2,frame.top+view.clientHeight/2);turnAnchor.current=[x/zoomRef.current,y/zoomRef.current];}
+    if(!document)return;
+    turnAnchor.current=turnCenter();
     useViewTurn.getState().turn(document.id,change);
   };
   useLayoutEffect(()=>{const anchor=turnAnchor.current;turnAnchor.current=null;if(anchor)centerView(anchor[0],anchor[1]);},[turn.angle,turn.flip]);
-  const wheelZoom=useRef(zoomAt);wheelZoom.current=zoomAt;
-  useEffect(()=>{
-    const view=stage.current;if(!view)return;
-    const wheel=(event:WheelEvent)=>{if(!event.ctrlKey&&!event.metaKey)return;event.preventDefault();const factor=Math.exp(-event.deltaY/200);wheelZoom.current(z=>z*factor,event.clientX,event.clientY);};
-    view.addEventListener("wheel",wheel,{passive:false});return()=>view.removeEventListener("wheel",wheel);
-  },[document?.id]);
-  const [toolsWrap,setToolsWrap]=useState(false),aids=useViewAids(s=>s.flags),storedGuides=useViewAids(s=>document?s.documents[document.id]:undefined);
+  const [toolsWrap,setToolsWrap]=useState(false),aids=useViewAids(s=>s.flags);
   useEffect(()=>{const body=panels.body.current;if(!body||typeof ResizeObserver==="undefined")return;const observer=new ResizeObserver(()=>setToolsWrap(body.clientHeight<TOOLBAR_HEIGHT));observer.observe(body);return()=>observer.disconnect();},[panels.body]);
   const [spacePan,setSpacePan]=useState(false),[screenMode,setScreenMode]=useState(0),[fullScreenPanels,setFullScreenPanels]=useState(false);
   const useAppPasteboard=import.meta.env.MODE==="xdesign";
@@ -603,7 +594,8 @@ export function PhotoStudio() {
   const choosePasteboard=(next:Pasteboard)=>{const current=currentPreferences(),failed=savePreferences({...current,pasteboard:current.pasteboard.map((entry,mode)=>mode===screenMode?next:entry) as typeof current.pasteboard});if(failed)usePhotoWorkspace.setState({error:failed});};
   const chooseScreenMode=(mode:number)=>{setScreenMode(mode);setFullScreenPanels(false);};
   const panDrag=useRef<PanDrag|null>(null);
-  useEffect(()=>{const release=()=>setSpacePan(false);window.addEventListener("blur",release);return()=>window.removeEventListener("blur",release);},[]);
+  const chooseTool=useSpringTool(tool,setTool,()=>!!(strokeEnd.current||scrub.current||sampleDrag.current||panDrag.current||heldStroke.current||queuedPaint.drawing||brushResize.current),document?.id);
+  useEffect(()=>{const release=()=>{setSpacePan(false);panDrag.current=null;scrub.current=null;};window.addEventListener("blur",release);return()=>window.removeEventListener("blur",release);},[]);
   const [altHeld,setAltHeld]=useState(false),[metaHeld,setMetaHeld]=useState(false),[capsLock,setCapsLock]=useState(false),[draftClosing,setDraftClosing]=useState(false);
   useEffect(()=>{
     const track=(event:KeyboardEvent)=>{setAltHeld(event.altKey);setMetaHeld(event.metaKey);setCapsLock(event.getModifierState?.("CapsLock")??false);},release=()=>{setAltHeld(false);setMetaHeld(false);};
@@ -625,7 +617,7 @@ export function PhotoStudio() {
   useLayoutEffect(()=>{setCropBox(null);setCropAngle(0);setCropShift([0,0]);setSelectionBox(null);},[tool,document?.id,frame?.version]);
   // Photoshop puts the crop box on the canvas edges as soon as the Crop tool is picked, but not again after a crop is applied.
   useEffect(()=>{if(tool==="crop"&&document)setCropBox({x:0,y:0,width:document.width,height:document.height});},[tool]);
-  const [thumbnails,setThumbnails]=useState<Record<number,string>>({}),[maskThumbnails,setMaskThumbnails]=useState<Record<number,string>>({}),thumbnailsVisible=panels.right&&layersTab==="Layers"&&!collapsed.layers;
+  const {thumbnails,maskThumbnails}=useLayerThumbnails(projectId,document??null,panels.right&&layersTab==="Layers"&&!collapsed.layers,locked);
   // A fold shows at once, then gives way to the engine's state once saved, or to the old state if it fails.
   const [folds,setFolds]=useState<Record<number,boolean>>({});
   const fold=(groups:number[],open:boolean,all=false)=>{
@@ -642,16 +634,10 @@ export function PhotoStudio() {
     if(at.top<view.top)list.scrollTop-=view.top-at.top;else if(at.bottom>view.bottom)list.scrollTop+=at.bottom-view.bottom;
   },[state?.activeLayer]);
   const [layerFilter,setLayerFilter]=useState<LayerFilter>(DEFAULT_LAYER_FILTER),[layerStyle,setLayerStyle]=useState<{layer:number;pane:LayerStylePane}|null>(null);
-  useEffect(()=>{
-    if(!thumbnailsVisible||!document||!projectId||!isTauri())return;
-    let alive=true;
-    const timer=setTimeout(()=>{void invoke<{layer:number;png?:string;mask?:string}[]>("xdesign_photo_layer_thumbnails",{projectId,photoId:document.id,version:document.version,size:56}).then(list=>{if(alive){setThumbnails(Object.fromEntries(list.flatMap(item=>item.png?[[item.layer,item.png]]:[])));setMaskThumbnails(Object.fromEntries(list.flatMap(item=>item.mask?[[item.layer,item.mask]]:[])));}}).catch(()=>{});},150);
-    return()=>{alive=false;clearTimeout(timer);};
-  },[thumbnailsVisible,projectId,document?.id,document?.version]);
-  const [canvasText,setCanvasText]=useState<CanvasText|null>(null),[textFont,setTextFont]=useState("Arial"),[textSize,setTextSize]=useState(48),fonts=useFontFamilies(),[textStyle,setTextStyle]=useState<TypeStyle>("Regular"),[textAlign,setTextAlign]=useState<TypeAlign>("left"),[textAntialias,setTextAntialias]=useState("smooth"),[textOrientation,setTextOrientation]=useState("horizontal"),[textWarp,setTextWarp]=useState(false);
+  const [textFont,setTextFont]=useState("Arial"),[textSize,setTextSize]=useState(48),fonts=useFontFamilies(),[textStyle,setTextStyle]=useState<TypeStyle>("Regular"),[textAlign,setTextAlign]=useState<TypeAlign>("left"),[textAntialias,setTextAntialias]=useState("smooth"),[textOrientation,setTextOrientation]=useState("horizontal"),[textWarp,setTextWarp]=useState(false);
   useEffect(()=>{setCanvasText(null);},[tool,document?.id]);
   const activeKind=state&&findLayer(state.layers,state.activeLayer)?.kind;
-  const typeFaces=useFamilyFaces(tool==="text"?(state&&findLayer(state.layers,state.activeLayer)?.text?.font)||textFont:""),canvasTextControl=useRef<((commit:boolean)=>void)|null>(null);
+  const typeFaces=useFamilyFaces(tool==="text"?(canvasText?canvasText.layer?.text?.font:state&&findLayer(state.layers,state.activeLayer)?.text?.font)||textFont:""),canvasTextControl=useRef<((commit:boolean)=>void)|null>(null);
   const pathTarget=activeKind==="Shape"?"layer":state?selectedPath(state,activePath):null;
   const [editPath,setEditPath]=useState<{name:string;layer?:number;path:PathData}|null>(null);
   useEffect(()=>{
@@ -664,6 +650,7 @@ export function PhotoStudio() {
   const lastTools=useRef<Record<string,string>>({}),typedDigit=useRef({digit:"",time:0});
   useEffect(()=>{const shortcut=IMAGE_TOOLS.find(item=>item.id===tool)?.shortcut;if(shortcut)lastTools.current[shortcut]=tool;},[tool]);
   const shownWaiters=useRef<(()=>void)[]>([]);
+  const transformPending=useFreeTransform(store=>!!store.session);
   const freeTransforming=useFreeTransform(store=>!!store.session||!!store.held);
   const warpSession=useWarpSession(store=>store.session);
   const mixerLoads=useMixerLoads(store=>store.loads);
@@ -672,6 +659,18 @@ export function PhotoStudio() {
   useEffect(()=>cancelFreeTransform,[tool,document?.id,document?.version,state?.activeLayer,state?.viewKey]);
   // Warp's switch hands over once its result is shown, so the box frames the warped layer.
   useEffect(()=>{const layer=state&&findLayer(state.layers,state.activeLayer);if(!transformNext||specialDialog||!document||!layer||busy)return;setTransformNext(null);beginFreeTransform(document,layer,state.viewKey,"free",transformNext.fold);},[transformNext,specialDialog,document,state,busy]);
+  const artboards=(state?.layers??[]).flatMap(layer=>layer.artboard?[{id:layer.id,rect:layer.artboard.rect,children:layer.children??[]}]:[]);
+  const activeArtboard=artboards.find(board=>board.id===state!.activeLayer||!!findLayer(board.children,state!.activeLayer));
+  // Dragging a guide should only update the menus if an action becomes available or unavailable.
+  const guideActions=useViewAids(useShallow(s=>{
+    const guides=document?s.documents[document.id]:undefined;
+    return {
+      any:!!guides?.length,
+      selected:!s.flags.lockGuides&&guidesVisible(s.flags)&&!!guides?.some(guide=>guide.selected),
+      artboard:!!activeArtboard&&!!guides?.some(guide=>guideInside(guide,activeArtboard.rect)),
+      canvas:!!guides?.some(guide=>!artboards.some(board=>guideInside(guide,board.rect))),
+    };
+  }));
   if(!document) return null;
   const selectedBoxes=()=>!state?[]:(state.selectedLayers?.length?state.selectedLayers:[state.activeLayer]).map(id=>findLayer(state.layers,id)?.bounds).filter((box):box is [number,number,number,number]=>!!box&&box[2]>0&&box[3]>0);
   const boxUnion=(boxes:[number,number,number,number][]):[number,number,number,number]|null=>{
@@ -681,15 +680,15 @@ export function PhotoStudio() {
   const fitLayers=()=>{
     const view=stage.current,box=boxUnion(selectedBoxes());if(!view||!box)return;
     const [width,height]=turnedSize(box[2],box[3],turn.angle),next=Math.min(16,Math.max(.01,Math.min((view.clientWidth-56)/width,(view.clientHeight-56)/height))),center:[number,number]=[box[0]+box[2]/2,box[1]+box[3]/2];
-    if(next===zoomRef.current)centerView(...center);else{viewCenter.current=center;setZoom(next);}
+    zoomToCenter(next,center);
   };
   const currentLayer=state&&findLayer(state.layers,state.activeLayer),shownLayer=displayState&&findLayer(displayState.layers,displayState.activeLayer);
-  const docLabel=`${document.name} @ ${Math.round(zoom*100)}% (${docTabDetail(state,currentLayer)})`;
-  if(shapeId)showingTab.current={tab:{source:sourceKind,placementId:shapeId},label:docLabel,documentId:document.id,zoom,size:[document.width,document.height]};
+  const docLabel=(zoom:number)=>`${document.name} @ ${zoomPercent(zoom)}% (${docTabDetail(state,currentLayer)})`;
+  if(shapeId)showingTab.current={tab:{source:sourceKind,placementId:shapeId},label:docLabel(getZoom()),documentId:document.id,zoom:getZoom(),auto:scaleMode.current,size:[document.width,document.height]};
   const pixelLayer=["pixel","raster"].includes(currentLayer?.kind.toLowerCase()??"");
   // Artboards are top-level groups; the active one is the active layer itself or its top-level ancestor.
-  const artboards=(state?.layers??[]).flatMap(layer=>layer.artboard?[{id:layer.id,rect:layer.artboard.rect,children:layer.children??[]}]:[]);
-  const activeArtboard=artboards.find(board=>board.id===state!.activeLayer||!!findLayer(board.children,state!.activeLayer)),slicesLocked=!!state?.analysis?.slicesLocked,guideList=storedGuides??[];
+
+  const slicesLocked=!!state?.analysis?.slicesLocked;
   const pixelLayers=(state?.selectedLayers??[]).filter(id=>["pixel","raster"].includes(findLayer(state!.layers,id)?.kind.toLowerCase()??"")).length;
   const startFreeTransform=(mode:TransformMode="free")=>{if(currentLayer)beginFreeTransform(document,currentLayer,state?.viewKey,mode);};
   const geometryActive=!!perspectiveCrop||!!specialDialog&&specialDialog!=="develop"&&!!currentLayer;
@@ -748,7 +747,7 @@ export function PhotoStudio() {
   const gestureOptions:PaintOptions=cropSize?{...toolOptions,style:"fixedRatio",ratioWidth:cropSize.width,ratioHeight:cropSize.height}:SHAPE_TOOLS.includes(tool)?{...toolOptions,...constraintGestureOptions(vector.constraint)}:toolOptions;
   const boxTool=RECTANGLE_TOOLS.includes(tool)&&!(tool==="select.object"&&toolOptions.objectMode==="lasso");
   const eraseToHistory=tool==="erase"&&toolOptions.eraseToHistory===true;
-  const tipSize=(brushTool?size:tool==="select.quick"?Number(toolOptions.size)||0:0)*zoom,springReady=metaHeld&&!NO_SPRING_MOVE.includes(tool),precise=capsLock&&!STANDARD_CURSOR_TOOLS.includes(tool),showTip=tipSize>0&&(!precise||!!resizeReadout)&&!spacePan&&!springReady&&!geometryActive&&!(viewPreview.active&&!viewPreview.url);
+  const tipDiameter=brushTool?size:tool==="select.quick"?Number(toolOptions.size)||0:0,springReady=metaHeld&&!NO_SPRING_MOVE.includes(tool),precise=capsLock&&!STANDARD_CURSOR_TOOLS.includes(tool),showTip=tipDiameter>0&&(!precise||!!resizeReadout)&&!spacePan&&!springReady&&!geometryActive&&!(viewPreview.active&&!viewPreview.url);
   const toolLabel=IMAGE_TOOL_GROUPS.flatMap(group=>group.tools).find(option=>option.id===tool)?.label??tool,ToolIcon=IMAGE_TOOLS.find(option=>option.id===tool)?.icon;
   // Usage hints live in the status line, not the options bar, as in Photoshop.
   const toolHint=((): string => {
@@ -811,7 +810,7 @@ export function PhotoStudio() {
   };
   // The engine has no one-step background removal; this is Select Subject followed by a mask from that selection, as in Photoshop.
   const removeBackground=()=>attempt((async()=>{if(currentLayer&&isBackgroundLayer(currentLayer))await runPhotoCommand("layer.new.layerFromBackground");await runPhotoCommand("select.subject");await runPhotoCommand("layer.layerMask.revealSelection");})());
-  const textLayer=currentLayer?.text?currentLayer:undefined;
+  const textLayer=canvasText?canvasText.layer:currentLayer?.text?currentLayer:undefined;
   // With a type layer selected the bar edits it live, as in Photoshop; otherwise it sets the next layer's defaults.
   const typePatch=(patch:Parameters<TypeBarProps["patch"]>[0])=>{
     if(patch.font!==undefined)setTextFont(patch.font);if(patch.size!==undefined)setTextSize(patch.size);if(patch.style)setTextStyle(patch.style);if(patch.align)setTextAlign(patch.align);if(patch.antialias)setTextAntialias(patch.antialias);if(patch.orientation)setTextOrientation(patch.orientation);
@@ -848,14 +847,14 @@ export function PhotoStudio() {
       error=>{if(base!==undefined)void command("history.select",{id:base,discardRedo:true});throw error;}):undefined)).then(()=>{setCropBox(null);setCropAngle(0);setCropShift([0,0]);});
   };
   const resetCrop=()=>{setCropBox(fullCrop);setCropAngle(0);setCropShift([0,0]);};
-  const snapCrop=(box:CropBox,from:CropBox)=>snapBox(cropAngle?null:snapContext(document.id,document.width,document.height,zoom,state?.resolution),box,from);
+  const snapCrop=(box:CropBox,from:CropBox)=>snapBox(cropAngle?null:snapContext(document.id,document.width,document.height,getZoom(),state?.resolution),box,from);
   // Box plus shift is the box's place on screen, which a pan keeps, so the image follows wherever snapping puts the box.
   const panCrop=(box:CropBox)=>{if(!cropBox)return;const next=snapCrop(box,cropBox);setCropBox(next);setCropShift([cropBox.x+cropShift[0]-next.x,cropBox.y+cropShift[1]-next.y]);};
   // Clipping keeps the shifted image out of the stage's scroll area, so no scrollbar appears and re-centres the box.
   const cropShifted=tool==="crop"&&!!cropBox&&(cropShift[0]!==0||cropShift[1]!==0);
   // A turned image keeps its layout box, so margins grow the scroll area to the box around it.
   const surfaceStyle=(width:number,height:number)=>{
-    const transform=[cropShifted?`translate(${cropShift[0]*zoom}px, ${cropShift[1]*zoom}px)`:"",turnTransform(turn)].filter(Boolean).join(" "),[outerWidth,outerHeight]=turnedSize(width,height,turn.angle);
+    const transform=[cropShifted?`translate(${cropShift[0]*getZoom()}px, ${cropShift[1]*getZoom()}px)`:"",turnTransform(turn)].filter(Boolean).join(" "),[outerWidth,outerHeight]=turnedSize(width,height,turn.angle);
     return {width:`${width}px`,height:`${height}px`,...(transform?{transform}:{}),...(turn.angle?{margin:`${(outerHeight-height)/2}px ${(outerWidth-width)/2}px`}:{})};
   };
   const cloneSourceContext=JSON.stringify([projectId,document.id,document.version,displayState?.viewKey,cloneSources]);
@@ -865,12 +864,16 @@ export function PhotoStudio() {
   };
   const clipboard=(id:string)=>command(id,paintingMask?{target:"mask"}:{});
   const changedBrush=(brush:Record<string,unknown>)=>{if(typeof brush.size==="number")setSize(brush.size);if(typeof brush.opacity==="number")setOpacity(brush.opacity);if(typeof brush.hardness==="number")setHardness(brush.hardness);previousBrushBasis.current=brushOptionBasis(brush);setPaintOptions(rebaseBrushOptions);};
-  const point=(e:PointerEvent<HTMLCanvasElement>):Point=>{
-    const [fx,fy]=surfaceFraction(e.currentTarget,e.clientX,e.clientY),x=fx*document.width,y=fy*document.height;
-    // Snap acts only on box-drag tools (marquee, crop draw); other tools keep raw positions.
-    const [px,py]=boxTool||LINE_SELECTION_TOOLS.includes(tool)?snapXY(snapContext(document.id,document.width,document.height,zoom,state?.resolution),x,y):[x,y];
-    return [px,py,e.pointerType==="pen"?e.pressure:1,e.tiltX||0,e.tiltY||0,e.twist||0,e.timeStamp];
+  const pointReader=(canvas:HTMLCanvasElement)=>{
+    const project=surfaceProjector(canvas);
+    const snap=boxTool||LINE_SELECTION_TOOLS.includes(tool)?snapContext(document.id,document.width,document.height,getZoom(),state?.resolution):null;
+    return (sample:Pick<HeldSample,"clientX"|"clientY"|"pressure"|"pointerType"|"tiltX"|"tiltY"|"twist"|"timeStamp">,pointerType=sample.pointerType):Point=>{
+      const [fx,fy]=project(sample.clientX,sample.clientY),x=fx*document.width,y=fy*document.height;
+      const [px,py]=snap?snapXY(snap,x,y):[x,y];
+      return [px,py,pointerType==="pen"?sample.pressure:1,sample.tiltX||0,sample.tiltY||0,sample.twist||0,sample.timeStamp];
+    };
   };
+  const point=(e:PointerEvent<HTMLCanvasElement>):Point=>pointReader(e.currentTarget)(e);
   /** The Sample Size square around a pixel, clipped to the image; the Info panel reads with it too, as in Photoshop. */
   const sampleBox=(x:number,y:number)=>{
     const half=Math.floor(sampleSize/2),left=Math.max(0,Math.floor(x)-half),top=Math.max(0,Math.floor(y)-half);
@@ -889,9 +892,9 @@ export function PhotoStudio() {
   const clearCloneMarker=()=>{for(const element of [cloneMarker.current,cloneOverlay.current])if(element)element.style.display="none";};
   const drawCloneMarker=(at:readonly number[])=>{
     const element=cloneMarker.current;if(!element||isDesignDialogOpen()||geometryActive||viewPreview.active&&!viewPreview.url||!["paint.cloneStamp","paint.healingBrush"].includes(tool)||cloneSourceFrom()!==undefined||at[0]!<0||at[1]!<0||at[0]!>document.width||at[1]!>document.height){clearCloneMarker();return;}
-    const first=stroke.current[0],params=strokeParameters(tool,[],size,opacity,hardness,paintColorValue,zoom,null,toolOptions,paintingMask,null,null);
+    const first=stroke.current[0],params=strokeParameters(tool,[],size,opacity,hardness,paintColorValue,getZoom(),null,toolOptions,paintingMask,null,null);
     const source=cloneSourcePoint(cloneSource,[at[0]!,at[1]!],first?[first[0],first[1]]:null,params);if(!source){clearCloneMarker();return;}
-    const [x,y]=source,arm=7/zoom;for(const path of element.querySelectorAll("path"))path.setAttribute("d",`M${x-arm} ${y}H${x+arm}M${x} ${y-arm}V${y+arm}`);
+    const [x,y]=source,arm=7/getZoom();for(const path of element.querySelectorAll("path"))path.setAttribute("d",`M${x-arm} ${y}H${x+arm}M${x} ${y-arm}V${y+arm}`);
     element.setAttribute("data-source-x",String(x));element.setAttribute("data-source-y",String(y));element.style.display="";
     const shown=cloneOverlay.current,options=cloneSources?.overlay,transform=shown&&options?.show&&!(options.auto_hide&&stroke.current.length)?cloneOverlayTransform(cloneSource,[at[0]!,at[1]!],first?[first[0],first[1]]:null,params):null;
     if(!shown)return;if(!transform){shown.style.display="none";return;}
@@ -916,7 +919,7 @@ export function PhotoStudio() {
     const skip=new Set(state.selectedLayers?.length?state.selectedLayers:[state.activeLayer]),boxes:[number,number,number,number][]=bounds?[[0,0,document.width,document.height]]:[];
     const walk=(list:PhotoLayer[])=>{for(const layer of list){if(skip.has(layer.id)||!layer.visible)continue;if(layer.children)walk(layer.children);else if(layer.bounds&&layer.bounds[2]>0&&layer.bounds[3]>0)boxes.push(layer.bounds);}};
     if(layers)walk(state.layers);
-    const snapped=snapMove(moving,dx,dy,boxTargets(boxes,guides?documentGuides(document.id):[]),SNAP_PX/zoom);
+    const snapped=snapMove(moving,dx,dy,boxTargets(boxes,guides?documentGuides(document.id):[]),SNAP_PX/getZoom());
     return smart?snapped:{...snapped,lines:[]};
   };
   const draw=()=>{
@@ -941,7 +944,7 @@ export function PhotoStudio() {
     if(tool==="move"||springMove.current){
       const p=points.at(-1)!,moved=moveSnap(p[0]-points[0]![0],p[1]-points[0]![1]);
       if(moved.lines.length){
-        ctx.save();ctx.globalAlpha=1;ctx.lineWidth=sx/zoom;ctx.strokeStyle=usePreferences.getState().smartGuides.color;
+        ctx.save();ctx.globalAlpha=1;ctx.lineWidth=sx/getZoom();ctx.strokeStyle=usePreferences.getState().smartGuides.color;
         for(const line of moved.lines){if(line.axis==="v"){ctx.moveTo(line.pos*sx,0);ctx.lineTo(line.pos*sx,c.height);}else{ctx.moveTo(0,line.pos*sy);ctx.lineTo(c.width,line.pos*sy);}}
         ctx.stroke();ctx.restore();ctx.beginPath();
       }
@@ -981,7 +984,7 @@ export function PhotoStudio() {
   // Shift keeps painting strokes on 0°, 45° or 90° lines and snaps the gradient angle to 45°.
   const constrained=(p:Point,shift:boolean):Point|null=>{
     const first=stroke.current[0],last=stroke.current.at(-1);if(!first||!last||springMove.current||!brushTool&&tool!=="paint.gradient")return p;
-    const [x,y]=tool==="paint.gradient"?shift?snap45([first[0],first[1]],[p[0],p[1]]):[p[0],p[1]]:constrain(strokeAxis,[last[0],last[1]],[p[0],p[1]],shift,zoom);
+    const [x,y]=tool==="paint.gradient"?shift?snap45([first[0],first[1]],[p[0],p[1]]):[p[0],p[1]]:constrain(strokeAxis,[last[0],last[1]],[p[0],p[1]],shift,getZoom());
     if(shift&&x===last[0]&&y===last[1])return null;
     const next=[...p] as Point;next[0]=x;next[1]=y;return next;
   };
@@ -1001,10 +1004,10 @@ export function PhotoStudio() {
       if(eraserPreviewCapped.current)return;
       if(!backgroundEraserPreviewSampleAllowed(stroke.current.length)){eraserPreviewCapped.current=true;preview.clearReplacement();setPreviewStatus("Background Eraser feedback is limited to 4,096 samples and 1 MiB; the full stroke will be applied on release.");return;}
     }
-    const area=visibleArea(scroller,imageBox,zoom,document.width,document.height);
+    const area=visibleArea(scroller,imageBox,getZoom(),document.width,document.height);
     const x=Math.max(0,Math.floor(area.x)),y=Math.max(0,Math.floor(area.y));
     const width=Math.max(0,Math.min(document.width-x,Math.ceil(area.x+area.width)-x)),height=Math.max(0,Math.min(document.height-y,Math.ceil(area.y+area.height)-y));
-    const viewport=strokeSurface.current===surface?{x:0,y:0,width:document.width,height:document.height,scale:1}:{x,y,width,height,scale:tileScale(zoom,window.devicePixelRatio||1)};
+    const viewport=strokeSurface.current===surface?{x:0,y:0,width:document.width,height:document.height,scale:1}:{x,y,width,height,scale:tileScale(getZoom(),window.devicePixelRatio||1)};
     if(tool==="paint.patch"){
       const drag=patchDrag.current,offset=drag&&patchOffset(drag.start,drag.current);
       if(!drag||!offset||!patchOffsetFitsCanvas(offset,drag.bounds,document.width,document.height)){preview.clearReplacement();return;}
@@ -1014,15 +1017,15 @@ export function PhotoStudio() {
       const drag=eraserGesture.current;if(!drag)return;
       let params:Record<string,unknown>|null;
       if(tool==="paint.magicEraser")params=magicEraserParams(stroke.current[0]??[],toolOptions);
-      else params=strokeParameters(tool,stroke.current,size,opacity,hardness,paintColorValue,zoom,seed.current,toolOptions,false,null,null);
+      else params=strokeParameters(tool,stroke.current,size,opacity,hardness,paintColorValue,getZoom(),seed.current,toolOptions,false,null,null);
       if(!params){preview.clearReplacement();return;}
       params={...params,_orionTargetLayer:drag.layerId,_orionTargetMode:"compositePixels"};
       if(tool==="paint.backgroundEraser"&&!backgroundEraserPreviewAllowed(params)){eraserPreviewCapped.current=true;preview.clearReplacement();setPreviewStatus("Background Eraser feedback is limited to 4,096 samples and 1 MiB; the full stroke will be applied on release.");return;}
       preview.replace({count:tool==="paint.magicEraser"?1:stroke.current.length,params,viewport});return;
     }
-    preview.request({count:stroke.current.length,params:withCloneSource(strokeParameters(tool,stroke.current,size,opacity,hardness,paintColorValue,zoom,seed.current,toolOptions,paintingMask,null,null)),viewport});
+    preview.request({count:stroke.current.length,params:withCloneSource(strokeParameters(tool,stroke.current,size,opacity,hardness,paintColorValue,getZoom(),seed.current,toolOptions,paintingMask,null,null)),viewport});
   };
-  const beginStrokeSurface=()=>{const space=previewCoversScreen(document,zoom,window.devicePixelRatio||1)?surface:tileSurface;space.begin();strokeSurface.current=space;return space;};
+  const beginStrokeSurface=()=>{const space=previewCoversScreen(document,getZoom(),window.devicePixelRatio||1)?surface:tileSurface;space.begin();strokeSurface.current=space;return space;};
   const strokePixels=(space:PreviewSurface|TileSurface,command:string)=>{
     const {id,version,width,height}=document,view=viewPreview.active,factor=Math.max(1,Math.ceil(Math.max(width,height)/2048)),viewKey=displayState?.viewKey;
     return {
@@ -1042,12 +1045,16 @@ export function PhotoStudio() {
       await runPhotoCommand(id,params);done?.();
       if(useXDesign.getState().photoDocuments[document.id]?.version===from)space?.restore();else space?.settle();
     };
-    attempt(run().catch(error=>{space?.restore();throw error;}).finally(()=>{gesture?.feedback.releaseFeedback();clear();}));
+    const work=run();
+    if(independentBrushes.has(id))queuedPaint.track(work);
+    attempt(work.catch(error=>{space?.restore();throw error;}).finally(()=>{gesture?.feedback.releaseFeedback();clear();}));
   };
   const finish=(e:PointerEvent<HTMLCanvasElement>)=>{
     const scrubbed=scrub.current;if(scrubbed&&scrubbed.pointerId===e.pointerId){scrub.current=null;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);if(!scrubbed.moved)zoomAt(z=>scrubbed.out?z/1.25:z*1.25,scrubbed.x,scrubbed.y);return;}
     if(sampleDrag.current&&sampleDrag.current.pointerId===e.pointerId){sampleDrag.current=null;setRing(null);if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);return;}
-    const held=heldStroke.current;if(held&&held.pointerId===e.pointerId){held.up=heldSample(e);if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);return;}
+    const paintEnd=queuedPaint.finish(e,point);
+    if(paintEnd){lastStrokeEnd.current={document:document.id,point:paintEnd};return;}
+    const held=heldStroke.current;if(held&&!held.up&&held.pointerId===e.pointerId){held.up=heldSample(e);if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);return;}
     if(resizeBrush(e)){endBrushResize();if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);return;}
     if(panDrag.current){if(panDrag.current.pointerId===e.pointerId){panDrag.current=null;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}return;}
     if(penDragging.current){
@@ -1077,7 +1084,7 @@ export function PhotoStudio() {
       const captured=eraserGesture.current,points=stroke.current,strokeSeed=seed.current;let commitOverflow=eraserCommitOverflow.current;
       if(tool==="paint.backgroundEraser"&&!commitOverflow){const last=points.at(-1)!,end=constrained(point(e),e.shiftKey)??last;if(end[0]!==last[0]||end[1]!==last[1]){if(points.length>=BACKGROUND_ERASER_COMMIT_SAMPLES){eraserCommitOverflow.current=true;commitOverflow=true;}else{points.push(end);previewStroke();}}}
       const ended=points.at(-1);if(tool==="paint.backgroundEraser"&&ended)lastStrokeEnd.current={document:document.id,point:[ended[0],ended[1]]};
-      const params=tool==="paint.magicEraser"?magicEraserParams(points[0]??[],toolOptions):strokeParameters(tool,points,size,opacity,hardness,paintColorValue,zoom,strokeSeed,toolOptions,false,null,null);
+      const params=tool==="paint.magicEraser"?magicEraserParams(points[0]??[],toolOptions):strokeParameters(tool,points,size,opacity,hardness,paintColorValue,getZoom(),strokeSeed,toolOptions,false,null,null);
       const gesture=takeGesture();resetStroke();if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);
       const liveWorkspace=usePhotoWorkspace.getState(),liveProject=useXDProjects.getState(),liveDoc=useXDesign.getState().photoDocuments[captured.photoId],liveState=liveWorkspace.state;
       const liveLayer=liveState&&findLayer(liveState.layers,liveState.activeLayer);
@@ -1099,7 +1106,7 @@ export function PhotoStudio() {
     const first=points[0]!,last=points.at(-1)!;if(brushTool&&!moving)lastStrokeEnd.current={document:document.id,point:[last[0],last[1]]};
     if(moving){const {dx,dy}=moveSnap(last[0]-first[0],last[1]-first[1]);movePreview.current?.(dx||dy?"hold":null);if(dx||dy)clearWhenShown(command("layer.translate",{dx,dy}));return;}
     if(tool==="pen.freeform"){
-      const anchors=simplifyPath(points.map(point=>[point[0],point[1]] as XY),vector.curveFit/zoom),[shownWidth,shownHeight]=surfaceSize(e.currentTarget);
+      const anchors=simplifyPath(points.map(point=>[point[0],point[1]] as XY),vector.curveFit/getZoom()),[shownWidth,shownHeight]=surfaceSize(e.currentTarget);
       if(anchors.length<2||anchors.length<3&&Math.hypot(last[0]-first[0],last[1]-first[1])<1){clear();setPreviewStatus("Drag to draw a path at least one image pixel long.");return;}
       const closed=anchors.length>3&&Math.hypot((last[0]-first[0])*shownWidth/document.width,(last[1]-first[1])*shownHeight/document.height)<=6;
       if(closed)anchors.pop();
@@ -1141,7 +1148,7 @@ export function PhotoStudio() {
       clearWhenShown(command("paint.redEye",{...(box?{x:Math.min(first[0],last[0]),y:Math.min(first[1],last[1]),width:Math.abs(last[0]-first[0]),height:Math.abs(last[1]-first[1])}:{x:first[0],y:first[1]}),pupilSize:toolOptions.pupilSize,darken:toolOptions.darken}));return;
     }
     // Omit target for automatic native routing to color/alpha/Quick Mask.
-    const params=withCloneSource(strokeParameters(tool,points,size,opacity,hardness,paintColorValue,zoom,strokeSeed,toolOptions,paintingMask,null,null));
+    const params=withCloneSource(strokeParameters(tool,points,size,opacity,hardness,paintColorValue,getZoom(),strokeSeed,toolOptions,paintingMask,null,null));
     let id=tool;
     delete params.eraseToHistory;
     if(tool==="erase"){
@@ -1154,12 +1161,13 @@ export function PhotoStudio() {
       if(liveGradient&&!grayscaleTarget)id=editing?"gradient.fill.set":"gradient.fill.create";
       if(liveGradient&&!grayscaleTarget)delete params.mode;
       const method=params.method;delete params.method;
-      Object.assign(params,{from:first.slice(0,2),to:last.slice(0,2),style:gradientStyle,reverse:gradientReverse,...(!editing?(state?.presets?{...gradientPaintParams(state.presets.gradient,paintColorValue,backgroundValue),...(gradientTransparency||liveGradient&&!grayscaleTarget?{}:{transparency:[[0,100],[1,100]]})}:{stops:[[0,paintColorValue],[1,backgroundValue]]}):{})});
+      Object.assign(params,{from:first.slice(0,2),to:last.slice(0,2),style:gradientStyle,reverse:gradientReverse});
       if(editing)params.layer=currentLayer.id;
-      // The engine blends stops linearly in sRGB, so other Methods go as dense baked stops, midpoints bent in (not for an existing fill, which keeps its stops).
-      const stops=params.stops as GradientStop[]|undefined;
-      const midpoints=state?.presets?.gradient.midpoints;if(id==="paint.gradient"&&state?.presets&&midpoints?.length)params.midpoints=midpoints;
-      if(!editing&&stops&&method!=="classic"&&GRADIENT_METHODS.some(([id])=>id===method)&&stops.every(stop=>typeof stop[1]==="string"&&/^#[\da-f]{6}$/i.test(stop[1]))){const baked=bakeRemembered(stops,method as GradientMethod,params.midpoints as number[]|undefined);if(baked){params.stops=baked;delete params.midpoints;}}
+      else {
+        Object.assign(params,gradientPaintParams(state?.presets?.gradient,paintColorValue,backgroundValue,method));
+        if(id!=="paint.gradient")delete params.midpoints;
+        else if(!gradientTransparency)params.transparency=[[0,100],[1,100]];
+      }
     }
     if((tool==="paint.cloneStamp"||tool==="paint.healingBrush")&&!healingPattern){
       if(!cloneSource?.source){dropGesture(gesture);clear();usePhotoWorkspace.setState({error:"Alt-click the image to choose a source point first."});return;}
@@ -1180,7 +1188,7 @@ export function PhotoStudio() {
     else setWorkPath(path);
   };
   const magneticPen=(points:readonly (readonly number[])[],closed:boolean)=>{
-    const anchors=simplifyPath(points.map(point=>[point[0]!,point[1]!] as XY),vector.curveFit/zoom),first=anchors[0],end=anchors.at(-1);
+    const anchors=simplifyPath(points.map(point=>[point[0]!,point[1]!] as XY),vector.curveFit/getZoom()),first=anchors[0],end=anchors.at(-1);
     if(closed&&anchors.length>2&&first&&end&&first[0]===end[0]&&first[1]===end[1])anchors.pop();
     if(anchors.length<2)setPreviewStatus("Trace a path at least two anchor points long.");else createPenPath(anchors,smoothHandles(anchors,closed),closed);
     return Promise.resolve();
@@ -1740,12 +1748,12 @@ export function PhotoStudio() {
       ]},
       "-",
       {label:"Guides",items:[
-        item("Edit Selected Guides",()=>{},false),
+        {label:"Edit Selected Guides",disabled:!guideActions.selected,run:()=>useViewAids.getState().setDialog({edit:document.id})},
         {label:"Lock Guides",checked:aids.lockGuides,shortcut:"Alt+Mod+;",run:()=>useViewAids.getState().setFlags({lockGuides:!aids.lockGuides})},
-        {label:"Clear Guides",disabled:!guideList.length,run:()=>useViewAids.getState().clearGuides(document.id)},
-        item("Clear Selected Guides",()=>{},false),
-        {label:"Clear Selected Artboard Guides",disabled:!(activeArtboard&&guideList.some(guide=>guideInside(guide,activeArtboard.rect))),run:()=>useViewAids.getState().clearArtboardGuides(document.id,activeArtboard!.rect)},
-        {label:"Clear Canvas Guides",disabled:!guideList.some(guide=>!artboards.some(board=>guideInside(guide,board.rect))),run:()=>useViewAids.getState().clearCanvasGuides(document.id,artboards.map(board=>board.rect))},
+        {label:"Clear Guides",disabled:!guideActions.any,run:()=>useViewAids.getState().clearGuides(document.id)},
+        {label:"Clear Selected Guides",disabled:!guideActions.selected,run:()=>useViewAids.getState().clearSelectedGuides(document.id)},
+        {label:"Clear Selected Artboard Guides",disabled:!guideActions.artboard,run:()=>useViewAids.getState().clearArtboardGuides(document.id,activeArtboard!.rect)},
+        {label:"Clear Canvas Guides",disabled:!guideActions.canvas,run:()=>useViewAids.getState().clearCanvasGuides(document.id,artboards.map(board=>board.rect))},
         {label:"New Guide…",run:()=>useViewAids.getState().setDialog("new")},
         {label:"New Guide Layout…",run:()=>useViewAids.getState().setDialog("layout")},
         {label:"New Guides From Shape",disabled:!(activeKind==="Shape"&&!!currentLayer?.bounds&&currentLayer.bounds[2]>0&&currentLayer.bounds[3]>0),run:()=>useViewAids.getState().addGuides(document.id,shapeGuides(currentLayer!.bounds!))},
@@ -1757,7 +1765,13 @@ export function PhotoStudio() {
     {label:"Window",items:[
       // Open images are tabs and one shows at a time: arrangements that tile, float or match views are listed but off.
       {label:"Arrange",items:[...["Tile All Vertically","Tile All Horizontally","2-up Horizontal","2-up Vertical","3-up Horizontal","3-up Vertical","3-up Stacked","4-up","6-up","Consolidate All to Tabs"].map(label=>({label,disabled:true})),"-",...["Cascade","Tile","Float in Window","Float All in Windows"].map(label=>({label,disabled:true})),"-",...["Match Zoom","Match Location","Match Rotation","Match All"].map(label=>({label,disabled:true})),"-",{label:`New Window for ${document.name}`,disabled:true},"-",
-        {label:"Minimize",shortcut:"Ctrl+Mod+M",run:()=>{const window=shellWindow();if(window)useShell.getState().minimizeWindow(window.id);}},{label:"Bring All to Front",run:()=>{const window=shellWindow();if(window)useShell.getState().focusWindow(window.id);}}]},
+        {label:"Minimize",shortcut:"Ctrl+Mod+M",run:()=>{const window=shellWindow();if(window)useShell.getState().minimizeWindow(window.id);}},{label:"Bring All to Front",run:()=>{
+          const window=shellWindow();
+          if(!window)return;
+          const shell=useShell.getState();
+          if(window.minimized)shell.restoreWindow(window.id);
+          else shell.focusWindow(window.id);
+        }}]},
       // Essentials is the only workspace, so choosing it and resetting it are the same restore of the default panel layout.
       {label:"Workspace",items:[{label:"Essentials (Default)",radio:true,checked:true,run:resetWorkspace},"-",{label:"Reset Essentials",run:resetWorkspace},"-",{label:"Keyboard Shortcuts & Menus…",run:()=>setCustomize("shortcuts")}]},
       "-",...ALL_PANELS.map(name=>({label:name,checked:panelOpen(name),shortcut:PANEL_KEYS[name],run:()=>togglePanel(name)})),
@@ -1885,12 +1899,33 @@ export function PhotoStudio() {
       change={value=>{if(currentLayer)setLayerDraft(previous=>({...(previous?.layer===currentLayer.id?previous:{}),layer:currentLayer.id,[key]:value,committing:false}));}}
       commit={value=>{if(value===saved){setLayerDraft(null);return;}setLayerDraft(previous=>previous&&{...previous,committing:true});void untilShown(command("layer.setProps",{[key]:value/100})).then(()=>setLayerDraft(previous=>previous?.committing?null:previous));}}/>;
   };
+  const beginPan=(e:PointerEvent<HTMLElement>,board=false)=>{
+    const view=stage.current;
+    if(!view||panDrag.current||strokePointer.current!=null||scrub.current||sampleDrag.current)return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    panDrag.current={board,pointerId:e.pointerId,x:e.clientX,y:e.clientY,left:view.scrollLeft,top:view.scrollTop};
+  };
+  const panMove=(e:PointerEvent<HTMLElement>)=>{
+    const pan=panDrag.current,view=stage.current;
+    if(!pan||!view||pan.pointerId!==e.pointerId)return;
+    if(pan.spin){
+      const angle=pan.spin.angle+(Math.atan2(e.clientY-pan.spin.cy,e.clientX-pan.spin.cx)-pan.spin.from)*180/Math.PI;
+      turnView({angle:e.shiftKey?Math.round(angle/15)*15:angle});
+    }else{
+      view.scrollLeft=pan.left-(e.clientX-pan.x);
+      view.scrollTop=pan.top-(e.clientY-pan.y);
+    }
+  };
+  const endBoardPan=(e:PointerEvent<HTMLElement>)=>{
+    if(panDrag.current?.board&&panDrag.current.pointerId===e.pointerId)panDrag.current=null;
+  };
   const pointerDown=(e:PointerEvent<HTMLCanvasElement>)=>{
-      if(!isDesignDialogOpen()&&e.button===0&&(spacePan||tool==="hand"||tool==="zoom")){
-        e.currentTarget.focus();if(!spacePan&&tool==="zoom"){
-          if(scrubbyZoom){e.currentTarget.setPointerCapture(e.pointerId);scrub.current={pointerId:e.pointerId,x:e.clientX,y:e.clientY,startZoom:zoom,moved:false,out:e.altKey!==zoomOut};return;}
+      if(!isDesignDialogOpen()&&(e.button===1||e.button===0&&(spacePan||tool==="hand"||tool==="zoom"))){
+        e.currentTarget.focus({preventScroll:true});if(e.button===0&&!spacePan&&tool==="zoom"){
+          if(scrubbyZoom){e.currentTarget.setPointerCapture(e.pointerId);scrub.current={pointerId:e.pointerId,x:e.clientX,y:e.clientY,startZoom:getZoom(),moved:false,out:e.altKey!==zoomOut};return;}
           zoomAt(z=>e.altKey!==zoomOut?z/1.25:z*1.25,e.clientX,e.clientY);return;}
-        const view=stage.current;if(!view)return;e.currentTarget.setPointerCapture(e.pointerId);panDrag.current={pointerId:e.pointerId,x:e.clientX,y:e.clientY,left:view.scrollLeft,top:view.scrollTop};return;
+        beginPan(e);return;
       }
       if(!isDesignDialogOpen()&&e.button===0&&tool==="rotateView"){
         // The view turns about the centre of the window, by the angle the pointer sweeps around it.
@@ -1904,6 +1939,27 @@ export function PhotoStudio() {
       }
       if(isDesignDialogOpen()||e.button!==0||(viewPreview.active&&!viewPreview.url))return;
       const live=usePhotoWorkspace.getState();
+      if(queuedPaint.drawing)return;
+      if(live.busy&&live.quiet&&queuedPaint.committing&&!heldStroke.current&&!stroke.current.length&&
+         independentBrushes.has(tool)&&!eraseToHistory&&!e.altKey&&!e.metaKey&&!e.ctrlKey){
+        const zoom=getZoom(),target=paintTarget(displayState,mask);
+        const params=strokeParameters(tool,[],size,opacity,hardness,paintColorValue,zoom,strokeSeed(),toolOptions,paintingMask,null,null);
+        delete params.eraseToHistory;
+        const normal=(tool==="paint.stroke"||tool==="paint.pencil"||tool==="erase")&&
+          !displayState?.hasSelection&&!opaqueTarget&&(!params.mode||params.mode==="Normal");
+        queuedPaint.start(e,{
+          points:strokeStart(e),zoom,width:Number(params.size),opacity:tool==="erase" ? .6 : opacity,
+          color:normal?(tool==="erase"?"white":paintColor):null,untilShown,
+          submit:(points,assertCurrent)=>runPhotoCommand(tool==="erase"?"paint.stroke":tool,{...params,points},()=>{
+            assertCurrent();
+            const ws=usePhotoWorkspace.getState(),image=useXDesign.getState().photoDocuments[document.id];
+            if(ws.documentId!==document.id||ws.projectId!==projectId||ws.shapeId!==shapeId||image?.width!==document.width||
+               image.height!==document.height||ws.stateVersion!==image.version||paintTarget(ws.state,maskRef.current)!==target)
+              throw new Error("The paint target changed before the stroke was applied.");
+          }),
+        });
+        return;
+      }
       if(stateVersion!==document.version||(busy||live.busy)&&!polygonDraft.current){
         // As in Photoshop, a stroke begun while the previous edit still commits is kept and runs once it lands.
         if((!live.busy||live.quiet)&&!heldStroke.current&&!stroke.current.length&&(brushTool||selectionTool&&tool!=="polygonLasso"&&tool!=="magneticLasso"))holdStroke(e);
@@ -1926,7 +1982,14 @@ export function PhotoStudio() {
       if(e.altKey&&tool==="paint.mixerBrush"){const [x,y]=point(e);loadMixer("paint.mixerBrush.load",{x,y,size,sampleAllLayers:toolOptions.sampleAllLayers===true});return;}
       if(tool==="polygonLasso"){addPolygonPoint(e);return;}
       if(PEN_DRAFT_TOOLS.includes(tool)){addPenPoint(e);return;}
-      if(tool==="text"){if(canvasText)return;const [x,y]=point(e),layer=state&&findTextLayer(state.layers,x,y);setCanvasText(layer?{layer}:{point:[x,y]});return;}
+      if(tool==="text"){
+        // The compatibility mousedown would refocus the canvas after the editor mounts,
+        // causing its blur handler to commit an empty field on the very same click.
+        e.preventDefault();
+        if(canvasText)return;
+        const [x,y]=point(e),layer=state&&findTextLayer(state.layers,x,y);
+        setCanvasText(layer?{layer}:{point:[x,y]});return;
+      }
       if(tool==="move"&&autoSelect!==e.metaKey){const [x,y]=point(e);command("layer.pickAt",{x:Math.round(x),y:Math.round(y),target:autoSelectTarget});}
       if(e.altKey&&["paint.cloneStamp","paint.healingBrush"].includes(tool)){const index=cloneSources?.active??0,from={project:projectId,image:document.id};runPhotoCommand("cloneSource.set",{...(cloneSources?{index}:{}),source:point(e).slice(0,2)}).then(()=>useCloneSourceImages.getState().set(index,from),()=>{});return;}
       if(["paint.cloneStamp","paint.healingBrush"].includes(tool)&&!cloneSource?.source&&!healingPattern){usePhotoWorkspace.setState({error:"Alt-click the image to choose a source point first."});return;}
@@ -1986,15 +2049,16 @@ export function PhotoStudio() {
     pointerDown(event(held.down));for(const sample of held.moves)pointerMove(event(sample));if(held.up)finish(event(held.up));
     return true;
   };
-  const pointerMove=(e:PointerEvent<HTMLCanvasElement>)=>{const scrubbing=scrub.current;if(scrubbing&&scrubbing.pointerId===e.pointerId){const dx=e.clientX-scrubbing.x;if(scrubbing.moved||Math.abs(dx)>3){scrubbing.moved=true;zoomAt(()=>scrubbing.startZoom*1.01**dx,scrubbing.x,scrubbing.y);}return;}const dragging=sampleDrag.current;if(dragging&&dragging.pointerId===e.pointerId){setRing(current=>current&&{...current,x:e.clientX,y:e.clientY});if(!dragging.busy){dragging.busy=true;sampleColor(e,dragging.key)?.finally(()=>{dragging.busy=false;});}return;}tipPointer.current={x:e.clientX,y:e.clientY};setCapsLock(e.getModifierState("CapsLock"));const held=heldStroke.current;if(held&&held.pointerId===e.pointerId){const coalesced=e.nativeEvent.getCoalescedEvents?.();for(const event of coalesced?.length?coalesced:[e.nativeEvent])held.moves.push({...heldSample(event),shiftKey:e.shiftKey,altKey:e.altKey,metaKey:e.metaKey,ctrlKey:e.ctrlKey});placeBrushTip();return;}if(resizeBrush(e))return;placeBrushTip();if(brushTool&&(e.shiftKey||lineHint.current)&&!stroke.current.length)showLineHint(e.shiftKey);if(flyout==="Info"){const [x,y]=point(e);useInfoCursor.getState().set([x,y]);}const pan=panDrag.current;if(pan){if(pan.pointerId===e.pointerId&&pan.spin){const angle=pan.spin.angle+(Math.atan2(e.clientY-pan.spin.cy,e.clientX-pan.spin.cx)-pan.spin.from)*180/Math.PI;turnView({angle:e.shiftKey?Math.round(angle/15)*15:angle});}else if(pan.pointerId===e.pointerId&&stage.current){stage.current.scrollLeft=pan.left-(e.clientX-pan.x);stage.current.scrollTop=pan.top-(e.clientY-pan.y);}return;}if(!stroke.current.length)drawCloneMarker(point(e));if(penDragging.current){penHandles.current[penHandles.current.length-1]=point(e).slice(0,2) as [number,number];draw();return;}if(polygonDraft.current){const at=point(e),first=stroke.current[0]!,[shownWidth,shownHeight]=surfaceSize(e.currentTarget);setDraftClosing(stroke.current.length>=(PEN_DRAFT_TOOLS.includes(tool)?2:3)&&Math.hypot((at[0]-first[0])*shownWidth/document.width,(at[1]-first[1])*shownHeight/document.height)<=6);polygonCursor.current=polygonPoint(stroke.current.at(-1)!,at,e.shiftKey);draw();return;}if(patchDrag.current){if(patchDrag.current.pointerId!==(e.pointerId??1))return;patchDrag.current.current=point(e).slice(0,2) as [number,number];draw();previewStroke();return;}if(!stroke.current.length||strokePointer.current!==e.pointerId)return;if(tool==="paint.magicEraser"&&!springMove.current)return;gestureCurrent.current={shiftKey:e.shiftKey,altKey:e.altKey};const coalesced=e.nativeEvent.getCoalescedEvents?.();for(const event of coalesced?.length?coalesced:[e.nativeEvent]){if(tool==="paint.backgroundEraser"&&eraserCommitOverflow.current)continue;if(tool==="paint.backgroundEraser"&&stroke.current.length>=BACKGROUND_ERASER_COMMIT_SAMPLES){eraserCommitOverflow.current=true;nativeStroke.current?.clearReplacement();setPreviewStatus("Background Eraser exceeded the native 131,072-sample limit; release cancels without editing.");continue;}const next=constrained(point({...e,clientX:event.clientX,clientY:event.clientY,pressure:event.pressure,pointerType:event.pointerType??e.pointerType,tiltX:event.tiltX,tiltY:event.tiltY,twist:event.twist,timeStamp:event.timeStamp} as PointerEvent<HTMLCanvasElement>),e.shiftKey);if(next)stroke.current.push(next);}if(!eraserCommitOverflow.current){if(!springMove.current)drawCloneMarker(stroke.current.at(-1)!);draw();previewStroke();}};
+  const pointerMove=(e:PointerEvent<HTMLCanvasElement>)=>{if(panDrag.current){panMove(e);return;}const scrubbing=scrub.current;if(scrubbing&&scrubbing.pointerId===e.pointerId){const dx=e.clientX-scrubbing.x;if(scrubbing.moved||Math.abs(dx)>3){scrubbing.moved=true;zoomAt(()=>scrubbing.startZoom*1.01**dx,scrubbing.x,scrubbing.y);}return;}const dragging=sampleDrag.current;if(dragging&&dragging.pointerId===e.pointerId){setRing(current=>current&&{...current,x:e.clientX,y:e.clientY});if(!dragging.busy){dragging.busy=true;sampleColor(e,dragging.key)?.finally(()=>{dragging.busy=false;});}return;}tipPointer.current={x:e.clientX,y:e.clientY};setCapsLock(e.getModifierState("CapsLock"));if(queuedPaint.move(e,pointReader)){placeBrushTip();return;}const held=heldStroke.current;if(held&&!held.up&&held.pointerId===e.pointerId){const coalesced=e.nativeEvent.getCoalescedEvents?.();for(const event of coalesced?.length?coalesced:[e.nativeEvent])held.moves.push({...heldSample(event),shiftKey:e.shiftKey,altKey:e.altKey,metaKey:e.metaKey,ctrlKey:e.ctrlKey});placeBrushTip();return;}if(resizeBrush(e))return;placeBrushTip();if(brushTool&&(e.shiftKey||lineHint.current)&&!stroke.current.length)showLineHint(e.shiftKey);if(flyout==="Info"){const [x,y]=point(e);useInfoCursor.getState().set([x,y]);}if(!stroke.current.length&&(tool==="paint.cloneStamp"||tool==="paint.healingBrush"))drawCloneMarker(point(e));if(penDragging.current){penHandles.current[penHandles.current.length-1]=point(e).slice(0,2) as [number,number];draw();return;}if(polygonDraft.current){const at=point(e),first=stroke.current[0]!,[shownWidth,shownHeight]=surfaceSize(e.currentTarget);setDraftClosing(stroke.current.length>=(PEN_DRAFT_TOOLS.includes(tool)?2:3)&&Math.hypot((at[0]-first[0])*shownWidth/document.width,(at[1]-first[1])*shownHeight/document.height)<=6);polygonCursor.current=polygonPoint(stroke.current.at(-1)!,at,e.shiftKey);draw();return;}if(patchDrag.current){if(patchDrag.current.pointerId!==(e.pointerId??1))return;patchDrag.current.current=point(e).slice(0,2) as [number,number];draw();previewStroke();return;}if(!stroke.current.length||strokePointer.current!==e.pointerId)return;if(tool==="paint.magicEraser"&&!springMove.current)return;gestureCurrent.current={shiftKey:e.shiftKey,altKey:e.altKey};const readPoint=pointReader(e.currentTarget),coalesced=e.nativeEvent.getCoalescedEvents?.();for(const event of coalesced?.length?coalesced:[e.nativeEvent]){if(tool==="paint.backgroundEraser"&&eraserCommitOverflow.current)continue;if(tool==="paint.backgroundEraser"&&stroke.current.length>=BACKGROUND_ERASER_COMMIT_SAMPLES){eraserCommitOverflow.current=true;nativeStroke.current?.clearReplacement();setPreviewStatus("Background Eraser exceeded the native 131,072-sample limit; release cancels without editing.");continue;}const next=constrained(readPoint(event,event.pointerType??e.pointerType),e.shiftKey);if(next)stroke.current.push(next);}if(!eraserCommitOverflow.current){if(!springMove.current&&(tool==="paint.cloneStamp"||tool==="paint.healingBrush"))drawCloneMarker(stroke.current.at(-1)!);draw();previewStroke();}};
   // WebKit doesn't focus clicked buttons, and fields blur to body on Enter; either way keys would miss this handler and reach the shell (⌘L → R.O.S.I.E).
   // WebKit's own menu offers Reload, which drops the open document; Photoshop shows none outside text fields.
   const cloneSourceControls=cloneSources&&<><label>Clone source<select aria-label="Clone source slot" disabled={busy} value={cloneSources.active} onChange={event=>command("cloneSource.select",{index:Number(event.target.value)})}>{cloneSources.sources.map(slot=><option key={slot.index} value={slot.index}>Source {slot.index+1}{slot.source?"":" · empty"}</option>)}</select></label>{cloneSource?.source&&<p className="xd-photo-section-help">Source: {Math.round(cloneSource.source[0])}, {Math.round(cloneSource.source[1])} · Alt-click to replace</p>}<CloneSourceSettings slot={cloneSource} context={cloneSourceContext} disabled={busy||!cloneSource?.source||!displayState} commit={(context,params)=>updateCloneSource(context,"cloneSource.set",params)} reset={context=>updateCloneSource(context,"cloneSource.resetTransform",{})}/><CloneOverlaySettings overlay={cloneSources.overlay} context={cloneSourceContext} disabled={busy||!displayState} commit={params=>command("cloneSource.overlay",params)}/></>;
   return <section className="xd-photo" tabIndex={-1} aria-label="Image editor" data-screen-mode={screenMode===1?"menu":screenMode===2?"full":undefined} data-full-panels={screenMode===2&&fullScreenPanels||undefined} onContextMenu={e=>{if(!editsText(e.target))e.preventDefault();}} onFocusCapture={()=>{if(isDesignDialogOpen())clearCloneMarker();}} onBlur={e=>{const section=e.currentTarget;if(!e.relatedTarget&&e.target!==section)requestAnimationFrame(()=>{const page=section.ownerDocument;if(page.activeElement===page.body&&page.hasFocus()&&section.isConnected&&!isDesignDialogOpen()&&!section.closest(".ot-window.unfocused"))section.focus({preventScroll:true});});}} onKeyUp={e=>{if(e.key===" ")setSpacePan(false);if(e.key==="Shift")showLineHint(false);}} onKeyDown={e=>{
     if(e.key==="Shift"&&!e.repeat)showLineHint(true);
     if(isDesignDialogOpen())return;
+    if(e.key==="Escape"&&queuedPaint.drawing){e.preventDefault();e.stopPropagation();queuedPaint.cancel();return;}
     if(e.key==="Escape"&&strokeEnd.current){e.preventDefault();e.stopPropagation();resetStroke();return;}
-    if((e.target as HTMLElement).closest("input,select,textarea"))return;
+    if(e.nativeEvent.isComposing||editsText(e.target)||(e.target as HTMLElement).closest("input,select,textarea"))return;
     // Menu bar and flyout triggers keep focus after a choice, so single-key shortcuts, function keys, Delete and Escape pass through them as they would from Photoshop's document; Space, Enter, Tab and arrows stay with the button.
     const menuHost=(e.target as HTMLElement).closest(".xd-menu,.xd-menubar,.xd-editor-menu");
     if(!e.metaKey&&!e.ctrlKey&&menuHost&&!(!menuHost.classList.contains("xd-menu")&&(e.key.length===1&&e.key!==" "||/^(F\d+|Escape|Delete|Backspace)$/.test(e.key))))return;
@@ -2031,7 +2095,15 @@ export function PhotoStudio() {
     const shortcut=(e.metaKey||e.ctrlKey||/^F\d+$/.test(e.key)||e.altKey&&!(e.target as HTMLElement).closest("input,textarea,select"))&&!e.nativeEvent.isComposing&&!(e.target as HTMLElement).closest("[contenteditable]")?findShortcut([...menus,{label:"",items:layerKeys}],e.nativeEvent):undefined;
     if(shortcut){e.preventDefault();e.stopPropagation();if(!e.repeat&&!shortcut.disabled&&shortcut.run)shortcut.run();return;}
     const letter=!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.repeat&&!geometryActive&&e.key.length===1?e.key.toUpperCase():"",choices=letter?toolbar.groups.flatMap(group=>group.tools).filter(item=>item.shortcut===letter):[];
-    if(choices.length){e.preventDefault();e.stopPropagation();const index=choices.findIndex(item=>item.id===tool);setTool(index<0?(choices.find(item=>item.id===lastTools.current[letter])??choices[0]!).id:e.shiftKey?choices[(index+1)%choices.length]!.id:tool);return;}
+    if(choices.length){
+      e.preventDefault();e.stopPropagation();
+      const index=choices.findIndex(item=>item.id===tool);
+      const next=index<0?(choices.find(item=>item.id===lastTools.current[letter])??choices[0]!).id:e.shiftKey?choices[(index+1)%choices.length]!.id:tool;
+      chooseTool(next,e.shiftKey?undefined:letter,e.timeStamp);
+      return;
+    }
+    // Deleting a guide or slice can return focus here while the key is still held.
+    if(e.repeat&&(e.key==="Delete"||e.key==="Backspace")){e.preventDefault();e.stopPropagation();return;}
     if((e.key==="Delete"||e.key==="Backspace")&&tool==="slice.select"){e.preventDefault();e.stopPropagation();const slice=findSlice(displayState?.analysis?.slices??[],useAnalysisTool.getState().slice);if(slice?.id!=null&&!displayState?.analysis?.slicesLocked)command("slice.delete",{slice:slice.id});return;}
     if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();e.stopPropagation();if(e.altKey||e.metaKey||e.ctrlKey)command("edit.fill",{contents:e.altKey?"foreground":"background"});else if(state?.hasSelection)command("edit.clear");else if(!paintingMask&&!state?.quickMask&&(!state?.channels?.target||state.channels.target.kind==="composite")&&currentLayer)command("layer.delete");}
     if(e.key.toLowerCase()==="q"&&!e.metaKey&&!e.ctrlKey){e.preventDefault();setMask(false);command("select.editInQuickMaskMode");}
@@ -2073,7 +2145,7 @@ export function PhotoStudio() {
       <button className="xd-editor-icon-button" aria-label="Browse all image actions" title="Search image actions" disabled={busy||geometryActive} onClick={()=>setCommandsOpen(true)}><Search size={15}/></button>
       <div className="xd-editor-panel-toggles" inert={geometryActive}><button className="xd-editor-icon-button" aria-label={`${panels.left?"Hide":"Show"} properties panel`} title={`${panels.left?"Hide":"Show"} Properties`} aria-expanded={panels.left} aria-controls={panels.rightId} disabled={busy} onClick={()=>panels.toggle("left")}><SlidersHorizontal size={15}/></button><button className="xd-editor-icon-button" aria-label={`${panels.right?"Hide":"Show"} layers panel`} title={`${panels.right?"Hide":"Show"} Layers`} aria-expanded={panels.right} aria-controls={panels.rightId} disabled={busy} onClick={()=>panels.toggle("right")}><Layers size={15}/></button></div>
     </header>
-    <div className="xd-photo-options xd-ps-options" hidden={!chrome.options} inert={busy||geometryActive&&!(perspectiveCrop&&tool==="perspectiveCrop")}><ToolPresetPicker icon={ToolIcon&&<ToolIcon size={16}/>} toolLabel={toolLabel} state={state} tool={tool} options={toolPresetOptions} choose={chooseToolPreset}/>
+    <PhotoOptionsBar tool={transformPending?"freeTransform":tool} hidden={!chrome.options} inert={busy||geometryActive&&!(perspectiveCrop&&tool==="perspectiveCrop")}><ToolPresetPicker icon={ToolIcon&&<ToolIcon size={16}/>} toolLabel={toolLabel} state={state} tool={tool} options={toolPresetOptions} choose={chooseToolPreset}/>
       {brushTool&&<BrushPresetPicker size={size} hardness={hardness} maxSize={tool==="paint.backgroundEraser"?5000:1000} presets={state?.brush?.presets??[]} groups={state?.brush?.groups} newGroup={group=>runPhotoCommand("brush.presets.newGroup",{group})} revision={state?.brush?.revision} disabled={busy} at={brushPickerAt?.tool===tool?brushPickerAt:null} dismiss={()=>setBrushPickerAt(null)}
         change={patch=>{if(patch.size!==undefined)setSize(patch.size);if(patch.hardness!==undefined)setHardness(patch.hardness);}} commit={patch=>command("tools.setBrush",patch)}
         selectPreset={name=>attempt(runPhotoCommand("tools.setBrush",{preset:name}).then(()=>{const settings=usePhotoWorkspace.getState().state?.brush?.settings;if(settings)changedBrush(settings);}))}/>}
@@ -2110,18 +2182,18 @@ export function PhotoStudio() {
       {tool==="crop"&&<CropFillField value={String(toolOptions.fill)} deleteCroppedPixels={toolOptions.deleteCroppedPixels===true} disabled={busy} change={fill=>cropOptions({fill})}/>}
       {selectionBox&&<><button disabled={busy} onClick={commitSelectionTransform}>Apply transform</button><button onClick={()=>setSelectionBox(null)}>Cancel transform</button></>}
       <FreeTransformBar untilShown={untilShown} warp={fold=>openGeometry("warp",fold)}/>
-      {tool==="crop"&&cropBox&&<div role="group" aria-label="Crop actions" className="xd-ps-icon-cluster"><button aria-label="Reset crop" title="Reset the crop box and rotation" disabled={busy} onClick={resetCrop}><RotateCcw size={16}/></button>{!cropUntouched&&<><button aria-label="Cancel crop" title="Cancel the current crop (Esc)" onClick={resetCrop}><Ban size={16}/></button><button aria-label="Apply crop" title="Commit the current crop (Enter)" disabled={busy} onClick={commitCrop}><Check size={16}/></button></>}</div>}
-    </div>
-    <div className="xd-ps-doctabs" role="tablist" aria-label="Open images" inert={geometryActive}>
+      {tool==="crop"&&cropBox&&<div role="group" aria-label="Crop actions" className="xd-ps-icon-cluster xd-ps-commit-actions"><button aria-label="Reset crop" title="Reset the crop box and rotation" disabled={busy} onClick={resetCrop}><RotateCcw size={16}/></button>{!cropUntouched&&<><button aria-label="Cancel crop" title="Cancel the current crop (Esc)" onClick={resetCrop}><Ban size={16}/></button><button aria-label="Apply crop" title="Commit the current crop (Enter)" disabled={busy} onClick={commitCrop}><Check size={16}/></button></>}</div>}
+    </PhotoOptionsBar>
+    <div className="xd-ps-doctabs" role="tablist" onKeyDown={selectAdjacentTab} aria-label="Open images" inert={geometryActive}>
       {live.map(tab=>{
-        if(tab.source===sourceKind&&tab.placementId===shapeId)return <div key={tabKey(tab)} className="xd-ps-doctab" role="tab" aria-selected="true" title={`${document.width} × ${document.height} px`}><span>{docLabel}</span><button type="button" aria-label="Close image" title="Close" disabled={busy} onClick={()=>attempt(closeTab())}><X size={11}/></button></div>;
+        if(tab.source===sourceKind&&tab.placementId===shapeId)return <div key={tabKey(tab)} className="xd-ps-doctab" role="tab" tabIndex={0} aria-selected="true" title={`${document.width} × ${document.height} px`}><span><PhotoViewValue store={zoomScale}>{docLabel}</PhotoViewValue></span><button type="button" aria-label="Close image" title="Close" disabled={busy} onClick={()=>attempt(closeTab())}><X size={11}/></button></div>;
         const name=documents[tabDocumentId(tab)!]?.name??"Untitled";
-        return <div key={tabKey(tab)} className="xd-ps-doctab" role="tab" aria-selected="false" aria-disabled={busy} onClick={()=>{if(!busy)attempt(activateTab(tab));}}><span>{tab.label??name}</span><button type="button" aria-label={`Close ${name}`} title="Close" disabled={busy} onClick={e=>{e.stopPropagation();attempt(closeTab(tab));}}><X size={11}/></button></div>;
+        return <div key={tabKey(tab)} className="xd-ps-doctab" role="tab" title={tab.label??name} tabIndex={-1} aria-selected="false" aria-disabled={busy} onClick={()=>{if(!busy)attempt(activateTab(tab));}}><span>{tab.label??name}</span><button type="button" aria-label={`Close ${name}`} title="Close" disabled={busy} onClick={e=>{e.stopPropagation();attempt(closeTab(tab));}}><X size={11}/></button></div>;
       })}
       {!!smartTrail.length&&<div className="xd-photo-contents-actions"><span>{smartTrail.at(-1)!.parent.name} / Contents</span><button disabled={busy} onClick={()=>attempt(finishSmartContents(true))}>Save contents</button><button disabled={busy} onClick={()=>attempt(finishSmartContents(false))}>Discard contents</button></div>}
     </div>
     <div ref={panels.body} className="xd-photo-body xd-editor-body xd-ps-body" data-overlay={panels.overlay} data-tools-wrap={toolsWrap||undefined}>
-      {chrome.tools&&<EditorToolRail label="Image tools" groups={toolbar.groups} active={tool} select={setTool} disabled={busy||geometryActive}>
+      {chrome.tools&&<EditorToolRail label="Image tools" doubleClick={id=>{if(id==="hand")fit();else if(id==="zoom")zoomAt(()=>1);}} groups={toolbar.groups} active={tool} select={chooseTool} disabled={busy||geometryActive}>
         <MenuButton label="Edit Toolbar" icon={Ellipsis} iconOnly items={[...toolbar.extra.map(entry=>({label:entry.label,icon:entry.icon,run:()=>setTool(entry.id)})),...toolbar.extra.length?["-" as const]:[],{label:"Edit Toolbar…",run:()=>setCustomize("toolbar")}]}/>
         <div className="xd-ps-colors" inert={busy||geometryActive}>
           {!grayscaleTarget&&<button className="xd-ps-color bg" aria-label="Paint background color" title="Set background color" value={background} style={{background}} onClick={()=>setPicker("background")}/>}
@@ -2134,7 +2206,24 @@ export function PhotoStudio() {
       {/* The Ruler reads out in Info and the Note tool writes into Notes, so those stay open while the tool works. */}
       <div className="xd-ps-canvas" style={pasteboardColor?{"--xd-ps-pasteboard":pasteboardColor} as CSSProperties:undefined} onPointerDownCapture={()=>{if(flyout&&flyout!==(tool==="ruler"?"Info":tool==="note"?"Notes":null))setFlyout(null);}}>
     <PhotoBuildStatus projectId={projectId} document={document}/>
-    <div ref={stage} className="xd-photo-stage" tabIndex={0} aria-label="Image canvas" onContextMenu={e=>{if(image.current?.contains(e.target as Node))return;e.preventDefault();if(!useAppPasteboard)setContextMenu({x:e.clientX,y:e.clientY,kind:"pasteboard"});}} onScroll={()=>{clearCloneMarker();placeBrushTip();previewStroke();scheduleView();}}><div className="xd-photo-scroll-space" style={cropShifted?{overflow:"clip"}:undefined}><div ref={image} className="xd-photo-image" style={surfaceStyle(frame!.width*zoom,frame!.height*zoom)} data-view-angle={turn.angle||undefined} data-view-flip={turn.flip?"":undefined}>
+    <PhotoViewValue store={zoomScale} onLayout={zoom=>{
+      applyZoom(zoom);
+      clearCloneMarker();
+      placeBrushTip();
+      const tab=showingTab.current;
+      if(tab?.documentId===document.id)Object.assign(tab,{zoom,label:docLabel(zoom),auto:scaleMode.current});
+    }}>{zoom=><>
+    <div ref={stage} className="xd-photo-stage" tabIndex={0} aria-label="Image canvas"
+      data-pan={spacePan||tool==="hand"||undefined}
+      onPointerDown={event=>{
+        if(isDesignDialogOpen()||geometryActive||event.target!==event.currentTarget&&!(event.target as Element).classList.contains("xd-photo-scroll-space"))return;
+        if(event.button===1||event.button===0&&(spacePan||tool==="hand")){
+          event.currentTarget.focus({preventScroll:true});beginPan(event,true);
+        }
+      }}
+      onPointerMove={event=>{if(panDrag.current?.board)panMove(event);}}
+      onPointerUp={endBoardPan} onPointerCancel={endBoardPan} onLostPointerCapture={endBoardPan}
+      onContextMenu={e=>{if(image.current?.contains(e.target as Node))return;e.preventDefault();if(!useAppPasteboard)setContextMenu({x:e.clientX,y:e.clientY,kind:"pasteboard"});}} onScroll={()=>{clearCloneMarker();placeBrushTip();previewStroke();scheduleView();}}><div className="xd-photo-scroll-space" style={cropShifted?{overflow:"clip"}:undefined}><div ref={image} className="xd-photo-image" style={surfaceStyle(frame!.width*zoom,frame!.height*zoom)} data-view-angle={turn.angle||undefined} data-view-flip={turn.flip?"":undefined}>
       <img className="xd-photo-preview-source" src={viewPreview.active?viewPreview.url??undefined:convertFileSrc(document.previewPath)} hidden={viewPreview.active&&!viewPreview.url} alt="" draggable={false} onLoad={event=>{const {id,version,width,height}=document;void surface.show(event.currentTarget).then(shown=>{if(!shown)return;flushSync(()=>setShownSize({id,version,width,height}));imageShown();});}}/>
       <canvas ref={surface.attach} className="xd-photo-preview" role="img" aria-label={viewPreview.active?`${document.name} · ${editTarget}`:document.name} hidden={viewPreview.active&&!viewPreview.url}/>
       <PhotoTiles key={`${document.id}/${displayState?.viewKey}`} document={document} projectId={projectId} zoom={zoom} hasSelection={!!displayState?.hasSelection} selectionDisplay={selectionDisplay} edges={selectionEdgesVisible(aids)} viewKey={displayState?.viewKey} stage={stage} image={image} status={setPreviewStatus} surface={tileSurface}/>
@@ -2145,11 +2234,12 @@ export function PhotoStudio() {
       {viewPreview.active&&!viewPreview.url&&<div className="xd-photo-view-loading" role="status">{viewPreview.error?<button onClick={viewPreview.retry}>Retry image view</button>:"Rendering image view…"}</div>}
       {pixelGridVisible(aids,zoom)&&<div className="xd-photo-pixel-grid" style={{backgroundSize:`${zoom}px ${zoom}px`}}/>}
       {layerEdgesVisible(aids)&&<svg className="xd-photo-layer-edges" viewBox={`0 0 ${document.width} ${document.height}`} aria-hidden="true">{selectedBoxes().map((box,index)=><rect key={index} x={box[0]} y={box[1]} width={box[2]} height={box[3]}/>)}</svg>}
-      <canvas ref={overlay} width={document.previewWidth} height={document.previewHeight} tabIndex={geometryActive?-1:0} inert={geometryActive} aria-label="Paint and select image" className={spacePan||tool==="hand"||tool==="rotateView"?"xd-photo-pan":tool==="zoom"?(altHeld!==zoomOut?"xd-photo-zoom-out":"xd-photo-zoom"):springReady||springMove.current?"xd-photo-arrow":showTip&&(tipSize>=6||resizeReadout)?"xd-photo-brush":precise?"xd-photo-precise":PEN_DRAFT_TOOLS.includes(tool)?(!polygonDraft.current?"xd-photo-pen-new":draftClosing?"xd-photo-pen-close":"xd-photo-pen"):tool==="polygonLasso"&&polygonDraft.current&&draftClosing?"xd-photo-polygon-lasso-close":TOOL_CURSORS[tool]} onContextMenu={openCanvasMenu} onPointerDown={pointerDown} onPointerLeave={()=>{clearCloneMarker();tipPointer.current=null;placeBrushTip();useInfoCursor.getState().set(null);}} onPointerMove={pointerMove} onPointerUp={finish} onDoubleClick={()=>{if(polygonDraft.current)finishPolygon();}} onPointerCancel={event=>{if(scrub.current&&scrub.current.pointerId===event.pointerId)scrub.current=null;if(sampleDrag.current&&sampleDrag.current.pointerId===event.pointerId){sampleDrag.current=null;setRing(null);}if(heldStroke.current&&heldStroke.current.pointerId===event.pointerId)heldStroke.current=null;if(brushResize.current?.pointerId===event.pointerId)endBrushResize();if(panDrag.current?.pointerId===event.pointerId)panDrag.current=null;if(polygonDraft.current||strokePointer.current===event.pointerId||patchDrag.current?.pointerId===(event.pointerId??1))resetStroke();}} onLostPointerCapture={event=>{if(heldStroke.current&&heldStroke.current.pointerId===event.pointerId&&!heldStroke.current.up)heldStroke.current=null;if(brushResize.current?.pointerId===event.pointerId)endBrushResize();if(panDrag.current?.pointerId===event.pointerId)panDrag.current=null;if(strokePointer.current===event.pointerId||patchDrag.current?.pointerId===(event.pointerId??1))resetStroke();}}/>
+      <canvas ref={overlay} width={document.previewWidth} height={document.previewHeight} tabIndex={geometryActive?-1:0} inert={geometryActive} aria-label="Paint and select image" className={spacePan||tool==="hand"||tool==="rotateView"?"xd-photo-pan":tool==="zoom"?(altHeld!==zoomOut?"xd-photo-zoom-out":"xd-photo-zoom"):springReady||springMove.current?"xd-photo-arrow":showTip&&(tipDiameter*zoom>=6||resizeReadout)?"xd-photo-brush":precise?"xd-photo-precise":PEN_DRAFT_TOOLS.includes(tool)?(!polygonDraft.current?"xd-photo-pen-new":draftClosing?"xd-photo-pen-close":"xd-photo-pen"):tool==="polygonLasso"&&polygonDraft.current&&draftClosing?"xd-photo-polygon-lasso-close":TOOL_CURSORS[tool]} onContextMenu={openCanvasMenu} onPointerDown={pointerDown} onPointerLeave={()=>{clearCloneMarker();tipPointer.current=null;placeBrushTip();useInfoCursor.getState().set(null);}} onPointerMove={pointerMove} onPointerUp={finish} onDoubleClick={()=>{if(polygonDraft.current)finishPolygon();}} onPointerCancel={event=>{if(scrub.current&&scrub.current.pointerId===event.pointerId)scrub.current=null;if(sampleDrag.current&&sampleDrag.current.pointerId===event.pointerId){sampleDrag.current=null;setRing(null);}queuedPaint.cancel(event.pointerId);if(heldStroke.current&&heldStroke.current.pointerId===event.pointerId)heldStroke.current=null;if(brushResize.current?.pointerId===event.pointerId)endBrushResize();if(panDrag.current?.pointerId===event.pointerId)panDrag.current=null;if(polygonDraft.current||strokePointer.current===event.pointerId||patchDrag.current?.pointerId===(event.pointerId??1))resetStroke();}} onLostPointerCapture={event=>{if(scrub.current?.pointerId===event.pointerId)scrub.current=null;queuedPaint.cancel(event.pointerId);if(heldStroke.current&&heldStroke.current.pointerId===event.pointerId&&!heldStroke.current.up)heldStroke.current=null;if(brushResize.current?.pointerId===event.pointerId)endBrushResize();if(panDrag.current?.pointerId===event.pointerId)panDrag.current=null;if(strokePointer.current===event.pointerId||patchDrag.current?.pointerId===(event.pointerId??1))resetStroke();}}/>
+      <svg ref={queuedPaint.surface} aria-hidden="true" viewBox={`0 0 ${document.width} ${document.height}`} preserveAspectRatio="none" style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}}/>
       {cloneSources&&<svg ref={cloneOverlay} aria-label="Clone source overlay" aria-hidden="true" viewBox={`0 0 ${document.width} ${document.height}`} style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none",display:"none",overflow:"hidden",opacity:cloneSources.overlay.opacity/100,mixBlendMode:cloneSources.overlay.blend as CSSProperties["mixBlendMode"]}}><defs><clipPath id={cloneOverlayClip}><circle/></clipPath></defs><g clipPath={cloneSources.overlay.clipped?`url(#${cloneOverlayClip})`:undefined}><image href={viewPreview.active?viewPreview.url??undefined:convertFileSrc(document.previewPath)} width={document.width} height={document.height} preserveAspectRatio="none" style={{filter:cloneSources.overlay.invert?"invert(1)":undefined}}/></g></svg>}
       <svg ref={cloneMarker} aria-label="Clone source marker" aria-hidden="true" viewBox={`0 0 ${document.width} ${document.height}`} style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none",display:"none",overflow:"hidden"}}><path fill="none" stroke="rgba(0,0,0,0.6274509803921569)" strokeWidth="3" vectorEffect="non-scaling-stroke"/><path fill="none" stroke="white" strokeWidth="1" vectorEffect="non-scaling-stroke"/></svg>
       {ring&&<SamplingRing {...ring}/>}
-      {showTip&&<div ref={brushTip} className={resizeReadout?"xd-photo-brush-tip resizing":"xd-photo-brush-tip"} aria-hidden="true" style={{width:`${tipSize}px`,height:`${tipSize}px`,...resizeReadout&&{"--hardness":`${tool==="select.quick"?100:hardness*100}%`}}}/>}
+      {showTip&&<div ref={brushTip} className={resizeReadout?"xd-photo-brush-tip resizing":"xd-photo-brush-tip"} aria-hidden="true" style={{width:`${tipDiameter*zoom}px`,height:`${tipDiameter*zoom}px`,...resizeReadout&&{"--hardness":`${tool==="select.quick"?100:hardness*100}%`}}}/>}
       {resizeReadout&&<div className="xd-photo-brush-readout" role="status" style={{left:resizeReadout.x+16,top:resizeReadout.y+18}}><span>Diameter:</span><span>{tool==="select.quick"?Number(toolOptions.size):size} px</span>{tool!=="select.quick"&&<><span>Hardness:</span><span>{Math.round(hardness*100)}%</span></>}</div>}
       {currentLayer&&(state?.selectedLayers?.length??1)<=1&&<MoveDragPreview key={`move/${document.id}/${currentLayer.id}`} document={document} layer={currentLayer.id} bind={movePreview} redraw={()=>redrawStroke.current?.()}/>}
       {(tool==="move"&&transformControls||freeTransforming)&&!geometryActive&&shownLayer&&<ImageTransformOverlay key={`${document.id}/${shownLayer.id}`} document={document} layer={shownLayer} zoom={zoom} untilShown={untilShown} autoSelect={tool==="move"&&autoSelect}/>}
@@ -2160,10 +2250,11 @@ export function PhotoStudio() {
         commit={path=>editPath.layer!==undefined?command("shape.edit",{layer:editPath.layer,path}):command("path.set",{name:editPath.name,path})}
         move={(dx,dy)=>editPath.layer!==undefined?command("shape.edit",{layer:editPath.layer,move:[dx,dy]}):command("path.transform",{name:editPath.name,translateX:dx,translateY:dy})}/>}
       {tool==="paint.gradient"&&liveGradient&&!grayscaleTarget&&currentLayer?.gradientFill&&!geometryActive&&<GradientStopsOverlay width={document.width} height={document.height} zoom={zoom} fill={currentLayer.gradientFill} layer={currentLayer.id} disabled={busy} commit={command}/>}
-      {canvasText&&<CanvasTextEditor key={canvasText.layer?`layer-${canvasText.layer.id}`:canvasText.point.join(",")} target={canvasText} zoom={zoom} resolution={state?.resolution??72} font={textFont} size={textSize} color={typeColor??paintColor} create={{...typeStyleParams(textStyle),...(textAlign!=="left"?{align:textAlign}:{})}} after={{antialias:textAntialias,orientation:textOrientation}} control={canvasTextControl} close={work=>{const closing=canvasText;if(!work){setCanvasText(null);return;}void untilShown(work).then(()=>setCanvasText(current=>current===closing?null:current));}}/>}
+      {canvasText&&<CanvasTextEditor key={canvasText.layer?`layer-${canvasText.layer.id}`:canvasText.point.join(",")} target={canvasText} zoom={zoom} resolution={state?.resolution??72} font={textFont} size={textSize} color={typeColorDraft??typeColor??paintColor} create={{...typeStyleParams(textStyle),...(textAlign!=="left"?{align:textAlign}:{})}} after={{antialias:textAntialias,orientation:textOrientation}} control={canvasTextControl} close={work=>{const closing=canvasText;if(!work){setCanvasText(null);return;}void untilShown(work).then(()=>setCanvasText(current=>current===closing?null:current));}}/>}
       {textWarp&&textLayer&&document&&<PhotoTextGeometryDialog key={`${textLayer.id}/warp`} kind="warp" document={document} layer={textLayer} close={()=>setTextWarp(false)}/>}
       {selectionBox&&!geometryActive&&<CropOverlay label="Selection" shade={false} width={frame!.width} height={frame!.height} zoom={zoom} box={selectionBox.box} change={box=>setSelectionBox(current=>current&&{...current,box})}/>}</div></div></div>
     <ViewAids stage={stage} image={image} docId={document.id} width={document.width} height={document.height} zoom={zoom} resolution={state?.resolution} moveTool={tool==="move"} onRulerMenu={at=>setContextMenu({...at,kind:"ruler"})} onRulerDoubleClick={()=>setPreferencesSection("units")}/>
+    </>}</PhotoViewValue>
       {tool==="crop"&&cropBox&&!geometryActive&&<ContextualTaskBar place={taskBar} change={placeTaskBar} busy={busy} anchor={()=>image.current?.querySelector('svg[aria-label="Crop box"] .xd-photo-crop-area')} trailing={!cropUntouched&&<><button onClick={resetCrop}>Cancel</button><button onClick={commitCrop}>Done</button></>}>
         <CropRatioSelect values={toolOptions} ratios={CROP_RATIOS} original={[document.width,document.height]} resolution={imagePpi} disabled={busy} apply={cropToRatio} applySize={cropToSize} clear={()=>cropOptions({style:"normal"})}/>
         <button aria-label="Straighten crop" title="Draw a line along the horizon to level the crop" aria-pressed={cropStraighten} onClick={()=>setCropStraighten(value=>!value)}><Ruler size={14}/></button>
@@ -2176,7 +2267,7 @@ export function PhotoStudio() {
       <aside id={panels.rightId} className="xd-ps-dock xd-editor-panel xd-editor-panel-right" aria-label="Panels" hidden={!panels.left&&!panels.right} style={{width:panels.rightWidth+STRIP_WIDTH}}>
         {flyout&&<div className="xd-ps-flyout" role="region" aria-label={`${flyout} panel`}><header><strong>{flyout}</strong><span className="xd-ps-spacer"/><MenuButton label={`${flyout} panel options`} icon={Menu} iconOnly align="end" className="xd-ps-panel-menu" items={panelMenu(flyout)}/><button type="button" className="xd-editor-icon-button" aria-label="Collapse panel" title="Collapse to icon" onClick={()=>setFlyout(null)}><ChevronsRight size={13}/></button></header><div className="xd-ps-flyout-body">
           {flyout==="History"&&currentState&&<PhotoHistory state={currentState} disabled={busy} contents={!!smartTrail.length} name={document?.name} preview={document?convertFileSrc(document.previewPath):undefined} source={historySource} chooseSource={setHistorySource} newSnapshot={()=>setImageDialog("snapshot")}/>}
-          {flyout==="Navigator"&&<div className="xd-ps-pad"><PhotoNavigator src={viewPreview.active?viewPreview.url??undefined:convertFileSrc(document.previewPath)} width={document.width} height={document.height} view={navigatorView} zoom={zoom} center={centerView} zoomTo={value=>zoomAt(()=>value)}/></div>}
+          {flyout==="Navigator"&&<div className="xd-ps-pad"><PhotoViewValue store={navigatorView}>{view=><PhotoViewValue store={zoomScale}>{zoom=><PhotoNavigator src={viewPreview.active?viewPreview.url??undefined:convertFileSrc(document.previewPath)} width={document.width} height={document.height} view={view} zoom={zoom} center={centerView} zoomTo={value=>zoomAt(()=>value)}/>}</PhotoViewValue>}</PhotoViewValue></div>}
           {flyout==="Info"&&<div className="xd-ps-pad"><InfoPanel width={document.width} height={document.height} selectionBounds={currentState?.selectionBounds} ruler={tool==="ruler"?displayState?.analysis?.ruler??null:undefined} documentId={document.id} refresh={`${document.version}/${displayState?.viewKey??""}/${sampleSize}`} sample={(x,y)=>projectId?sampleImageColor({projectId,photoId:document.id,version:document.version,viewKey:displayState?.viewKey??null,...sampleBox(x,y)}):Promise.resolve(null)} ink={projectId&&currentState?.mode.toLowerCase()==="cmyk"?(x,y)=>sampleImageInks({projectId,photoId:document.id,version:document.version,...sampleBox(x,y)}):undefined}/></div>}
           {flyout==="Notes"&&<NotesPanel notes={displayState?.analysis?.notes??[]}/>}
           {flyout==="Brushes"&&state&&<div className="xd-ps-pad"><BrushPanel state={state} changed={changedBrush}/></div>}
@@ -2201,9 +2292,9 @@ export function PhotoStudio() {
             <PanelTabs label="Color panels" tabs={UPPER_PANELS} active={upperTab} collapsed={collapsed.upper} select={openPanel} toggle={()=>setCollapsed(c=>({...c,upper:!c.upper}))} menu={panelMenu(upperTab)}/>
             {!collapsed.upper&&<div className="xd-editor-panel-scroll xd-ps-pad">{upperTab==="Color"?<ColorPanel foreground={paintColor} background={background} disabled={busy} mode={colorMode} change={chooseColor} addToSwatches={addImageSwatch} swap={()=>{if(grayscaleTarget)setChannelColor(value=>value==="#000000"?"#ffffff":"#000000");else paletteCommand("tools.swapColors");}} reset={()=>{if(grayscaleTarget)setChannelColor("#000000");else paletteCommand("tools.defaultColors");}} openPicker={setPicker}/>:upperTab==="Swatches"?<PhotoSwatches foreground={paintColor} disabled={busy} choose={chooseColor}/>:upperTab==="Gradients"?(state&&<GradientPresetsPanel state={state} foreground={paintColor} background={grayscaleTarget?"#ffffff":background} foregroundValue={paintColorValue} backgroundValue={backgroundValue}/>):(state&&<PatternPresetsPanel state={state}/>)}</div>}
           </section>
-          <section className="xd-ps-group xd-ps-group-properties xd-photo-properties" aria-label="Image properties" hidden={!panels.left} data-collapsed={middleCollapsed}>
+          <section id={panels.rightId+"-properties"} className="xd-ps-group xd-ps-group-properties xd-photo-properties" aria-label="Image properties" hidden={!panels.left} data-collapsed={middleCollapsed}>
             <PanelTabs label="Properties panels" tabs={MIDDLE_PANELS} active={middleTab} collapsed={middleCollapsed} inert={geometryActive} menu={panelMenu(middleTab)} select={openPanel} toggle={()=>setCollapsed(c=>({...c,middle:!c.middle}))}/>
-            {!middleCollapsed&&<div ref={propertiesScroll} className="xd-editor-panel-scroll">{perspectiveCrop&&image.current?<PerspectiveCropDialog document={document} box={perspectiveCrop} canvas={{element:image.current,zoom}} options={{size:perspectiveSize,ppi:cropResolution(perspectiveOptions,imagePpi),showGrid:perspectiveOptions.showGrid!==false}} close={()=>setPerspectiveCrop(null)}/>:geometryActive&&image.current?<GeometryDialog kind={specialDialog as GeometryKind} document={document} layer={currentLayer!} canvas={{element:image.current,zoom}} fold={geometryFold} freeTransform={warpToFreeTransform} close={()=>setSpecialDialog(null)}/>:<>
+            {!middleCollapsed&&<div ref={propertiesScroll} className="xd-editor-panel-scroll">{perspectiveCrop&&image.current?<PhotoViewValue store={zoomScale}>{zoom=><PerspectiveCropDialog document={document} box={perspectiveCrop} canvas={{element:image.current!,zoom}} options={{size:perspectiveSize,ppi:cropResolution(perspectiveOptions,imagePpi),showGrid:perspectiveOptions.showGrid!==false}} close={()=>setPerspectiveCrop(null)}/>}</PhotoViewValue>:geometryActive&&image.current?<PhotoViewValue store={zoomScale}>{zoom=><GeometryDialog kind={specialDialog as GeometryKind} document={document} layer={currentLayer!} canvas={{element:image.current!,zoom}} fold={geometryFold} freeTransform={warpToFreeTransform} close={()=>setSpecialDialog(null)}/>}</PhotoViewValue>:<>
               {toolPreferencesNotice&&<p role="status" className="xd-photo-section-help">{toolPreferencesNotice}</p>}
               {vectorNotice&&<p role="status" className="xd-photo-section-help">{vectorNotice}</p>}
               {middleTab==="Properties"&&<>{["paint.cloneStamp","paint.healingBrush"].includes(tool)&&cloneSources&&<InspectorSection title="Clone Source" defaultOpen>{cloneSourceControls}</InspectorSection>}
@@ -2219,13 +2310,14 @@ export function PhotoStudio() {
               {middleTab==="Adjustments"&&<AdjustmentsPanel disabled={busy} add={newAdjustmentLayer}/>}
             </>}</div>}
           </section>
+          <PhotoPanelDivider controls={panels.rightId+"-properties"} active={panels.left&&panels.right&&!middleCollapsed&&!collapsed.layers&&!geometryActive&&!perspectiveCrop}/>
           <section className="xd-ps-group xd-ps-group-layers xd-photo-layers" aria-label="Image layers" hidden={!panels.right} inert={geometryActive} data-collapsed={collapsed.layers}>
             <PanelTabs label="Layer panels" tabs={LAYER_PANELS} active={layersTab} collapsed={collapsed.layers} menu={panelMenu(layersTab)} select={openPanel} toggle={()=>setCollapsed(c=>({...c,layers:!c.layers}))}/>
             {!collapsed.layers&&(layersTab==="Channels"?(state&&<PhotoChannels state={state} targetChanged={()=>setMask(false)} options={channelOptions} source={projectId&&document?{projectId,photoId:document.id,version:document.version}:null}/>):layersTab==="Paths"?(currentState&&<PhotoPaths state={currentState} disabled={busy} active={activePath} select={setActivePath} version={document?.version}/>):<>
               <LayerFilterRow filter={layerFilter} change={setLayerFilter}/>
               <div className="xd-photo-layer-controls"><select aria-label="Layer blend mode" disabled={busy||!currentLayer} value={currentLayer?.blend??"Normal"} onChange={event=>command("layer.setProps",{blend:event.target.value})}>{blendOptions(currentLayer?.children?["Pass Through",...BLEND_MODES]:BLEND_MODES)}</select>{layerSlider("opacity","Opacity:")}</div>
               <div className="xd-ps-lock-row"><span>Lock:</span>{([["transparency","Lock transparent pixels",Grid2x2],["pixels","Lock image pixels",Brush],["position","Lock position",Move],["all","Lock all attributes",Lock]] as const).map(([key,label,Icon])=><button key={key} type="button" className="xd-ps-lock" aria-label={label} title={label} aria-pressed={!!currentLayer?.locks?.[key]} disabled={busy||!currentLayer} onClick={()=>command("layer.lockLayers",{[key]:!currentLayer?.locks?.[key]})}><Icon size={12}/></button>)}<span className="xd-ps-spacer"/>{layerSlider("fill","Fill:")}</div>
-              <div className="xd-photo-layer-list" ref={layerList}>{state&&<LayerRows layers={filterLayerTree(state.layers,layerFilter)} active={state.activeLayer} busy={busy} editMask={editMask} editingMask={mask} selectPixels={()=>setMask(false)} menu={openLayerMenu} thumbnails={thumbnails} masks={maskThumbnails} openStyle={(layer,pane)=>setLayerStyle({layer:layer.id,pane})} openProperties={()=>openPanel("Properties")} openFill={()=>setImageDialog("gradient")} folds={[folds,fold]}/>}</div>
+              <div className="xd-photo-layer-list" ref={layerList}>{state&&<LayerTree layers={state.layers} filter={layerFilter} active={state.activeLayer} busy={busy} editMask={editMask} editingMask={mask} selectPixels={()=>setMask(false)} menu={openLayerMenu} thumbnails={thumbnails} masks={maskThumbnails} openStyle={(layer,pane)=>setLayerStyle({layer:layer.id,pane})} openProperties={()=>openPanel("Properties")} openFill={()=>setImageDialog("gradient")} folds={[folds,fold]}/>}</div>
               <div className="xd-photo-layer-actions xd-ps-layer-actions"><button aria-label="Link layers" title="Link layers" disabled={busy||!currentLayer} onClick={()=>command("layer.linkLayers")}><Link2 size={14}/></button><button aria-label="Add a layer style" title="Add a layer style" aria-haspopup="menu" disabled={busy||!styleable} onClick={event=>{const r=event.currentTarget.getBoundingClientRect();setContextMenu({x:r.left,y:r.top,kind:"fx"});}}><span className="xd-ps-fx">fx</span></button><button aria-label="Add a mask" title="Add a mask" disabled={busy||!currentLayer} onClick={()=>command("layer.layerMask.revealAll")}><SquareDashed size={14}/></button><button aria-label="Create new fill or adjustment layer" title="Create new fill or adjustment layer" aria-haspopup="menu" disabled={busy} onClick={event=>{const r=event.currentTarget.getBoundingClientRect();setContextMenu({x:r.left,y:r.top,kind:"adjustment"});}}><Contrast size={14}/></button><button aria-label="Create a new group" title="Create a new group" disabled={busy||!currentLayer} onClick={()=>command("layer.groupLayers")}><Folder size={14}/></button><button aria-label="Create a new layer" title="Create a new layer" disabled={busy} onClick={event=>{if(event.altKey)newLayer();else void command("layer.new.layer");}}><Plus size={14}/></button><button aria-label="Delete layer" title="Delete layer" disabled={busy||!currentLayer} onClick={()=>command("layer.delete")}><Trash2 size={14}/></button></div>
             </>)}
           </section>
@@ -2233,7 +2325,7 @@ export function PhotoStudio() {
         <PanelResize side="right" panels={panels}/>
       </aside>
     </div>
-    <footer className="xd-photo-footer xd-ps-status"><span role="status" className="xd-ps-status-text">{strokeEnd.current?previewStatus??(polygonDraft.current?PEN_DRAFT_TOOLS.includes(tool)?`${polygonVertices} anchor points · Click the first point to close · Enter or double-click finishes · Backspace removes · Esc cancels`:`${polygonVertices} polygon vertices · Enter or double-click finishes · Backspace removes · Esc cancels`:selectionTool||patchLasso.current?"Selecting… · Esc cancels the gesture":tool==="crop"||tool==="perspectiveCrop"?"Defining crop… · Esc cancels the gesture":tool==="straighten"?"Drawing reference line… · Esc cancels the gesture":SHAPE_TOOLS.includes(tool)?"Drawing shape… · Esc cancels the gesture":tool==="pen.freeform"?"Drawing path… · Esc cancels the gesture":"Painting… · Esc cancels the gesture"):busy?"Applying image edit…":error??viewPreview.error??previewStatus??(warnings.length?warnings.join("; "):editTarget!=="Layer pixels"?`Editing ${editTarget}`:toolHint||"Edits update every linked placement")}</span>{polygonDraft.current&&<><button aria-label={PEN_DRAFT_TOOLS.includes(tool)?"Finish path":"Finish polygon selection"} onClick={finishPolygon}>{PEN_DRAFT_TOOLS.includes(tool)?"Finish path":"Finish selection"}</button><button aria-label={PEN_DRAFT_TOOLS.includes(tool)?"Cancel path":"Cancel polygon selection"} onClick={()=>resetStroke()}>Cancel</button></>}<button disabled={busy} onClick={fit}>Fit</button><button disabled={busy} onClick={()=>zoomAt(()=>1)}>100%</button><button disabled={busy} title="Zoom out" onClick={()=>zoomAt(z=>z/1.25)}><ZoomOut size={14}/></button><span>{Math.round(zoom*100)}%</span><button disabled={busy} title="Zoom in" onClick={()=>zoomAt(z=>z*1.25)}><ZoomIn size={14}/></button><span className="xd-ps-doc-info">{document.width} px × {document.height} px ({state?.resolution??72} ppi)</span></footer>
+    <footer className="xd-photo-footer xd-ps-status"><span role="status" className="xd-ps-status-text">{transformPending?"Free Transform · Enter to apply · Esc to cancel":strokeEnd.current?previewStatus??(polygonDraft.current?PEN_DRAFT_TOOLS.includes(tool)?`${polygonVertices} anchor points · Click the first point to close · Enter or double-click finishes · Backspace removes · Esc cancels`:`${polygonVertices} polygon vertices · Enter or double-click finishes · Backspace removes · Esc cancels`:selectionTool||patchLasso.current?"Selecting… · Esc cancels the gesture":tool==="crop"||tool==="perspectiveCrop"?"Defining crop… · Esc cancels the gesture":tool==="straighten"?"Drawing reference line… · Esc cancels the gesture":SHAPE_TOOLS.includes(tool)?"Drawing shape… · Esc cancels the gesture":tool==="pen.freeform"?"Drawing path… · Esc cancels the gesture":"Painting… · Esc cancels the gesture"):busy?"Applying image edit…":error??viewPreview.error??previewStatus??(warnings.length?warnings.join("; "):editTarget!=="Layer pixels"?`Editing ${editTarget}`:toolHint||"Edits update every linked placement")}</span>{polygonDraft.current&&<><button aria-label={PEN_DRAFT_TOOLS.includes(tool)?"Finish path":"Finish polygon selection"} onClick={finishPolygon}>{PEN_DRAFT_TOOLS.includes(tool)?"Finish path":"Finish selection"}</button><button aria-label={PEN_DRAFT_TOOLS.includes(tool)?"Cancel path":"Cancel polygon selection"} onClick={()=>resetStroke()}>Cancel</button></>}<button disabled={busy} onClick={fit}>Fit</button><button disabled={busy} onClick={()=>zoomAt(()=>1)}>100%</button><button disabled={busy} title="Zoom out" onClick={()=>zoomAt(z=>z/1.25)}><ZoomOut size={14}/></button><PhotoViewValue store={zoomScale}>{zoom=><PhotoZoomField key={document.id} zoom={zoom} disabled={busy} change={value=>zoomAt(()=>value)}/>}</PhotoViewValue><button disabled={busy} title="Zoom in" onClick={()=>zoomAt(z=>z*1.25)}><ZoomIn size={14}/></button><span className="xd-ps-doc-info">{document.width} px × {document.height} px ({state?.resolution??72} ppi)</span></footer>
     {specialDialog==="develop"&&currentLayer&&<DevelopDialog document={document} layer={currentLayer} close={()=>setSpecialDialog(null)}/>}
     {layerStyle&&<LayerStyleDialog key={layerStyle.layer} layerId={layerStyle.layer} initial={layerStyle.pane} onClose={()=>setLayerStyle(null)} document={document} canvas={image.current} untilShown={untilShown}/>}
     {contextMenu&&<ContextMenu x={contextMenu.x} y={contextMenu.y} label={contextMenu.kind==="picker"?"Layers":contextMenu.kind==="selection"?"Selection":contextMenu.kind==="path"?"Path":contextMenu.kind==="crop"?"Crop":contextMenu.kind==="fx"?"Layer Style":contextMenu.kind==="adjustment"?"New Fill or Adjustment Layer":"Layer"} close={()=>setContextMenu(null)} items={contextItems(contextMenu)}/>}

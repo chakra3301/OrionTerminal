@@ -1,5 +1,6 @@
 import type { Color, Effect, Fill, SceneNode, Stroke } from "@open-pencil/scene-graph";
 import { useMemo } from "react";
+import { DesignNumber } from "./DesignNumber";
 import { usePencilWorkspace } from "./runtime";
 import { PatternFillControls } from "./PatternFillControls";
 import { TextureFillControls } from "./TextureFillControls";
@@ -8,10 +9,9 @@ import { IDENTITY_PAINT_TRANSFORM, centerPaint, flipPaint, initialImageTransform
 
 export const colorHex=(color:Color)=>`#${[color.r,color.g,color.b].map(v=>Math.round(Math.max(0,Math.min(1,v))*255).toString(16).padStart(2,"0")).join("")}`;
 export const hexColor=(hex:string,alpha=1):Color=>({r:parseInt(hex.slice(1,3),16)/255,g:parseInt(hex.slice(3,5),16)/255,b:parseInt(hex.slice(5,7),16)/255,a:alpha});
-export const displayNumber=(value:number)=>Math.round(value*100)/100;
+export { displayNumber } from "./DesignNumber";
 export function NumericValue({label,value,onCommit,min=0,max}:{label:string;value:number;onCommit:(value:number)=>void;min?:number;max?:number}) {
-  const shown=displayNumber(value);
-  return <label>{label}<input aria-label={label} key={value} type="number" defaultValue={shown} min={min} max={max} step="any" onBlur={e=>{const v=e.currentTarget.valueAsNumber;if(Number.isFinite(v)&&v>=min&&(max===undefined||v<=max)&&v!==shown)onCommit(v);}} onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}/></label>;
+  return <DesignNumber label={label} value={value} onCommit={onCommit} min={min} max={max}/>;
 }
 function ColorValue({label,color,onCommit}:{label:string;color:Color;onCommit:(color:Color)=>void}) {
   return <label>{label}<input aria-label={label} type="color" defaultValue={colorHex(color)} key={colorHex(color)} onBlur={e=>{if(e.currentTarget.value!==colorHex(color))onCommit(hexColor(e.currentTarget.value,color.a));}}/></label>;

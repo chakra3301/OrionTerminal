@@ -48,6 +48,7 @@ type CacheEntry = DisplayTile;
 export class PhotoTileCache {
   private entries = new Map<string, CacheEntry>();
   private requested: TileRect[] = [];
+  private initialized = false;
   private failed = new Set<string>();
   private pending = new Set<string>();
   private disposed = false;
@@ -68,7 +69,16 @@ export class PhotoTileCache {
 
   request(rects: TileRect[]) {
     if (this.disposed) return;
-    this.requested = rects.slice(0, TILE_CAPACITY);
+    // Scrolling a few pixels usually leaves the exact same detail tiles in view.
+    // Keep the first empty notification: it retires the previous image version.
+    const count = Math.min(rects.length, TILE_CAPACITY);
+    if (this.initialized && this.requested.length === count && this.requested.every((old, i) => {
+      const next = rects[i]!;
+      return old.x === next.x && old.y === next.y && old.width === next.width && old.height === next.height &&
+        old.scale === next.scale && old.selectionOnly === next.selectionOnly && old.selectionOverlay === next.selectionOverlay;
+    })) return;
+    this.initialized = true;
+    this.requested = rects.slice(0, count);
     for (const rect of this.requested) {
       const key = tileKey(rect), entry = this.entries.get(key);
       if (entry) { this.entries.delete(key); this.entries.set(key, entry); }

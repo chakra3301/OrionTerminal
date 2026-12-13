@@ -54,7 +54,8 @@ vec4 fxRevisedMain(vec2 uv) {
  return vec4(lit,base.a);
 }`,params);
     }
-    case 'reveal':return visualRevision(old,{},`
+    case 'reveal': {
+      const previous=visualRevision(old,{},`
 uniform vec3 uRevealBackdrop;
 vec4 fxVisualRevision(vec2 uv){
  vec2 center=u_position+(fxPointer()-.5)*u_trackMouse;
@@ -88,6 +89,41 @@ vec4 fxVisualRevision(vec2 uv){
  }
  return vec4(source.rgb*mask+u_color*edge*u_glow*3.,source.a);
 }`,4);
+      return nextVisualRevision(previous,`
+vec4 fxRevisedMain(vec2 uv){
+ vec2 center=u_position+(fxPointer()-.5)*u_trackMouse;
+ float field;
+ if(u_motion>2.5)field=fxHash21(floor(uv*exp2(u_scale*7.)));
+ else if(u_motion>1.5)field=length(uv-center)*1.41421356;
+ else if(u_motion>.5)field=uv.x-center.x+.5;
+ else {
+  // Two scales keep the dissolve irregular on wide artboards.
+  vec2 cell=(uv-center)*vec2(uResolution.x/uResolution.y,1.)*exp2(1.+u_scale*4.);
+  field=.5+.5*(fxSimplex(cell*.7)+.25*fxSimplex(cell*1.65+11.));
+ }
+ if(u_direction>.5)field=1.-field;
+
+ // A soft or offset wipe can extend past the viewport at either endpoint.
+ float soft=max(.0001,u_softness);
+ float fade=clamp(soft*.5,.02,.15);
+ float start=smoothstep(0.,fade,u_progress),end=smoothstep(0.,fade,1.-u_progress);
+ float mask=1.-smoothstep(u_progress-soft,u_progress+soft,field);
+ mask=mix(1.,mask*start,end);
+ vec2 p=uv;
+ if(u_style>1.5){
+  float cells=mix(4.,512.,mask);
+  p=mix((floor(p*cells)+.5)/cells,uv,smoothstep(.85,1.,mask));
+ }else if(u_style>.5)p+=(1.-mask)*vec2(field-.5)*.1;
+
+ vec4 source=texture(uTex,p);
+ float distanceToEdge=abs(field-u_progress)/(soft*1.2);
+ float rim=(1.-smoothstep(.15,1.42,distanceToEdge))*u_glow*2.*start*end;
+ float alpha=min(1.,max(mask,rim))*source.a;
+ vec3 lit=source.rgb*mask+u_color*rim;
+ if(uIsolated>.5)return vec4(alpha>.00001?lit*source.a/alpha:vec3(0.),alpha);
+ return vec4(uRevealBackdrop*(1.-alpha)+lit*source.a,1.);
+}`);
+    }
     case 'vignette':return visualRevision(old,{radius:.5,falloff:1,skew:.5},`
 vec4 fxVisualRevision(vec2 uv){
  vec2 center=u_center+(fxPointer()-.5)*u_trackMouse,p=fxRotate2(radians(u_renderVersion>4.5?-u_angle:u_angle))*((uv-center)*vec2(uResolution.x/uResolution.y,1.));
@@ -118,10 +154,17 @@ vec4 fxVisualRevision(vec2 uv){
  float fiber=pow(max(0.,sin(p.x*.8+fxNoise2(vec2(p.x*.08,p.y*.003))*8.)),48.)*u_fibers*.06;
  float voids=step(1.-u_voids*.005,fxHash21(floor(p*.3)))*lum;
  float streak=step(.997-u_streaks*.004,fxHash21(vec2(floor(p.x*.1),3.)))*u_fibrous*.07;
+ if(u_renderVersion>2.5){
+  // The paper grain and ink streaks are independent even on small prints.
+  float threads=fxNoise2(p*vec2(.41,.012))-.5;
+  fiber+=threads*u_fibrous*.16;
+  float band=smoothstep(.55,.91,fxNoise2(p*vec2(.083,.005)));
+  streak=u_streaks*band*(.045+.10*broken);
+ }
  vec3 color=ink+(scratch*.6+dust*.4+fiber+streak+voids*.4)*(u_tone+.5);
  color=mix(color,(color+texture(uTex,uv+vec2(.001,0.)).rgb)*.5,u_bleed*.25);
  return vec4(mix(base.rgb,color,u_mix),base.a);
-}`);
+}`,3);
     case 'stipple':return visualRevision({...old,defaultBlend:'overlay'},{mix:.5,scale:.3,color:'#000000'},`
 vec4 fxVisualRevision(vec2 uv){
  vec4 base=texture(uTex,uv);vec2 p=uv*uSceneResolution/exp2(u_scale*3.);
@@ -283,14 +326,18 @@ vec4 fxVisualRevision(vec2 uv){
  float t=dot(pow(max(base.rgb,0.),vec3(2.2)),vec3(.2126,.7152,.0722));
  if(u_renderVersion>3.5){
   float luma=dot(base.rgb,vec3(.299,.587,.114));
-  t=pow(smoothstep(0.,1.,luma),1.35);
+  t=smoothstep(0.,1.,luma);
+  if(u_renderVersion<5.5)t=pow(t,1.35);
  }
  t*=exp2((u_scale-.5)*4.);
  float travel=u_renderVersion>4.5?u_speed*.62:(u_speed-.5)*.2;
+ if(u_renderVersion>5.5)travel=-travel;
  t+=(u_phase-.25)*2.+uTime*travel+(u_center.x-.5)+(u_center.y-.5);
  if(u_wrap>1.5)t=1.-abs(mod(t,2.)-1.);else if(u_wrap>.5)t=fract(t);
+ // Shape the wrapped coordinate so the shadows move with the gradient.
+ if(u_renderVersion>5.5)t=pow(clamp(t,0.,1.),1.35);
  return vec4(mix(base.rgb,fxGradient_palette(t).rgb,u_mix),base.a);
-}`,5);
+}`,6);
     case 'posterize':return visualRevision(old,{smoothness:.5,interpolation:0},`
 vec4 fxVisualRevision(vec2 uv){
  vec4 base=texture(uTex,uv);float count=max(2.,u_levels)-1.;
@@ -317,13 +364,13 @@ vec4 fxVisualRevision(vec2 uv){
   uint seed=uint(int(frame));
   float mono=fxGrainSample(cell,seed);
   vec3 grain=u_rgb>.5?vec3(mono,fxGrainSample(cell,seed^127u),fxGrainSample(cell,seed^511u)):vec3(mono);
-  return vec4(grain*u_amount*1.35,1.);
+  return vec4(grain*u_amount*(u_renderVersion>5.5?1.:1.35),1.);
  }
  p+=frame*vec2(13.13,31.7);
  float mono=fxHash21(p);
  vec3 grain=u_rgb>.5?vec3(mono,fxHash21(p+17.),fxHash21(p+53.)):vec3(mono);
  return vec4(grain*u_amount*(u_renderVersion>3.5?1.:.6),1.);
-}`,5);
+}`,6);
     case 'grain':return visualRevision(old,{},`
 vec4 fxVisualRevision(vec2 uv){
  vec4 base=texture(uTex,uv);vec2 p=(uv+u_position-.5)*uSceneResolution;
@@ -454,7 +501,7 @@ vec4 fxRevisedMain(vec2 uv) {
  float gloss=clamp(u_reflectivity*(.38+1.35*fade),0.,1.);
  return vec4(mix(u_tint,reflected,gloss),max(base.a,sum.a/16.));
 }`);
-    case 'depthParallax':return visualRevision(old,{amount:.5,trackMouse:0},`
+    case 'depthParallax':return visualRevision(old,{amount:.5,trackMouse:1},`
 vec4 fxVisualRevision(vec2 uv){return fxBeforeVisualRevision(uv);}`);
     default:return old;
   }

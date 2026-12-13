@@ -16,10 +16,20 @@ export function reviseSpatial(old:FxEffectSpec):FxEffectSpec {
       .replace('fxRotate2(.45)','fxRotate2(u_renderVersion>1.5?.15:.45)');
     if(!strip){
       frag=frag
-        .replace('u_direction*uTime*u_speed','(u_renderVersion>6.5?u_direction*1.16:u_renderVersion>5.5?u_direction*1.40:u_renderVersion>4.5?u_direction*1.22:u_renderVersion>3.5?u_direction.xzy:u_direction)*uTime*u_speed')
-        .replace('u_renderVersion>1.5?2.1:1.','u_renderVersion>6.5?1.45:u_renderVersion>5.5?1.41:u_renderVersion>4.5?1.91:u_renderVersion>3.5?2.41:(u_renderVersion>1.5?2.1:1.)')
-        .replace('u_renderVersion>1.5?mix(.04,.16,u_variation)','u_renderVersion>5.5?mix(.055,.272,u_variation):u_renderVersion>1.5?mix(.04,.16,u_variation)')
+        .replace('u_direction*uTime*u_speed','(u_renderVersion>7.5?u_direction*1.26:u_renderVersion>6.5?u_direction*1.16:u_renderVersion>5.5?u_direction*1.40:u_renderVersion>4.5?u_direction*1.22:u_renderVersion>3.5?u_direction.xzy:u_direction)*uTime*u_speed')
+        .replace('u_renderVersion>1.5?2.1:1.','u_renderVersion>7.5?1.418:u_renderVersion>6.5?1.45:u_renderVersion>5.5?1.41:u_renderVersion>4.5?1.91:u_renderVersion>3.5?2.41:(u_renderVersion>1.5?2.1:1.)')
+        .replace('u_renderVersion>1.5?mix(.04,.16,u_variation)','u_renderVersion>7.5?mix(.069,.295,u_variation):u_renderVersion>5.5?mix(.055,.272,u_variation):u_renderVersion>1.5?mix(.04,.16,u_variation)')
         .replace('u_renderVersion>1.5?.15:.45','u_renderVersion>3.5?0.:(u_renderVersion>1.5?.15:.45)')
+        .replace('float t=0.;bool hit=false;',`float t=0.;bool hit=false;
+        // The undeformed ring lies inside this exact bounding sphere for
+        // every rotation. Reject rays outside it before marching the field.
+        if(u_renderVersion>7.5 && u_shape<.5 && u_repeat<.5 && u_deformAmount==0.){
+          float radius=.55+mix(.069,.295,u_variation)+.15*u_rounding+.005;
+          float b=dot(ro,rd);
+          float det=b*b-dot(ro,ro)+radius*radius;
+          if(det<0.)return u_background>.5?texture(uTex,uv):vec4(0.);
+          t=max(0.,-b-sqrt(det));
+        }`)
         .replace('vec3 surface=u_color',`float glassThickness=0.,internalReflection=0.;
         vec2 reflectedUv=uv;
         vec3 surface=u_color`)
@@ -55,15 +65,26 @@ export function reviseSpatial(old:FxEffectSpec):FxEffectSpec {
               vec2 exitSlope=exitRay.xy/max(.47,-exitRay.z)-rd.xy/max(.47,-rd.z);
               vec2 transmission=(back-pos).xy*u_refraction*.32+exitSlope*.12;
               reflectedUv=uv+(back.xy-pos.xy+bounce.xy*.65)*cameraAspect*u_refraction;
-              vec2 lens=-normal.xy*u_refraction*vec2(.35,.13);
+              vec2 lens=-normal.xy*u_refraction*(u_renderVersion>7.5?vec2(.374,.121):vec2(.35,.13));
               at=uv+(lens+bend*.25+transmission*.10)*cameraAspect;
+              if(u_renderVersion>7.5){
+                // Reduce streaking at grazing angles. Keep the exit bend for
+                // surfaces facing the camera and the reflected rim at the edge.
+                float face=clamp(dot(normal,V),0.,1.);
+                at=uv+(lens+bend*(.17+.11*face)+transmission*.20)*cameraAspect;
+              }
             }
           }
-          vec2 fringe=bend*u_dispersion*(u_renderVersion>6.5?.024:.012);
+          vec2 fringe=bend*u_dispersion*(u_renderVersion>7.5?.014:u_renderVersion>6.5?.024:.012);
           refracted=vec3(texture(uTex,at+fringe).r,texture(uTex,at).g,texture(uTex,at-fringe).b);
           if(u_renderVersion>6.5){
             float facing=max(0.,dot(normal,V));
             float curvedHighlight=exp(-pow((facing-.59)/.19,2.))*smoothstep(.06,.22,glassThickness);
+            if(u_renderVersion>7.5){
+              float width=mix(.095,.215,u_roughness);
+              float highlight=(facing-.61)/width;
+              curvedHighlight=exp(-highlight*highlight)*smoothstep(.06,.25,glassThickness);
+            }
             refracted*=exp(-glassThickness*vec3(.35,.18,.04)*u_refraction);
             refracted=mix(refracted,texture(uTex,reflectedUv).rgb,internalReflection*.14);
             refracted+=u_lightColor*curvedHighlight*u_specular*mix(.07,.33,u_refraction);
@@ -81,16 +102,16 @@ export function reviseSpatial(old:FxEffectSpec):FxEffectSpec {
         }
         vec3 surface=u_color`);
     }
-    const previous=visualRevision({...old,frag},strip?{axis:[198,198,198],behavior:1}:{lightPosition:[.25,.25,-3]},'vec4 fxVisualRevision(vec2 uv){return fxBeforeVisualRevision(uv);}',strip?2:7);
+    const previous=visualRevision({...old,frag},strip?{axis:[198,198,198],behavior:1}:{lightPosition:[.25,.25,-3]},'vec4 fxVisualRevision(vec2 uv){return fxBeforeVisualRevision(uv);}',strip?2:8);
     if(!strip)return previous;
     const originalStrip=nextVisualRevision(previous,stripSurface);
     const legacy=originalStrip.frag
       .replace(/\bfxPriorMain\b/g,'fxStripBeforeV3')
       .replace(/\bfxRevisedMain\b/g,'fxStripV3');
-    return nextVisualRevision({...originalStrip,frag:legacy},polishedStripSurface);
+    return nextVisualRevision({...originalStrip,frag:legacy},polishedStripSurface,undefined,5);
   }
   if(old.id!=='sdf2d')return old;
-  return visualRevision(old,{scale:1,size:[1,1],refraction:.75,curvature:0,dispersion:.5,magnify:0,mix:0,color:'#6619ff',speed:.25},`
+  return visualRevision(old,{scale:1,size:[1,1],refraction:.75,curvature:0,dispersion:.5,magnify:0,mix:0,color:'#6619ff',speed:0},`
 float vsDistance(vec2 p){
  if(u_shape<.5)return length(p)-.5;
  if(u_shape<1.5){vec2 q=abs(p)-.5;return length(max(q,0.))+min(max(q.x,q.y),0.);}
@@ -109,7 +130,8 @@ float vsDistance(vec2 p){
 }
 vec4 fxVisualRevision(vec2 uv){
  vec2 aspect=vec2(uResolution.x/uResolution.y,1.),center=u_position+(fxPointer()-.5)*u_trackMouse;
- mat2 rotation=fxRotate2(radians(u_rotation+u_angle));
+ float turn=radians(u_rotation+u_angle)+(u_renderVersion>2.5?uTime*u_speed:0.);
+ mat2 rotation=fxRotate2(turn);
  vec2 p=rotation*((uv-center)*aspect);
  vec2 mouse=(uv-fxPointer())*aspect;
  p+=mouse*exp(-dot(mouse,mouse)*40.)*u_mouseDistort*(u_distortType>.5?-1.:1.)*.8;
@@ -121,17 +143,19 @@ vec4 fxVisualRevision(vec2 uv){
  vec2 epsilon=vec2(.001,0.);
  vec2 gradient=normalize(vec2(vsDistance(p+epsilon.xy)-vsDistance(p-epsilon.xy),vsDistance(p+epsilon.yx)-vsDistance(p-epsilon.yx))+vec2(.00001));
  float inward=clamp(-d*2.,0.,1.),slope=pow(1.-inward,mix(8.,.5,u_curvature));
- vec2 normal=fxRotate2(-radians(u_rotation+u_angle))*gradient*slope;
+ vec2 normal=fxRotate2(-turn)*gradient*slope;
  vec2 at=center+(uv-center)/(1.+u_magnify*3.)+normal*u_refraction*.12/aspect;
  vec3 color=texture(uTex,at).rgb;
  color.r=texture(uTex,at+normal*u_dispersion*.004/aspect).r;
  color.b=texture(uTex,at-normal*u_dispersion*.004/aspect).b;
  float edge=pow(1.-inward,12.);
  color+=edge*.03+pow(max(0.,dot(normal,normalize(vec2(-1.,1.)))),16.)*edge*.08;
+ if(u_renderVersion>2.5)color*=u_fill;
  color=mix(color,u_color,u_mix);
  float outline=(1.-smoothstep(u_strokeWidth-aa,u_strokeWidth+aa,abs(d)))*step(.00001,u_strokeWidth);
  color=mix(color,u_stroke,outline);
  vec4 base=u_background>.5?texture(uTex,uv):vec4(0.);
+ if(u_renderVersion>2.5&&u_background<.5)return vec4(color,mask);
  return vec4(mix(base.rgb,color,mask),max(base.a,mask));
-}`);
+}`,3);
 }

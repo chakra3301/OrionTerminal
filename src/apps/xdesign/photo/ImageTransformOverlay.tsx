@@ -25,7 +25,7 @@ export function ImageTransformOverlay({document,layer,zoom,untilShown,autoSelect
   useEffect(()=>{
     const key=(event:KeyboardEvent)=>{
       setCmd(event.metaKey||event.ctrlKey);
-      const open=useFreeTransform.getState().session;if(!open||event.defaultPrevented)return;
+      const open=useFreeTransform.getState().session;if(!open||event.defaultPrevented||event.isComposing)return;
       if(event.key==="Escape"){event.preventDefault();event.stopPropagation();drag.current=null;discardFreeTransform();}
       else if(event.key==="Enter"&&!editable(event.target)&&!(event.target instanceof HTMLButtonElement)){event.preventDefault();event.stopPropagation();drag.current=null;commitFreeTransform(shownRef.current)?.catch(()=>{});}
     };
@@ -40,6 +40,8 @@ export function ImageTransformOverlay({document,layer,zoom,untilShown,autoSelect
     if(event.button!==0||busy||drag.current)return;
     const live=useFreeTransform.getState().session,fresh=!live;if(fresh&&!beginFreeTransform(document,layer,viewKey)||live&&(live.documentId!==document.id||live.layerId!==layer.id))return;
     event.preventDefault();event.stopPropagation();
+    // A handle takes the keyboard from the Move button so Enter applies this transform.
+    svg.current?.focus({preventScroll:true});
     const open=useFreeTransform.getState().session!,initial=open.settings,start=corners;
     // Edit ▸ Transform entries fix what a handle does; Free Transform leaves it to the modifier keys.
     let resolved:Drag["kind"]=kind==="move"&&open.quad?"distort":kind;
@@ -111,7 +113,7 @@ export function ImageTransformOverlay({document,layer,zoom,untilShown,autoSelect
   const passThrough=!session&&!held&&autoSelect!==cmd;
   const shown=changed?preview.url:held?.preview;
   return <>{shown&&<img className="xd-photo-main-transform-preview" src={shown} alt="Unapplied layer transform"/>}
-    <svg ref={svg} className="xd-photo-main-transform" data-pending={session?"":undefined} viewBox={`0 0 ${document.width} ${document.height}`} aria-label="Layer transform handles" onPointerMove={event=>moved(event)} onPointerUp={finish} onPointerCancel={abort} onLostPointerCapture={abort}>
+    <svg ref={svg} tabIndex={-1} className="xd-photo-main-transform" data-pending={session?"":undefined} viewBox={`0 0 ${document.width} ${document.height}`} aria-label="Layer transform handles" onPointerMove={event=>moved(event)} onPointerUp={finish} onPointerCancel={abort} onLostPointerCapture={abort}>
       <polygon role="button" tabIndex={0} aria-disabled={busy} aria-label="Move selected image layer" points={corners.map(p=>p.join(",")).join(" ")} vectorEffect="non-scaling-stroke" style={passThrough?{pointerEvents:"none"}:undefined} onPointerDown={event=>begin(event,"move")} onDoubleClick={()=>{if(session&&!busy)commitFreeTransform(untilShown)?.catch(()=>{});}} onKeyDown={event=>keyTransform(event,"move")}/>
       {!quad&&(mode==="free"||mode==="rotate")&&CORNERS.map(([hx,hy])=>{const p=transformHandle(bounds,visible,hx,hy),length=Math.hypot(p[0]-visible.x,p[1]-visible.y)||1,outward=11/zoom;
         return <circle key={`${hx}${hy}`} className="xd-photo-rotate-zone" cx={p[0]+(p[0]-visible.x)/length*outward} cy={p[1]+(p[1]-visible.y)/length*outward} r={13/zoom} aria-label={`Rotate image layer ${hy<0?"top":"bottom"} ${hx<0?"left":"right"}`} onPointerDown={event=>begin(event,"rotate")}/>;})}

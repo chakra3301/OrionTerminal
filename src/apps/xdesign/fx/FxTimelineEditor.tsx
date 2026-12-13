@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Diamond, Pause, Play, Trash2 } from "lucide-react";
+import { useWindowVisible } from "@/shell/WindowOcclusionContext";
 import { useFxStore } from "./fxStore";
 import { fxLayerEffect } from "./fxRegistry";
 import { FxEventTimeline } from "./FxEventTracks";
@@ -10,18 +11,38 @@ export function FxTimelineEditor({ clock, defaultExpanded = true }: { clock: { t
   const scene = useFxStore(s => s.scene);
   const playing = useFxStore(s => s.playing);
   const scrub = useFxStore(s => s.scrubTime);
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const panel = useRef<HTMLElement>(null);
+  const [expansion, setExpanded] = useState<boolean | null>(null);
+  const [short, setShort] = useState(false);
+  const expanded = expansion ?? (defaultExpanded && !short);
+  useLayoutEffect(() => {
+    const stage = panel.current?.parentElement;
+    if (!stage || expansion !== null || !defaultExpanded || typeof ResizeObserver === "undefined") return;
+    const measure = () => { if (stage.clientHeight) setShort(stage.clientHeight < 650); };
+    const observer = new ResizeObserver(measure);
+    measure();
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [defaultExpanded, expansion]);
   const [now, setNow] = useState(0);
   const [selected, setSelected] = useState<SelectedKey | null>(null);
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef<SelectedKey | null>(null);
-  useEffect(() => { const id = setInterval(() => setNow(clock.time % scene.duration), 80); return () => clearInterval(id); }, [clock, scene.duration]);
+  const visible = useWindowVisible();
+  useEffect(() => {
+    if (!visible || scrub !== null) return;
+    const tick = () => setNow(clock.time % scene.duration);
+    tick();
+    if (!playing) return;
+    const id = setInterval(tick, 80);
+    return () => clearInterval(id);
+  }, [clock, scene.duration, visible, scrub, playing]);
   useEffect(() => () => useFxStore.getState().endGesture(), []);
   const time = scrub ?? now;
   const percent = Math.min(100, Math.max(0, time / scene.duration * 100));
-  const tracks = scene.layers.flatMap(layer => Object.entries(layer.keyframes ?? {}).map(([key, keys]) => ({
+  const tracks = useMemo(() => scene.layers.flatMap(layer => Object.entries(layer.keyframes ?? {}).map(([key, keys]) => ({
     layer, key, keys, spec: fxLayerEffect(layer)?.params.find(p => p.key === key),
-  })));
+  }))), [scene.layers]);
   const selectedTrack = tracks.find(track => track.layer.id === selected?.id && track.key === selected.key);
   const keyIndex = selectedTrack?.keys.findIndex(k => Math.abs(k.t - selected!.t) < 0.00001) ?? -1;
   const keyframe = selectedTrack?.keys[keyIndex];
@@ -38,7 +59,7 @@ export function FxTimelineEditor({ clock, defaultExpanded = true }: { clock: { t
     if (selected && keyIndex >= 0) useFxStore.getState().removeKeyframe(selected.id, selected.key, keyIndex);
     setSelected(null);
   };
-  return <section className="xd-fx-sequencer" aria-label="Animation timeline">
+  return <section ref={panel} className="xd-fx-sequencer" aria-label="Animation timeline">
     <header className="xd-fx-sequencer-head">
       <button type="button" className="xd-fx-timeline-toggle" aria-label={expanded ? "Collapse timeline" : "Expand timeline"} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />} Timeline</button>
       <button type="button" className="xd-fx-timeline-play" aria-label={playing ? "Pause animation" : "Play animation"} title={playing ? "Pause animation" : "Play animation"} onClick={() => useFxStore.getState().setPlaying(!playing)}>{playing ? <Pause size={13} /> : <Play size={13} />}</button>

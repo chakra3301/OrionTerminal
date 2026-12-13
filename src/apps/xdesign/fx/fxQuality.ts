@@ -4,9 +4,10 @@ import type {FxScene} from './fxModel';
 export function fxWorkPixelBudget(scene:FxScene):number {
  let depth=0,extra=0;
  const byId=new Map(scene.layers.map(l=>[l.id,l]));
+ const targets=new Set(scene.layers.map(layer=>layer.targetLayerId));
  for(const layer of scene.layers){
   let p:typeof layer|undefined=layer,d=0;const seen=new Set<string>();
-  while(p&&!seen.has(p.id)){seen.add(p.id);if(p.effectId==='group'||p.placement||(p.effectId==='lightTrail'&&Number(p.params.renderVersion??1)>1.5)||scene.layers.some(l=>l.targetLayerId===p!.id))d++;p=byId.get(p.parentId??'');}depth=Math.max(depth,d);
+  while(p&&!seen.has(p.id)){seen.add(p.id);if(p.effectId==='group'||p.placement||(p.effectId==='lightTrail'&&Number(p.params.renderVersion??1)>1.5)||targets.has(p.id))d++;p=byId.get(p.parentId??'');}depth=Math.max(depth,d);
   if(layer.effectId==='custom')try{const config=JSON.parse(String(layer.params.shaderConfig||'{}'));for(const pass of config.passes??[])extra+=Math.max(.0625,Math.min(1,Number(pass.resolution)||1)**2)*(pass.previousFrame?3:1);}catch{extra++;}
   if(['feedback','feedbackV2','lightTrail','motionBlur','mouseTrail'].includes(layer.effectId)||layer.params.$previousFrame)extra+=2;
  }

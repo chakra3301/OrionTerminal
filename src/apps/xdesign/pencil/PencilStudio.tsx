@@ -8,6 +8,7 @@ import { ipc } from "@/lib/ipc";
 import { downloadFile } from "../exportXD";
 import { openPencilSession, usePencilWorkspace, initializeCanvasKit, exportPencil, executeDesignToolAsync, designTools, placePencilVideo, type PencilExportFormat } from "./runtime";
 import { mountPencilCanvas } from "./CanvasHost";
+import { chooseDesignTool, escapeDesign, nudgeDelta, penKey } from "./designInput";
 import { usePhotoWorkspace } from "../photo/runtime";
 import "./pencil.css";
 import "./figma.css";
@@ -29,7 +30,7 @@ import { InspectorSection, PanelResize, useEditorPanels } from "../EditorChrome"
 import { DESIGN_TOOL_GROUPS } from "../editorTools";
 import { RoomImageControls } from './RoomImageControls';
 import { SelectionProperties } from "./SelectionProperties";
-import { zoomAroundCenter, zoomToFitPage, zoomToFitSelection } from "./viewportZoom";
+import { useStudioViewport, ViewportPercent, ViewportOverlays } from "./studioViewport";
 import { PrototypePanel } from "./PrototypePanel";
 import { useRailIntent } from "../railIntentStore";
 import { CanvasPreviewContext } from './CanvasPreviewContext';
@@ -62,7 +63,8 @@ function Actions({close}:{close:()=>void}) {
   </form></div>;
 }
 import { InfinityBar, InfinityInstances, InfinityBoardProperties, InfinitySurface, type InfinityActions } from "../infinity/InfinityWorkspace";
-import { useInfinity } from "../infinity/runtime";
+import { commitBoardLayout, editInfinityHere, infinityHistory, useInfinity } from "../infinity/runtime";
+import { dragBoardRect } from "../infinity/model";
 const NAV_WIDTH = 52;
 export function PencilStudio({infinity}:{infinity?:InfinityActions}) {
   const inlineEditor=useInfinity(s=>s.editId);
@@ -71,7 +73,7 @@ export function PencilStudio({infinity}:{infinity?:InfinityActions}) {
   const readOnly=usePencilWorkspace(s=>s.readOnly);
   const editor=usePencilWorkspace(s=>s.editor);usePencilWorkspace(s=>s.version);const error=usePencilWorkspace(s=>s.error);const busy=usePencilWorkspace(s=>s.busy);
   const initial=useRef(useXDesign.getState().pencilDocument!);
-  const panels=useEditorPanels();
+  const panels=useEditorPanels("design");
   const view=useCanvasView();
   const [exportFormat,setExportFormat]=useState<PencilExportFormat>("PNG");const [exportScale,setExportScale]=useState(1);
   const [rightTab,setRightTab]=useState<"design"|"prototype"|"comments">("design");
@@ -103,14 +105,15 @@ export function PencilStudio({infinity}:{infinity?:InfinityActions}) {
   },[]);
   const selected=editor?.getSelectedNodes()[0];
   const report=(error:unknown)=>usePencilWorkspace.setState({error:String(error)});
+  const exportScope = exportFormat === "FIG" ? "file" : editor?.state.selectedIds.size ? "selection" : "page";
+  const rasterExport = exportFormat === "PNG" || exportFormat === "JPG" || exportFormat === "WEBP";
   const exportFile=async(format:PencilExportFormat)=>{try{const bytes=await exportPencil(format,exportScale);const extension=format==="REACT"?"tsx":format.toLowerCase();const name=`${editor?.state.documentName||"design"}.${extension}`;if(isTauri()){const path=await save({defaultPath:name,filters:[{name:format,extensions:[extension]}]});if(path)await ipc.xdesignSaveBytes(path,Array.from(bytes));}else downloadFile(name,new Blob([new Uint8Array(bytes).buffer]));}catch(error){report(error);}};
-  const zoom=Math.round((editor?.state.zoom??1)*100);
-  const viewSize=()=>({width:element.current?.clientWidth??0,height:element.current?.clientHeight??0});
-  const zoomTo=(level:number)=>{if(editor)zoomAroundCenter(editor,level,viewSize());},zoomBy=(factor:number)=>{if(editor)zoomTo(editor.state.zoom*factor);};
-  const fitPage=()=>{if(editor)zoomToFitPage(editor,viewSize());},fitSelection=()=>{if(editor)zoomToFitSelection(editor,viewSize());};
+  const instanceSelected = useInfinity(s => Boolean(infinity && s.selectedId));
+  const { zoomTo, fitPage, fitSelection, revealBoard } = useStudioViewport(editor, element, !!infinity, view.rulers, panels);
+  const zoomBy = (factor: number) => { if (editor) zoomTo(editor.state.zoom * factor); };
   const zoomItems=():MenuEntry[]=>[
     {label:"Zoom in",hint:"⌘+",onSelect:()=>zoomBy(2)},{label:"Zoom out",hint:"⌘−",onSelect:()=>zoomBy(.5)},
-    {label:"Zoom to fit",hint:"⇧1",onSelect:fitPage},{label:"Zoom to selection",hint:"⇧2",disabled:!editor?.state.selectedIds.size,onSelect:fitSelection},
+    {label:"Zoom to fit",hint:"⇧1",onSelect:fitPage},{label:"Zoom to selection",hint:"⇧2",disabled:!editor?.state.selectedIds.size&&!instanceSelected,onSelect:fitSelection},
     {label:"Zoom to 50%",onSelect:()=>zoomTo(.5)},{label:"Zoom to 100%",hint:"⇧0",onSelect:()=>zoomTo(1)},{label:"Zoom to 200%",onSelect:()=>zoomTo(2)},
     "separator",
     {label:"Rulers",hint:"⇧R",checked:view.rulers,onSelect:()=>view.toggle("rulers")},{label:"Canvas grid",checked:view.grid,onSelect:()=>view.toggle("grid")},
@@ -120,13 +123,20 @@ export function PencilStudio({infinity}:{infinity?:InfinityActions}) {
   const canPresent=!!editor&&!busy&&prototypeScreens(editor.graph,editor.state.currentPageId).length>0;
   const fileName=projectName??(editor?.state.documentName||"Untitled");
   const openComments=()=>{if(rightTab==='comments'&&panels.right){setRightTab('design');comments.cancel();return;}setRightTab('comments');setDevMode(false);if(!panels.right)panels.toggle('right');};
+  const chooseTool = (tool: Tool) => {
+    if (!editor || readOnly) return;
+    comments.cancel();
+    chooseDesignTool(editor, tool);
+    if(infinity && tool!=="SELECT" && tool!=="HAND")useInfinity.setState({selectedId:null});
+    element.current?.querySelector("canvas")?.focus({preventScroll:true});
+  };
   const fileMenu=():MenuEntry[]=>[
     {label:"Back to files",onSelect:()=>void useXDProjects.getState().goHome().catch(()=>{})},
     {label:"Rename",disabled:!projectId,onSelect:()=>setRenamingFile(true)},
     "separator",
     {label:"Present",disabled:!canPresent,onSelect:()=>setPresent(true)},
     {label:"Share",disabled:!editor||busy,onSelect:share},
-    {label:`Export ${editor?.state.selectedIds.size?"selection":"page"} as ${exportFormat}`,disabled:!editor||busy,onSelect:()=>void exportFile(exportFormat)},
+    {label:`Export ${exportScope} as ${exportFormat}`,disabled:!editor||busy,onSelect:()=>void exportFile(exportFormat)},
     "separator",
     {label:"Design actions…",disabled:!editor||readOnly,onSelect:()=>setActions(true)},
     {label:"Scripts…",disabled:!editor||busy||readOnly,onSelect:()=>setScripts(true)},
@@ -134,13 +144,18 @@ export function PencilStudio({infinity}:{infinity?:InfinityActions}) {
     {label:"Resources…",disabled:!editor||busy||readOnly,onSelect:()=>setResources(true)},
     {label:"Import video…",disabled:!editor||busy||readOnly,onSelect:()=>videoInput.current?.click()},
     "separator",
-    {label:panels.left&&panels.right?"Hide UI":"Show UI",hint:"⌘\\",onSelect:()=>toggleUi()},
+    {label:(panels.overlay?panels.left||panels.right:panels.left&&panels.right)?"Hide UI":"Show UI",hint:"⌘\\",onSelect:()=>toggleUi()},
   ];
-  const toggleUi=()=>{const show=!(panels.left&&panels.right);if(panels.left!==show)panels.toggle('left');if(panels.right!==show)panels.toggle('right');};
+  const toggleUi=()=>{
+    if(panels.overlay){panels.toggle(panels.left?"left":"right");return;}
+    const show=!(panels.left&&panels.right);
+    if(panels.left!==show)panels.toggle("left");
+    if(panels.right!==show)panels.toggle("right");
+  };
   const avatar=<span className="xd-figma-avatar" title={user??"You"} aria-hidden>{(user??"You").trim().charAt(0).toUpperCase()}</span>;
   const shareButton=<button type="button" className="xd-figma-share" disabled={!editor||busy} onClick={share}>{shareLabel}</button>;
-  const zoomMenu=<Popover className="xd-figma-zoom" label="Zoom and view options" title="Zoom/view options" text={<>{zoom}%<ChevronDown size={11}/></>} align="end" disabled={!editor} items={zoomItems}/>;
-  return <CanvasPreviewContext.Provider value={element.current?.parentElement??null}><section className="xd-pencil xd-figma" tabIndex={-1} aria-label={infinity?"Infinity design workspace":"Design workspace"} data-xdesign-suspended={!!infinity&&!!inlineEditor} aria-busy={busy} onPaste={e=>{if((infinity&&inlineEditor)||isDesignDialogOpen()||(e.target as HTMLElement).closest("input,textarea,select")||!editor||busy||readOnly)return;e.preventDefault();void pastePencilData(editor,{html:e.clipboardData.getData("text/html"),text:e.clipboardData.getData("text/plain"),files:Array.from(e.clipboardData.files)}).catch(report);}} onKeyDown={e=>{
+  const zoomMenu=<Popover className="xd-figma-zoom" label="Zoom and view options" title="Zoom/view options" text={<><ViewportPercent editor={editor}/><ChevronDown size={11}/></>} align="end" disabled={!editor} items={zoomItems}/>;
+  return <CanvasPreviewContext.Provider value={element.current?.parentElement??null}><section className="xd-pencil xd-figma" tabIndex={-1} aria-label={infinity?"Infinity design workspace":"Design workspace"} data-xdesign-suspended={!!infinity&&!!inlineEditor} inert={!!infinity&&!!inlineEditor} aria-busy={busy} onPaste={e=>{if((infinity&&inlineEditor)||isDesignDialogOpen()||(e.target as HTMLElement).closest("input,textarea,select")||!editor||busy||readOnly)return;e.preventDefault();void pastePencilData(editor,{html:e.clipboardData.getData("text/html"),text:e.clipboardData.getData("text/plain"),files:Array.from(e.clipboardData.files)}).catch(report);}} onKeyDown={e=>{
     if((infinity&&inlineEditor)||isDesignDialogOpen())return;
     if(e.nativeEvent.isComposing||(e.target as HTMLElement).closest("input,textarea,select,[contenteditable=true]")||!editor||busy||usePhotoWorkspace.getState().shapeId)return;
     if((e.metaKey||e.ctrlKey)&&e.key==='\\'){e.preventDefault();e.stopPropagation();toggleUi();return;}
@@ -148,14 +163,59 @@ export function PencilStudio({infinity}:{infinity?:InfinityActions}) {
     if(e.shiftKey&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&['KeyR','Digit0','Digit1','Digit2'].includes(e.code)){e.preventDefault();e.stopPropagation();if(e.code==='KeyR')view.toggle('rulers');else if(e.code==='Digit0')zoomTo(1);else if(e.code==='Digit1')fitPage();else fitSelection();return;}
     if(!e.metaKey&&!e.ctrlKey&&e.code==='KeyC'){e.preventDefault();e.stopPropagation();comments.toggle();return;}
     if(e.key==='Escape'&&comments.mode){e.preventDefault();e.stopPropagation();comments.cancel();return;}
-    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.stopPropagation();performCanvasHistory(editor,roomSession,e.shiftKey?'redo':'undo');return;}
+    if (!readOnly && !comments.mode && !e.ctrlKey && !e.metaKey && !e.altKey &&
+        !(e.target as HTMLElement).closest("button[role=menuitem]") && penKey(editor,e.key)) {
+      e.preventDefault();e.stopPropagation();return;
+    }
+    const boardId = infinity && useInfinity.getState().selectedId;
+    const board = boardId && useXDesign.getState().infinity?.boards.find(b => b.id === boardId);
+    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){
+      e.preventDefault();e.stopPropagation();
+      if(readOnly)return;
+      if(editor.state.penState){
+        if(!e.shiftKey)penKey(editor,"Backspace");
+        return;
+      }
+      if(infinity && (board || (e.target as HTMLElement).closest(".xd-infinity-surface,.xd-infinity-bar,.xd-infinity-instances,.xd-infinity-properties"))){
+        try{infinityHistory(e.shiftKey);}catch(error){report(error);}
+      } else {
+        editor.flushNudge();
+        performCanvasHistory(editor,roomSession,e.shiftKey?'redo':'undo');
+      }
+      return;
+    }
+    if(board && !comments.mode && !e.ctrlKey && !e.metaKey && !e.altKey){
+      if(e.key==="Escape"){e.preventDefault();e.stopPropagation();useInfinity.setState({selectedId:null});return;}
+      if(!readOnly && e.key==="Enter" && !(e.target as HTMLElement).closest("button")){
+        e.preventDefault();e.stopPropagation();
+        if(!e.repeat)void editInfinityHere(board.id).catch(report);
+        return;
+      }
+    }
+    if(!comments.mode && !e.altKey && !e.ctrlKey && !e.metaKey){
+      if(e.key==="Escape"){
+        e.preventDefault();e.stopPropagation();escapeDesign(editor);return;
+      }
+      const delta=nudgeDelta(e.key,e.shiftKey);
+      if(!readOnly && delta && !editor.state.penState && !editor.state.editingTextId && !editor.state.nodeEditState && (board || editor.state.selectedIds.size)){
+        e.preventDefault();e.stopPropagation();
+        if(board)commitBoardLayout(board,dragBoardRect(board,delta.dx,delta.dy,false,false));
+        else editor.nudgeSelected(delta.dx,delta.dy);
+        return;
+      }
+    }
     if(e.metaKey&&e.altKey&&!e.ctrlKey&&!e.shiftKey&&e.code==='KeyO'){e.preventDefault();e.stopPropagation();setLibraries(true);return;}
     if(readOnly){if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="c"){e.preventDefault();void copyPencilSelection(editor).catch(report);}if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="a"){e.preventDefault();editor.selectAll();}return;}
     if((e.metaKey||e.ctrlKey)&&!e.altKey&&e.key.toLowerCase()==="v"){e.stopPropagation();if(!e.repeat)catchPaste(e.currentTarget,data=>{if(data)void pastePencilData(editor,{html:data.getData("text/html"),text:data.getData("text/plain"),files:Array.from(data.files)}).catch(report);},()=>{});return;}
     if(e.metaKey||e.ctrlKey){if(["c","x"].includes(e.key.toLowerCase())){e.preventDefault();void copyPencilSelection(editor,e.key.toLowerCase()==="x").catch(report);}if(e.key.toLowerCase()==="g"){e.preventDefault();if(e.shiftKey)editor.ungroupSelected();else editor.groupSelected();}if(e.key.toLowerCase()==="d"){e.preventDefault();editor.duplicateSelected();}if(e.key.toLowerCase()==="a"){e.preventDefault();editor.selectAll();}return;}
-    const tool=TOOL_SHORTCUTS[e.code];if(tool){comments.cancel();editor.setTool(tool);e.preventDefault();}if((e.key==="Delete"||e.key==="Backspace")&&!comments.mode){e.preventDefault();editor.deleteSelected();}
+    if(e.altKey)return;
+    const tool=TOOL_SHORTCUTS[e.code];
+    if(tool){e.preventDefault();e.stopPropagation();if(!e.repeat)chooseTool(tool);return;}
+    if((e.key==="Delete"||e.key==="Backspace")&&!comments.mode&&!board){
+      e.preventDefault();editor.flushNudge();editor.deleteSelected();
+    }
   }}>
-    {infinity&&<InfinityBar actions={infinity}/>}
+    {infinity&&<InfinityBar actions={infinity} onFit={fitPage}/>}
     <div ref={panels.body} className="xd-pencil-body xd-editor-body xd-figma-body" data-overlay={panels.overlay} inert={busy}>
       <aside id={panels.leftId} className="xd-pencil-layers xd-editor-panel xd-editor-panel-left xd-figma-left" aria-label="Layers and assets" hidden={!panels.left} style={{width:panels.leftWidth+NAV_WIDTH}}>
         <nav className="xd-figma-nav" aria-label="Sidebar">
@@ -172,19 +232,28 @@ export function PencilStudio({infinity}:{infinity?:InfinityActions}) {
             <button type="button" className="xd-figma-icon" aria-label="Hide layers panel" title="Hide sidebar" aria-expanded aria-controls={panels.leftId} onClick={()=>panels.toggle('left')}><PanelLeft size={15}/></button>
           </header>
           <div className="xd-editor-panel-scroll xd-figma-sidebar-scroll">
-            {infinity&&editor&&<InfinityInstances editor={editor}/>}
+            {infinity&&editor&&<InfinityInstances editor={editor} reveal={revealBoard}/>}
             {editor&&<PageList editor={editor} readOnly={readOnly} report={report}/>}
                <section className="xd-figma-section xd-figma-layers-section"><header><span className="xd-figma-section-title">Layers</span></header>
-                 {editor&&(editor.getLayerTree().length?<LayerTree editor={editor} readOnly={readOnly}/>:<div className="xd-editor-empty"><strong>Your canvas is ready</strong><p>Add a frame, draw a shape, or drop an image to begin.</p></div>)}
+                 {editor&&(editor.graph.getNode(editor.state.currentPageId)?.childIds.some(id=>!editor.graph.getNode(id)?.internalOnly)?<LayerTree editor={editor} readOnly={readOnly}/>:<div className="xd-editor-empty"><strong>Your canvas is ready</strong><p>Add a frame, draw a shape, or drop an image to begin.</p></div>)}
                </section>
           </div>
         </div>
         <PanelResize side="left" panels={panels}/>
       </aside>
-      <div className="xd-pencil-canvas-wrap xd-figma-canvas"><div ref={element} className="xd-pencil-canvas" onPointerDown={()=>{if(infinity)useInfinity.setState({selectedId:null});}}/>{infinity&&editor&&<InfinitySurface editor={editor}/>}{editor&&<><PresenceCanvas editor={editor} presence={roomState?.presence??null}/><CommentCanvas editor={editor} control={comments} visible={rightTab==='comments'&&panels.right}/>{!inlineEditor&&<DesignBuildPreview projectId={projectId} pageId={editor.state.currentPageId} editor={editor} view={{x:editor.state.panX,y:editor.state.panY,zoom:editor.state.zoom}}/>}</>} {loading&&<div className="xd-pencil-loading" role="status">Loading design canvas…</div>}
+      <div className="xd-pencil-canvas-wrap xd-figma-canvas">
+        <div ref={element} className="xd-pencil-canvas" onPointerDown={()=>{if(infinity)useInfinity.setState({selectedId:null});}}/>
+        {editor&&<ViewportOverlays editor={editor}>{()=><>
+          {infinity&&<InfinitySurface editor={editor}/>}
+          <PresenceCanvas editor={editor} presence={roomState?.presence??null}/>
+          <CommentCanvas editor={editor} control={comments} visible={rightTab==='comments'&&panels.right}/>
+          {!inlineEditor&&<DesignBuildPreview projectId={projectId} pageId={editor.state.currentPageId} editor={editor}
+            view={{x:editor.state.panX,y:editor.state.panY,zoom:editor.state.zoom}}/>}
+        </>}</ViewportOverlays>}
+        {loading&&<div className="xd-pencil-loading" role="status">Loading design canvas…</div>}
         {!panels.left&&<div className="xd-figma-mini xd-figma-mini-left"><strong title={fileName}>{fileName}</strong><button type="button" className="xd-figma-icon" aria-label="Show layers panel" title="Show sidebar" aria-expanded={false} aria-controls={panels.leftId} onClick={()=>panels.toggle('left')}><PanelLeft size={15}/></button></div>}
         {!panels.right&&<div className="xd-figma-mini xd-figma-mini-right">{avatar}{shareButton}{zoomMenu}<button type="button" className="xd-figma-icon" aria-label="Show properties panel" title="Show properties" aria-expanded={false} aria-controls={panels.rightId} onClick={()=>panels.toggle('right')}><PanelRight size={15}/></button></div>}
-        <FigmaToolbar groups={TOOL_GROUPS} active={editor?.state.activeTool??"SELECT"} disabled={!editor||readOnly} select={tool=>{comments.cancel();editor?.setTool(tool as Tool);}}
+        <FigmaToolbar groups={TOOL_GROUPS} editor={editor} disabled={!editor||readOnly} select={tool=>chooseTool(tool as Tool)}
           comments={{pressed:rightTab==='comments'&&panels.right,disabled:!editor||busy,toggle:openComments}}
           extra={<button type="button" className="xd-figma-tool" aria-label="Actions" title="Actions — design partner (⌘L)" onClick={()=>useRailIntent.getState().request("open")}><Sparkle size={18}/></button>}
           devMode={{pressed:devMode,toggle:()=>{setDevMode(value=>!value);if(!panels.right)panels.toggle('right');}}}/>
@@ -194,7 +263,7 @@ export function PencilStudio({infinity}:{infinity?:InfinityActions}) {
         <header className="xd-figma-right-head">
           {avatar}
           {editor&&roomSession&&roomState?.presence&&<PresenceControls editor={editor} room={roomSession} presence={roomState.presence} busy={busy} report={error=>usePencilWorkspace.setState({error})}/>}
-          <CanvasHistoryControls editor={editor} room={roomSession} state={roomState} readOnly={readOnly}/>
+          {!instanceSelected&&<CanvasHistoryControls editor={editor} room={roomSession} state={roomState} readOnly={readOnly}/>}
           <span className="xd-figma-spacer"/>
           <button type="button" className="xd-figma-icon" aria-label="Present" title="Present prototype" disabled={!canPresent} onClick={()=>setPresent(true)}><Play size={15}/></button>
           {shareButton}
@@ -209,12 +278,21 @@ export function PencilStudio({infinity}:{infinity?:InfinityActions}) {
           rightTab==='comments'?editor&&<CommentsPanel editor={editor} control={comments}/>:
           rightTab==='prototype'?<div className="xd-figma-prototype"><fieldset className="xd-pencil-edit-fields" disabled={readOnly}>{selected&&editor&&!isLibraryDefinition(editor.graph,selected)?<PrototypePanel key={selected.id} node={selected}/>:<div className="xd-editor-empty"><strong>Prototype</strong><p>Select a frame or layer to add interactions.</p></div>}</fieldset>
             <InspectorSection title="Flows" defaultOpen>{editor&&prototypeScreens(editor.graph,editor.state.currentPageId).length?<button type="button" className="xd-figma-flow" disabled={!canPresent} onClick={()=>setPresent(true)}><Play size={13}/>{prototypeScreens(editor.graph,editor.state.currentPageId)[0]!.name}</button>:<p>No screens on this page yet.</p>}</InspectorSection></div>:<>
-          {infinity&&<InfinityBoardProperties/>}
+          {infinity&&<fieldset className="xd-pencil-edit-fields" disabled={readOnly}><InfinityBoardProperties/></fieldset>}
           <fieldset className="xd-pencil-edit-fields" disabled={readOnly}>{selected&&<SelectionProperties key={selected.id} node={selected}/>}
           {editor&&!selected&&<div className="xd-pencil-document-controls"><GuidesPanel/></div>}
           {editor&&<div className="xd-pencil-document-controls"><VariablesPanel node={selected&&!isLibraryDefinition(editor.graph,selected)?selected:undefined}/></div>}</fieldset>
           {roomSession&&roomState&&<RoomImageControls room={roomSession} state={roomState} node={selected}/>}
-          <InspectorSection title="Export" defaultOpen={!!selected}><select aria-label="Export format" value={exportFormat} onChange={event=>setExportFormat(event.target.value as PencilExportFormat)}>{(["FIG","SVG","PNG","JPG","WEBP","PDF","PPTX","JSX","REACT"] as const).map(format=><option key={format}>{format}</option>)}</select><label>Scale<select aria-label="Export scale" value={exportScale} onChange={event=>setExportScale(Number(event.target.value))}>{[.5,1,2,3,4].map(value=><option key={value} value={value}>{value}×</option>)}</select></label><button disabled={!editor||busy} onClick={()=>void exportFile(exportFormat)}>Export {editor?.state.selectedIds.size?"selection":"page"}</button></InspectorSection>
+          <InspectorSection title="Export" defaultOpen={!!selected}>
+            <select aria-label="Export format" value={exportFormat} onChange={event=>setExportFormat(event.target.value as PencilExportFormat)}>
+              {(["FIG","SVG","PNG","JPG","WEBP","PDF","PPTX","JSX","REACT"] as const).map(format=><option key={format}>{format}</option>)}
+            </select>
+            {rasterExport && <label>Scale<select aria-label="Export scale" value={exportScale} onChange={event=>setExportScale(Number(event.target.value))}>
+              {[.5,1,2,3,4].map(value=><option key={value} value={value}>{value}×</option>)}
+            </select></label>}
+            {exportFormat === "FIG" && <p>FIG includes all pages in this file.</p>}
+            <button disabled={!editor||busy} onClick={()=>void exportFile(exportFormat)}>Export {exportScope}</button>
+          </InspectorSection>
         </>}</div><PanelResize side="right" panels={panels}/>
       </aside>
     </div>

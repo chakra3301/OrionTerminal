@@ -15,7 +15,7 @@ import { useCanvasView } from "./canvasView";
 export function mountPencilCanvas(element:HTMLElement,editor:Editor,onReady:()=>void,onError:(error:unknown)=>void) {
   const available=()=>!element.closest('[data-xdesign-suspended="true"]')&&!isDesignDialogOpen()&&!usePhotoWorkspace.getState().shapeId&&!usePhotoWorkspace.getState().busy&&!usePencilWorkspace.getState().busy;
   const enabled=()=>available()&&!usePencilWorkspace.getState().readOnly;
-  const removeViewerInput=installViewerInput(element,editor,()=>available()&&usePencilWorkspace.getState().readOnly);
+  const removeViewerInput=installViewerInput(element,editor,()=>available()&&usePencilWorkspace.getState().readOnly,enabled);
   const restoreGrid=installCanvasGrid(editor,element,()=>useCanvasView.getState().grid);
   const stopView=useCanvasView.subscribe(()=>editor.requestRender());
   const dropVideo=(event:DragEvent)=>{

@@ -35,6 +35,10 @@ export function GradientStopsOverlay({ width, height, zoom, fill, layer, disable
     if (!done) { setEdit(current.target.kind === "line" ? null : next); return; }
     drag.current = null; run(next);
   };
+  const cancelDrag = (event: PointerEvent<SVGSVGElement>) => {
+    if (drag.current?.pointer !== event.pointerId) return;
+    drag.current = null; setEdit(null);
+  };
   const pick = (event: MouseEvent<SVGElement>) => {
     event.preventDefault();
     const target = disabled || committing.current ? null : stopTarget(widget, at(event), radius);
@@ -42,7 +46,7 @@ export function GradientStopsOverlay({ width, height, zoom, fill, layer, disable
   };
   const picked = picking && widget.stops[picking.index], [x1, y1] = linePoint(widget, widget.reverse ? 1 : 0), [x2, y2] = linePoint(widget, widget.reverse ? 0 : 1);
   return <>
-    <svg ref={svg} className="xd-photo-gradient-stops" viewBox={`0 0 ${width} ${height}`} aria-label="Gradient stops" onPointerMove={event => step(event, false)} onPointerUp={event => step(event, true)} onPointerCancel={() => { drag.current = null; setEdit(null); }}>
+    <svg ref={svg} className="xd-photo-gradient-stops" viewBox={`0 0 ${width} ${height}`} aria-label="Gradient stops" onPointerMove={event => step(event, false)} onPointerUp={event => step(event, true)} onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}>
       <line className="xd-photo-gradient-hit" x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={2 * radius} role="button" aria-label="Gradient line" aria-disabled={disabled || undefined} onPointerDown={begin} onDoubleClick={pick} onContextMenu={pick}/>
       <line className="xd-photo-gradient-line" x1={x1} y1={y1} x2={x2} y2={y2} vectorEffect="non-scaling-stroke"/>
       {midpointPoints(shown).map(({ index, at: [x, y] }) => <path key={index} className="xd-photo-gradient-midpoint" aria-label={`Color midpoint ${index + 1}`} d={`M${x} ${y - size}L${x + size} ${y}L${x} ${y + size}L${x - size} ${y}Z`} vectorEffect="non-scaling-stroke"/>)}

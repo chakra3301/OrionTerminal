@@ -47,10 +47,15 @@ it("keeps the box where it was dropped until the committed image is shown",async
   await act(async()=>{finish();await held;});expect(points()).toBe("20,30 120,30 120,90 20,90");
 });
 it("accumulates a handle drag as a pending transform and commits once on Enter",async()=>{
-  await render();await drag("Resize image layer bottom right",[120,90],[220,150]);
+  await render();
+  const move=document.createElement("button");
+  container.append(move);move.focus();
+  await drag("Resize image layer bottom right",[120,90],[220,150]);
+  expect(document.activeElement).toBe(el("Layer transform handles"));
+  await act(async()=>{document.activeElement!.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true,isComposing:true}));});
   expect(native.run).not.toHaveBeenCalled();expect(session()).not.toBeNull();expect(usePhotoWorkspace.getState().busy).toBe(true);expect(el("Commit transform")).toBeTruthy();
   await drag("Move selected image layer",[100,80],[110,90]);expect(native.run).not.toHaveBeenCalled();
-  await keydown("Enter");
+  await keydown("Enter",document.activeElement!);
   expect(native.run).toHaveBeenCalledOnce();expect(native.run.mock.calls[0]![0]).toBe("edit.transform");
   expect(round(native.run.mock.calls[0]![1].matrix)).toEqual([2,0,0,2,-10,-20]);
   expect(session()).toBeNull();expect(usePhotoWorkspace.getState().busy).toBe(false);expect(xdesignActivityReason()).toBeNull();

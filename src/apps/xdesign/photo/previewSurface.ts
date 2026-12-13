@@ -28,7 +28,9 @@ export class PreviewSurface {
   /** The stroke did not commit: show the preview without it. */
   restore(){this.stroke=null;if(this.painted&&this.image)this.draw(this.image);}
   private put(chunks:readonly StrokeChunk[]){
-    const context=this.canvas?.getContext("2d");if(!context||!chunks.length)return;
+    if (!chunks.length) return;
+    const context = this.canvas?.getContext("2d");
+    if (!context) return;
     for(const chunk of chunks)context.putImageData(new ImageData(chunk.pixels,chunk.pixelWidth,chunk.pixelHeight),chunk.x,chunk.y);
     this.painted=true;
   }
@@ -37,7 +39,8 @@ export class PreviewSurface {
     const canvas=this.canvas,context=canvas?.getContext("2d");if(!canvas||!context)return;
     if(canvas.width!==image.naturalWidth||canvas.height!==image.naturalHeight){canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;}
     else context.clearRect(0,0,canvas.width,canvas.height);
-    context.drawImage(image,0,0);
+    // WebKit otherwise uses the element’s zoomed CSS size for SVG sources.
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
     if(this.stroke)this.put(this.stroke);
   }
 }

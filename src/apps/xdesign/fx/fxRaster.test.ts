@@ -8,6 +8,14 @@ function layer(params: FxLayer["params"]): FxLayer {
 }
 
 describe("sourceRasterKey", () => {
+  it.each([["depthParallax", "file"], ["beam", "svg"], ["particleFormation", "file"], ["blobTracking", "file"]])(
+    "retains %s auxiliary images through slider and viewport changes", (effectId, key) => {
+      const first = { ...layer({ [key]: "a", speed: 1 }), effectId };
+      const next = { ...first, params: { [key]: "a", speed: 2 } };
+      expect(sourceRasterKey(first, 100, 100)).toBe(sourceRasterKey(next, 200, 200));
+      expect(sourceRasterKey(first, 100, 100)).not.toBe(sourceRasterKey({ ...first, params: {} }, 100, 100));
+    },
+  );
   it("changes when params or resolution change", () => {
     const a = sourceRasterKey(layer({ ramp: "ab" }), 100, 100);
     expect(sourceRasterKey(layer({ ramp: "ab" }), 100, 100)).toBe(a);

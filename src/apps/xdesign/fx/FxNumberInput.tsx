@@ -1,12 +1,58 @@
-import {useRef,useState} from 'react';
+import { useRef, useState } from "react";
 
-/** Keep incomplete decimals/signs in the input; clamp only when committed. */
-export function FxNumberInput({value,onChange,label,min,max,step=1,className,title}:{value:number;onChange:(value:number)=>void;label:string;min:number;max:number;step?:number;className?:string;title?:string}){
- const [draft,setDraft]=useState(String(value)),focused=useRef(false),cancel=useRef(false);
- return <input type="number" aria-label={label} className={className} title={title} min={min} max={max} step={step}
-  value={focused.current?draft:value}
-  onFocus={()=>{focused.current=true;cancel.current=false;setDraft(String(value));}}
-  onChange={e=>{const text=e.target.value;setDraft(text);const n=Number(text);if(text!==''&&Number.isFinite(n)&&n>=min&&n<=max)onChange(n);}}
-  onBlur={()=>{focused.current=false;if(!cancel.current&&draft.trim()!==''&&Number.isFinite(Number(draft)))onChange(Math.max(min,Math.min(max,Number(draft))));setDraft(String(value));}}
-  onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();if(e.key==='Escape'){cancel.current=true;setDraft(String(value));e.currentTarget.blur();}}}/>;
+type FxNumberProps = {
+  value: number;
+  onChange: (value: number) => void;
+  label: string;
+  min: number;
+  max: number;
+  step?: number;
+  className?: string;
+  title?: string;
+  /** Changing canvas size reallocates textures. Apply the final size once. */
+  commitOnBlur?: boolean;
+};
+
+/** Keep incomplete decimals and signs while editing. Live sliders still update
+ * the preview as soon as the draft is valid. */
+export function FxNumberInput({
+  value, onChange, label, min, max, step = 1, className, title, commitOnBlur,
+}: FxNumberProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const initial = useRef(value);
+  const cancelled = useRef(false);
+  return (
+    <input
+      type="number" aria-label={label} className={className} title={title}
+      min={min} max={max} step={step} value={draft ?? value}
+      onFocus={() => {
+        initial.current = value;
+        cancelled.current = false;
+      }}
+      onChange={event => {
+        const text = event.currentTarget.value;
+        setDraft(text);
+        const n = Number(text);
+        if (!commitOnBlur && text !== "" && Number.isFinite(n) && n >= min && n <= max && n !== value) onChange(n);
+      }}
+      onBlur={event => {
+        const text = event.currentTarget.value;
+        setDraft(null);
+        if (cancelled.current || draft === null || text === "" || !Number.isFinite(Number(text))) return;
+        const n = Math.max(min, Math.min(max, Number(text)));
+        if (n !== value) onChange(n);
+      }}
+      onKeyDown={event => {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          cancelled.current = true;
+          if (!commitOnBlur && initial.current !== value) onChange(initial.current);
+          event.currentTarget.blur();
+        } else if (event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
 }

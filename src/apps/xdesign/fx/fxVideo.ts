@@ -122,8 +122,6 @@ export function drawVideoFrame(
   setSourceAspect(layer.id, v.videoWidth / v.videoHeight);
 
   const canvas = e.canvas;
-  canvas.width = Math.max(1, Math.round(pw));
-  canvas.height = Math.max(1, Math.round(ph));
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
@@ -142,7 +140,12 @@ export function drawVideoFrame(
   source = sampled.source;
   if (source instanceof HTMLCanvasElement) { sw = source.width; sh = source.height; }
   else { sw = sampled.width; sh = sampled.height; }
-  const rect=fxSourcePainter.bounds(ctx,sampled.layer,pw,ph,sw,sh),ratio=Math.min(1,4096/Math.max(pw*rect[2],ph*rect[3]));canvas.width=Math.max(1,Math.round(pw*rect[2]*ratio));canvas.height=Math.max(1,Math.round(ph*rect[3]*ratio));
+  const rect=fxSourcePainter.bounds(ctx,sampled.layer,pw,ph,sw,sh),ratio=Math.min(1,4096/Math.max(pw*rect[2],ph*rect[3]));
+  // paint clears the previous frame and restores its transform. Setting either
+  // dimension, even to the same value, discards the canvas backing store.
+  const width=Math.max(1,Math.round(pw*rect[2]*ratio)),height=Math.max(1,Math.round(ph*rect[3]*ratio));
+  if(canvas.width!==width)canvas.width=width;
+  if(canvas.height!==height)canvas.height=height;
   fxSourcePainter.paint(ctx,sampled.layer,pw,ph,source,sw,sh,rect);fxRasterRects.set(canvas,rect);
   return canvas;
 }

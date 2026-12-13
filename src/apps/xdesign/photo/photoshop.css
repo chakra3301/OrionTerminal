@@ -16,11 +16,22 @@
 .xd-photo .xd-ps-menubar .xd-editor-panel-toggles { padding-left: 4px; }
 
 /* Options bar */
-.xd-photo .xd-ps-options { gap: 10px; min-height: 34px; padding: 3px 8px; background: var(--xd-panel); border-bottom: 1px solid var(--xd-border); }
+.xd-photo .xd-ps-options { flex: none; display: flex; min-width: 0; background: var(--xd-panel); border-bottom: 1px solid var(--xd-border); }
 .xd-photo .xd-ps-options[hidden] { display: none; }
-/* Like Photoshop's, an overflowing options bar clips (it still scrolls sideways); a scrollbar would push the canvas down a row. */
-.xd-photo .xd-ps-options { scrollbar-width: none; }
-.xd-photo .xd-ps-options::-webkit-scrollbar { display: none; }
+.xd-photo .xd-ps-options .xd-photo-options { display: block; flex: 1; min-width: 0; min-height: 34px; padding: 0; border: 0; scrollbar-width: none; overscroll-behavior-inline: contain; }
+.xd-photo .xd-ps-options .xd-photo-options::-webkit-scrollbar { display: none; }
+.xd-ps-option-line { display: flex; align-items: center; width: max-content; min-width: 100%; min-height: 34px; gap: 10px; padding: 3px 8px; }
+.xd-photo .xd-ps-option-line:has(> .xd-ps-free-transform) > :not(.xd-ps-free-transform) { display: none; }
+.xd-photo-options:has(.xd-ps-commit-actions) { scroll-padding-right: 96px; }
+.xd-photo .xd-ps-commit-actions {
+  flex: none; position: sticky; right: 0; z-index: 1; margin-left: auto;
+  background: var(--xd-panel); padding: 2px 4px; border-left: 1px solid var(--xd-border);
+}
+.xd-photo .xd-ps-options .xd-ps-scroll { flex: none; width: 24px; padding: 0; color: var(--xd-text); border-radius: 0; }
+.xd-ps-options .xd-ps-scroll:first-child { border-right-color: var(--xd-border); }
+.xd-ps-options .xd-ps-scroll:last-child { border-left-color: var(--xd-border); }
+.xd-photo .xd-ps-options .xd-ps-scroll:enabled:hover { background: var(--xd-raised); color: var(--xd-accent); }
+.xd-photo .xd-ps-options :focus-visible { outline: 2px solid var(--xd-accent); outline-offset: -2px; }
 .xd-photo .xd-ps-options .xd-editor-icon-button { width: 26px; height: 26px; }
 .xd-photo .xd-ps-options .xd-photo-property { padding: 0; }
 .xd-photo .xd-ps-options .xd-photo-section-help { margin: 0; white-space: nowrap; }
@@ -29,7 +40,7 @@
 .xd-photo .xd-ps-options label { gap: 4px; color: var(--xd-text-2); }
 .xd-photo .xd-ps-options :is(input[type=number], select) { height: 22px; padding: 0 4px; font-size: 11px; background: var(--xd-raised); border: 1px solid var(--xd-border); border-radius: 2px; }
 .xd-photo .xd-ps-options input[type=number] { width: 52px; }
-.xd-photo .xd-ps-options > button { flex: none; white-space: nowrap; padding: 2px 8px; border: 1px solid var(--xd-border); border-radius: 2px; background: var(--xd-raised); }
+.xd-photo .xd-ps-option-line > button { flex: none; white-space: nowrap; padding: 2px 8px; border: 1px solid var(--xd-border); border-radius: 2px; background: var(--xd-raised); }
 .xd-ps-tool-options { display: flex; align-items: center; flex: none; }
 .xd-ps-tool-options .xd-photo-paint-options { display: flex; align-items: center; gap: 10px; }
 .xd-ps-tool-options .xd-photo-paint-options label { flex: none; justify-content: flex-start; gap: 4px; white-space: nowrap; }
@@ -39,11 +50,11 @@
 .xd-photo .xd-ps-options .xd-photo-tool-hint { color: var(--xd-text-3); }
 
 /* Document tab */
-.xd-ps-doctabs { display: flex; align-items: flex-end; gap: 6px; min-height: 26px; padding: 0 0 0 40px; background: var(--xd-panel); border-bottom: 1px solid var(--xd-border); flex: none; }
+.xd-ps-doctabs { display: flex; min-width: 0; overflow-x: auto; scrollbar-width: none; align-items: flex-end; gap: 6px; min-height: 26px; padding: 0 0 0 40px; background: var(--xd-panel); border-bottom: 1px solid var(--xd-border); flex: none; }
 .xd-ps-doctab { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 60%; height: 25px; padding: 0 6px 0 10px; background: var(--xd-bg); border: 1px solid var(--xd-border); border-bottom: 0; border-radius: var(--r-sm) var(--r-sm) 0 0; color: var(--xd-text); margin-bottom: -1px; }
 .xd-ps-doctab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xd-ps-doctab[aria-selected="true"] { flex: none; }
-.xd-ps-doctab[aria-selected="false"] { background: var(--xd-panel); color: var(--xd-text-3); }
+.xd-ps-doctab[aria-selected="false"] { min-width: min(128px, 35%); cursor: pointer; background: var(--xd-panel); color: var(--xd-text-3); }
 .xd-ps-doctab[aria-selected="false"]:hover { color: var(--xd-text-2); }
 .xd-photo .xd-ps-doctab button { width: 16px; height: 16px; padding: 0; color: var(--xd-text-3); border-radius: 2px; }
 .xd-photo .xd-ps-doctab button:hover { color: var(--xd-text); }
@@ -99,17 +110,30 @@
 .xd-ps-flyout { position: absolute; top: 0; right: calc(100% + 1px); z-index: 20; display: flex; flex-direction: column; width: 260px; max-height: 100%; background: var(--xd-panel); border: 1px solid var(--xd-border); box-shadow: -8px 8px 24px -10px rgba(0, 0, 0, .55); }
 .xd-ps-flyout > header { display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 2px 0 10px; border-bottom: 1px solid var(--xd-border); flex: none; font-weight: 600; }
 .xd-ps-flyout-body { flex: 1; min-height: 0; overflow: auto; }
-.xd-ps-groups { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.xd-ps-groups { --xd-properties-min: 116px; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .xd-ps-group { display: flex; flex-direction: column; min-height: 0; border-bottom: 1px solid var(--xd-border); }
 .xd-ps-group[hidden] { display: none; }
-.xd-ps-group-color { flex: 0 1 auto; max-height: 30%; }
-.xd-ps-group-properties { flex: 1 1 0; min-height: 120px; }
-.xd-ps-group-layers { flex: 1.25 1 0; min-height: 160px; border-bottom: 0; }
+.xd-ps-group-color { flex: 0 1 auto; min-height: 48px; max-height: 30%; }
+/* On very short screens fit the tab and header, then add whole 30px field rows.
+   Reserve 192px for Layers, at least 48px for Color and 4px around the last field. */
+.xd-ps-group-properties {
+  flex: 1 1 0;
+  min-height: clamp(59px, 100% - 248px, var(--xd-properties-min));
+  min-height: clamp(59px, round(down, 100% - 244px, 30px) - 4px, var(--xd-properties-min));
+}
+/* Leave room for the filter, blend and lock rows, one layer and the full action strip. */
+.xd-ps-group-layers { flex: 1.25 1 0; min-height: 192px; border-bottom: 0; }
+/* The hit area straddles the existing border and takes no space from either group. */
+.xd-ps-divider { position: relative; z-index: 1; flex: 0 0 8px; margin: -4px 0; cursor: row-resize; touch-action: none; outline: none; }
+.xd-ps-divider:is(:hover, :focus-visible, :active)::after { content: ""; position: absolute; inset: 3px 0; background: var(--xd-accent); }
 .xd-ps-group[data-collapsed=true] { flex: 0 0 auto; min-height: 0; }
 .xd-ps-group-color > .xd-editor-panel-scroll { flex: 1; }
 .xd-ps-tabs { display: flex; align-items: flex-end; height: 26px; padding: 0 2px 0 0; background: var(--xd-bg); flex: none; }
 .xd-photo .xd-ps-tabs [role=tab] { height: 26px; padding: 0 9px; border: 0; border-radius: 0; color: var(--xd-text-3); font-weight: 600; white-space: nowrap; min-width: 0; }
 /* Inactive tabs give way before the panel menu and collapse button are pushed out of a narrow dock. */
+.xd-photo .xd-ps-tabs[data-count="4"] [role=tab] { padding: 0 4px; font-size: 10.5px; }
+.xd-photo .xd-ps-tabs[data-count="3"] [role=tab] { padding: 0 6px; }
+.xd-photo .xd-ps-tabs [role=tab]:focus-visible, .xd-photo .xd-ps-doctab:focus-visible { outline: 2px solid var(--xd-accent); outline-offset: -2px; }
 .xd-photo .xd-ps-tabs [role=tab] > span { display: block; overflow: hidden; text-overflow: ellipsis; }
 .xd-photo .xd-ps-tabs [role=tab]:hover { color: var(--xd-text); background: transparent; }
 .xd-photo .xd-ps-tabs [role=tab][aria-selected=true] { color: var(--xd-text); background: var(--xd-panel); flex-shrink: 0; }
@@ -118,7 +142,7 @@
 .xd-photo .xd-ps-collapse[aria-expanded=false] svg { transform: rotate(-90deg); }
 .xd-ps-pad { padding: 8px 10px; }
 .xd-photo .xd-ps-group .xd-editor-section { padding: 0 10px; }
-.xd-photo .xd-ps-group .xd-editor-section > summary { padding: 8px 0; font-size: 11px; font-weight: 600; }
+.xd-photo .xd-ps-group .xd-editor-section > summary { padding: 8px 0; font-size: 11px; font-weight: 600; line-height: 16px; }
 
 /* Layers panel */
 .xd-photo .xd-ps-group-layers .xd-photo-layer-controls { flex-wrap: nowrap; gap: 6px; padding: 6px 8px 4px; border-bottom: 0; }
@@ -131,7 +155,7 @@
 .xd-photo .xd-ps-lock[aria-pressed=true] { color: var(--xd-text); background: var(--bg-3); }
 .xd-ps-lock-row label { display: flex; align-items: center; gap: 4px; }
 .xd-photo .xd-ps-lock-row input[type=number] { width: 50px; height: 22px; padding: 0 4px; }
-.xd-photo .xd-ps-group-layers .xd-photo-layer-list { padding: 0; }
+.xd-photo .xd-ps-group-layers .xd-photo-layer-list { min-height: 40px; padding: 0; }
 .xd-photo .xd-ps-group-layers .xd-photo-layer { min-height: 40px; gap: 4px; border-bottom: 1px solid var(--xd-border); }
 .xd-photo .xd-ps-group-layers .xd-photo-layer.selected, .xd-photo .xd-ps-group-layers .xd-photo-channel-row.selected, .xd-photo .xd-ps-group-layers .xd-photo-path.selected { background: var(--bg-3); }
 .xd-photo .xd-ps-group-layers .xd-photo-layer-thumb { width: 32px; height: 32px; }
@@ -163,7 +187,8 @@
 /* Status bar */
 .xd-photo .xd-ps-status { gap: 6px; min-height: 22px; padding: 0 8px; background: var(--xd-panel); border-top: 1px solid var(--xd-border); font-size: 11px; }
 .xd-photo .xd-ps-status > button { height: 18px; padding: 0 5px; border-radius: 2px; color: var(--xd-text-2); }
-.xd-photo .xd-ps-status > span:not(.xd-ps-status-text):not(.xd-ps-doc-info) { min-width: 40px; text-align: center; color: var(--xd-text); }
+.xd-photo .xd-ps-status .xd-ps-percent { flex: none; width: 64px; height: 19px; padding: 0 2px; text-align: center; font-variant-numeric: tabular-nums; color: var(--xd-text); }
+.xd-photo .xd-ps-status input.xd-ps-percent { background: var(--xd-bg); border: 1px solid var(--xd-accent); border-radius: 2px; outline: none; }
 .xd-photo .xd-ps-status .xd-ps-doc-info { flex: none; padding: 0 10px; border-left: 1px solid var(--xd-border); border-right: 1px solid var(--xd-border); color: var(--xd-text-2); }
 .xd-photo .xd-ps-status > .xd-ps-status-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--xd-text-3); }
 
@@ -198,3 +223,6 @@
 /* Double-clicking a layer name edits it in place, as in Photoshop's Layers panel. */
 .xd-photo .xd-photo-layer-name.renaming { flex: none; }
 .xd-photo .xd-photo-layer-rename { flex: 1; min-width: 0; height: 20px; padding: 0 4px; font: inherit; font-size: 11px; color: var(--xd-text); background: var(--xd-raised); border: 1px solid var(--xd-border); border-radius: 2px; }
+
+.xd-photo-stage[data-pan] { cursor: grab; }
+.xd-photo-stage[data-pan]:active { cursor: grabbing; }

@@ -1,5 +1,6 @@
 import { beforeEach,afterEach,expect,it,vi } from "vitest";
 import { ulid } from "ulid";
+import { useToasts } from "@/store/toastStore";
 import { useXDesign } from "../store";
 import { useXDProjects } from "../projectsStore";
 import { usePencilWorkspace } from "../pencil/runtime";
@@ -14,6 +15,10 @@ const ready=(id:string):PhotoReply=>{const version=ulid();return {document:{id,v
 const stage=()=>invoke.mockImplementation(async(name,params)=>{if(name==="xdesign_photo_open"){const request=params as {photoId:string};decision={token:ulid(),projectId,photoId:request.photoId,report:{name:"Reviewed",mode:"Rgb",depth:16,working:"sRGB",embedded:"P3",policy:"convert",mismatch:true,ask:true},settings:{revision:"default"} as PhotoColorDecision["settings"],choices:["preserve","convert","discard"]};return {colorDecision:decision};}return null;});
 const flush=async()=>{await Promise.resolve();await Promise.resolve();await Promise.resolve();};
 beforeEach(()=>{commit.mockReset();commit.mockImplementation(async(doc,nodeId)=>{useXDesign.setState(s=>({photoDocuments:{...s.photoDocuments,[doc.id]:doc}}));return nodeId??"pencil-node";});invoke.mockReset();useXDesign.getState().hydrate(null);usePhotoWorkspace.setState({busy:false,colorDecision:null,colorDecisionBusy:false,colorDecisionError:null});usePhotoWorkspace.getState().close();usePencilWorkspace.setState({busy:false});projectId=ulid();useXDProjects.setState({activeId:projectId,transitioning:false});});
+afterEach(() => {
+  for (const { id } of useToasts.getState().visible) useToasts.getState().dismiss(id);
+  useToasts.getState().clearHistory();
+});
 afterEach(()=>{cancelColorImport();usePhotoWorkspace.setState({busy:false});usePhotoWorkspace.getState().close();useXDProjects.setState({activeId:null});});
 it("sends RAW development options through the native open request and places only after success",async()=>{const history=useXDesign.getState().past.length;invoke.mockRejectedValueOnce(new Error("RAW decode failed"));await expect(createImage("/photos/shot.dng",undefined,{exposure:1.5,orient:false})).rejects.toThrow("RAW decode failed");expect(invoke.mock.calls[0]).toEqual(["xdesign_photo_open",expect.objectContaining({projectId,sourcePath:"/photos/shot.dng",rawOptions:{exposure:1.5,orient:false}})]);expect(useXDesign.getState().shapes).toHaveLength(0);expect(useXDesign.getState().past).toHaveLength(history);const reply=ready(ulid());invoke.mockResolvedValueOnce(reply);await createImage("/photos/shot.dng",undefined,{exposure:1.5,orient:false});expect(useXDesign.getState().shapes).toHaveLength(1);expect(useXDesign.getState().past.length).toBe(history+1);});
 it("discards a RAW result if its captured project changes before native import completes",async()=>{let finish!:(reply:PhotoReply)=>void;invoke.mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}));const work=createImage("/photos/shot.dng",undefined,{exposure:0,orient:true});await flush();expect(useXDesign.getState().shapes).toHaveLength(0);useXDProjects.setState({activeId:ulid()});finish(ready(ulid()));await expect(work).rejects.toThrow("project changed");expect(useXDesign.getState().shapes).toHaveLength(0);});
@@ -26,3 +31,34 @@ it("handles imports from an existing legacy placement without replacing it befor
 it("reports a successful settings commit even when the active-image refresh fails",async()=>{const reply=ready(ulid());const shape=useXDesign.getState().applyPhotoDocument(reply.document);usePhotoWorkspace.setState({shapeId:shape,documentId:reply.document.id,projectId,state:reply.state,stateVersion:reply.document.version});const committed={revision:"a".repeat(64)};invoke.mockResolvedValueOnce(committed).mockRejectedValueOnce(new Error("View refresh unavailable"));await expect(photoColorSettings("update",{workingRgb:"display-p3"})).resolves.toBe(committed);expect(usePhotoWorkspace.getState().error).toContain("Color settings were saved");expect(usePhotoWorkspace.getState().stateVersion).toBe(reply.document.version);expect(useXDesign.getState().photoDocuments[reply.document.id]).toEqual(reply.document);});
 
 it("reviews embedded Pencil image imports before attaching native document data to their existing node",async()=>{stage();const nodeId=ulid(),work=openPencilPhoto(nodeId,null,"AA==","Imported.psd");await flush();expect(invoke.mock.calls[0]).toEqual(["xdesign_photo_open",expect.objectContaining({sourceData:"AA==",sourceName:"Imported.psd"})]);expect(commit).not.toHaveBeenCalled();expect(useXDesign.getState().shapes).toHaveLength(0);const reply=ready(decision.photoId);invoke.mockResolvedValueOnce(reply);await resolveColorImport({action:"preserve"});await work;expect(commit).toHaveBeenCalledWith(reply.document,nodeId);expect(usePhotoWorkspace.getState().source).toBe("pencil");expect(usePhotoWorkspace.getState().shapeId).toBe(nodeId);expect(usePhotoWorkspace.getState().busy).toBe(false);expect(useXDesign.getState().photoDocuments[reply.document.id]).toEqual(reply.document);});
+
+it("shows a Photoshop notice after the profile choice, once per source import", async () => {
+  stage();
+  const work = createImage("/art/Layered.PSB");
+  await flush();
+  expect(useToasts.getState().visible).toHaveLength(0);
+  const reply = ready(decision.photoId);
+  invoke.mockResolvedValueOnce(reply);
+  await resolveColorImport({ action: "preserve" });
+  await work;
+  expect(useToasts.getState().visible).toMatchObject([
+    { kind: "warning", title: "Review Photoshop layers", body: "Import warning" },
+  ]);
+  invoke.mockResolvedValueOnce(reply);
+  await editImage(usePhotoWorkspace.getState().shapeId!);
+  expect(useToasts.getState().history).toHaveLength(1);
+});
+
+it("shows an embedded PSD warning without opening a dialog or warning for other formats", async () => {
+  const reply = ready(ulid());
+  invoke.mockResolvedValueOnce(reply);
+  await createImage("/art/Photo.tiff");
+  invoke.mockResolvedValueOnce({ ...ready(ulid()), warnings: [] });
+  await createImage("/art/Exact.psd");
+  expect(useToasts.getState().visible).toHaveLength(0);
+  invoke.mockResolvedValueOnce(ready(ulid()));
+  await openPencilPhoto(ulid(), null, "AA==", "Imported.psd");
+  expect(commit).toHaveBeenCalledOnce();
+  expect(usePhotoWorkspace.getState().colorDecision).toBeNull();
+  expect(useToasts.getState().visible).toMatchObject([{ body: "Import warning" }]);
+});

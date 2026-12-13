@@ -2,6 +2,8 @@ import { create } from "zustand";
 
 /** Rotate View and View › Flip Horizontal turn only the view, per document and for the session, as in Photoshop. */
 export type ViewTurn = { angle: number; flip: boolean };
+// Share one rounding boundary across the document tab, footer and Navigator.
+export const zoomPercent = (zoom: number) => Math.round(zoom * 10000) / 100;
 export const NO_TURN: ViewTurn = { angle: 0, flip: false };
 
 export const normalAngle = (angle: number) => { const turned = ((Math.round(angle) % 360) + 540) % 360 - 180; return turned === -180 ? 180 : turned; };
@@ -57,10 +59,21 @@ export function surfaceOffset(element: Element, clientX: number, clientY: number
   return [turned.surface.offsetWidth / 2 + x, turned.surface.offsetHeight / 2 + y];
 }
 
-/** Where a client point falls on the element, as fractions of its width and height. */
+/** One geometry read for a whole batch of coalesced pen samples. Keep this
+ * mapping local to an event, since the next event can follow a zoom or scroll. */
+export function surfaceProjector(element: Element) {
+  const box = element.getBoundingClientRect(), turned = turnedSurface(element);
+  if (!turned) return (x: number, y: number): [number, number] => [(x - box.left) / box.width, (y - box.top) / box.height];
+  const width = turned.surface.offsetWidth, height = turned.surface.offsetHeight;
+  const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+  return (x: number, y: number): [number, number] => {
+    const [dx, dy] = unturn(x - cx, y - cy, turned.turn);
+    return [.5 + dx / width, .5 + dy / height];
+  };
+}
+
 export function surfaceFraction(element: Element, clientX: number, clientY: number): [number, number] {
-  const [width, height] = surfaceSize(element), [x, y] = surfaceOffset(element, clientX, clientY);
-  return [x / width, y / height];
+  return surfaceProjector(element)(clientX, clientY);
 }
 
 /** The inverse of surfaceOffset. */

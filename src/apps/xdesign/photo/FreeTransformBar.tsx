@@ -27,7 +27,7 @@ export function FreeTransformBar({ untilShown, warp }: { untilShown: (work: Prom
     <Field text="∠" label="Transform angle (°)" field="angle" disabled={disabled}/>
     <Field text="H skew:" label="Transform horizontal skew (°)" field="skewX" disabled={disabled}/><Field text="V skew:" label="Transform vertical skew (°)" field="skewY" disabled={disabled}/>
     <label><span>Interpolation:</span><select aria-label="Transform interpolation" disabled={busy} value={session.interpolation} onChange={event => patchFreeTransform({ interpolation: event.target.value as Interpolation })}>{INTERPOLATIONS.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>
-    <span className="xd-ps-icon-cluster xd-ps-free-transform-end">
+    <span className="xd-ps-icon-cluster xd-ps-commit-actions">
       {warp && <button aria-label="Switch between free transform and warp modes" title="Switch between free transform and warp modes" disabled={busy} onClick={() => { void switchFreeTransformToWarp(untilShown, warp); }}><Grid2x2 size={16}/></button>}
       <button aria-label="Cancel transform" title="Cancel transform (Esc)" onClick={discardFreeTransform}><Ban size={16}/></button>
       <button aria-label="Commit transform" title="Commit transform (Enter)" disabled={busy} onClick={() => { commitFreeTransform(untilShown)?.catch(() => {}); }}><Check size={16}/></button>

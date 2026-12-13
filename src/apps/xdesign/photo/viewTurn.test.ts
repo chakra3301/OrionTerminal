@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { NO_TURN, normalAngle, returnTurn, surfaceClient, surfaceFraction, surfaceOffset, turnTransform, turnedSize, unturn, useViewTurn, visibleArea } from "./viewTurn";
+import { NO_TURN, normalAngle, returnTurn, surfaceClient, surfaceFraction, surfaceProjector, surfaceOffset, turnTransform, turnedSize, unturn, useViewTurn, visibleArea } from "./viewTurn";
 
 const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
 
@@ -60,4 +60,17 @@ describe("view turn", () => {
     const area = visibleArea(scroller, surface(400, 200, rect(-50, -175, 200, 400), { angle: 90 }).image, 2, 200, 100);
     expect([area.x, area.y, area.width, area.height].map(value => +value.toFixed(6))).toEqual([87.5, 25, 25, 50]);
   });
+});
+
+it("projects a whole coalesced pen batch from one geometry read, including rotation and flip",()=>{
+  const {overlay}=surface(320,160,rect(40,20,160,320),{angle:90,flip:true});
+  let reads=0;
+  overlay.getBoundingClientRect=()=>{reads++;return rect(40,20,160,320);};
+  const project=surfaceProjector(overlay);
+  for(let i=0;i<=64;i++){
+    const [x,y]=project(40+i*2.5,20+i*5);
+    expect(x).toBeCloseTo(1-i/64);
+    expect(y).toBeCloseTo(1-i/64);
+  }
+  expect(reads).toBe(1);
 });

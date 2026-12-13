@@ -5,9 +5,31 @@ import { runPhotoCommand, usePhotoWorkspace, controlsLocked } from "./runtime";
 import type { GradientPreset, PhotoLayer, PhotoState, PhotoColor } from "./types";
 import { PresetGroups } from "./PresetManager";
 import { addedMidpoints, movedMidpoints, removedMidpoints } from "./gradientStops";
+import { bakeRemembered, GRADIENT_METHODS, type GradientStop } from "./gradientMethod";
+import { paintColorHex } from "./imageColors";
 
-export function gradientPaintParams(gradient:GradientPreset,foreground:PhotoColor,background:PhotoColor="#ffffff") {
-  return {stops:gradient.stops.map(([position,color])=>[position,color==="foreground"?foreground:color==="background"?background:color]),transparency:gradient.transparency};
+// The paint, create and preset commands accept hex or named colours. Native RGBA
+// belongs to strokes and stop edits. Keep the native references for HDR and Classic.
+export function gradientPaintParams(gradient: GradientPreset | undefined, foreground: PhotoColor, background: PhotoColor = "#ffffff", method?: unknown) {
+  const source: GradientStop[] = gradient?.stops ?? [[0, "foreground"], [1, "background"]];
+  const native = (name: string) => name === "foreground" ? foreground : name === "background" ? background : name;
+  const stops = source.map<GradientStop>(([at, name]) => {
+    const value = native(name);
+    return [at, typeof value === "string" ? value : name];
+  });
+  const opacity = gradient ? { transparency: gradient.transparency } : {};
+  const blend = GRADIENT_METHODS.find(([id]) => id === method)?.[0];
+  if (blend && blend !== "classic") {
+    const colors = stops.map<GradientStop>(([at, name]) => {
+      const value = native(name);
+      return [at, typeof value === "string" || value.slice(0, 3).some(c => c < 0 || c > 1) ? name : paintColorHex(value, name)];
+    });
+    if (colors.every(([, color]) => /^#[\da-f]{6}$/i.test(color))) {
+      const baked = bakeRemembered(colors, blend, gradient?.midpoints);
+      if (baked) return { stops: baked, ...opacity };
+    }
+  }
+  return { stops, ...opacity, ...(method !== undefined && gradient?.midpoints?.length ? { midpoints: gradient.midpoints } : {}) };
 }
 const attempt=(work:Promise<unknown>)=>{void work.catch(()=>{});};
 export function importPreset(extension:string,command:string) {

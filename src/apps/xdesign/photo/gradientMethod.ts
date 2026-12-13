@@ -65,46 +65,74 @@ export function bakeGradient(stops: GradientStop[], method: GradientMethod, samp
 }
 
 // Memory of baked gradients, keyed by what the engine stores, so reopening one shows the stops the user set.
-const baked = new Map<string, { at: number[]; stops: GradientStop[]; method: GradientMethod }>();
-const bakedKey = (stops: GradientStop[]) => stops.map(([, color]) => color.toLowerCase()).join();
+type GradientSource = { stops: GradientStop[]; method: GradientMethod; midpoints?: number[] };
+const baked = new Map<string, GradientSource & { at: number[] }>();
+// Native positions return as f32. Include them in the key so moving a Stripes
+// boundary doesn't erase the editable recipe needed by Undo.
+const bakedKey = (stops: GradientStop[]) => stops.map(([at, color]) => Math.fround(at) + ":" + color.toLowerCase()).join();
 const hexStops = (stops: unknown): stops is GradientStop[] => Array.isArray(stops) && stops.length >= 2 && stops.every(stop => Array.isArray(stop) && typeof stop[0] === "number" && typeof stop[1] === "string" && /^#[\da-f]{6}$/i.test(stop[1]));
-const remember = (stops: GradientStop[], method: GradientMethod, result: GradientStop[]) => {
-  baked.set(bakedKey(result), { at: result.map(([t]) => t), stops, method });
+const remember = (stops: GradientStop[], method: GradientMethod, result: GradientStop[], midpoints: number[] = []) => {
+  const key = bakedKey(result);
+  // A repeated endpoint can sample to exactly the same colours. In that
+  // case keep the previous recipe, so an unchanged image keeps its handles.
+  if (baked.has(key) && stops.some(([at, color], i) => i && stops[i - 1]![0] === at && stops[i - 1]![1] === color)) return;
+  baked.delete(key);
+  baked.set(key, { at: result.map(([t]) => t), stops: structuredClone(stops), method,
+    ...(midpoints.some(mid => mid !== .5) ? { midpoints: [...midpoints] } : {}) });
   if (baked.size > 256) baked.delete(baked.keys().next().value!);
 };
 
-// Saved documents keep only the baked stops, so the memory outlives the session. It stores what was baked, which rebuilds
-// each entry, and writes once baking pauses, since a gradient editor drag bakes on every move.
+// Saved images keep only the sampled stops. Defer rebuilding recipes until
+// the first gradient, and batch writes while a stop or midpoint is dragged.
 const BAKED_KEY = "xdesign.photo.gradientMethods";
 let saving: ReturnType<typeof setTimeout> | undefined;
+let restored = false;
+function restore() {
+  if (restored) return;
+  restored = true;
+  try {
+    const entries: unknown = JSON.parse(localStorage.getItem(BAKED_KEY) ?? "[]");
+    if (!Array.isArray(entries)) return;
+    for (const entry of entries.slice(-256)) {
+      if (!Array.isArray(entry)) continue;
+      const [stops, method, mids] = entry;
+      if (!hexStops(stops) || stops.length > 64 || method === "classic" || !GRADIENT_METHODS.some(([id]) => id === method)) continue;
+      const points = Array.isArray(mids) && mids.every(Number.isFinite) ? mids.slice(0, stops.length - 1) : [];
+      remember(stops, method, bakeGradient(stops, method, 63, points), points);
+    }
+  } catch { /* keep the in-memory entries */ }
+}
 const save = () => {
   clearTimeout(saving);
-  saving = setTimeout(() => { try { localStorage.setItem(BAKED_KEY, JSON.stringify([...baked.values()].map(({ stops, method }) => [stops, method]))); } catch { /* still remembered this session */ } }, 500);
+  saving = setTimeout(() => {
+    try {
+      localStorage.setItem(BAKED_KEY, JSON.stringify([...baked.values()].map(({ stops, method, midpoints }) =>
+        midpoints ? [stops, method, midpoints] : [stops, method])));
+    } catch { /* still remembered this session */ }
+  }, 500);
 };
-try {
-  for (const [stops, method] of JSON.parse(localStorage.getItem(BAKED_KEY) ?? "[]") as [unknown, GradientMethod][])
-    if (hexStops(stops) && method !== "classic" && GRADIENT_METHODS.some(([id]) => id === method)) remember(stops, method, bakeGradient(stops, method));
-} catch { /* an unreadable store starts empty */ }
 
-/**
- * `stops` baked for `method` and remembered for `unbaked`; null for Classic, which the engine draws itself, or past its
- * 64-stop limit. A bake with bent `midpoints` isn't remembered: the memory rebuilds each entry from stops and Method alone.
- */
 export function bakeRemembered(stops: GradientStop[], method: GradientMethod, midpoints: number[] = []): GradientStop[] | null {
   if (method === "classic") return null;
   const result = bakeGradient(stops, method, 63, midpoints);
   if (result.length > 64) return null;
-  if (midpoints.every(midpoint => midpoint === .5)) { remember(stops, method, result); save(); }
+  restore();
+  remember(stops, method, result, midpoints);
+  save();
   return result;
 }
 
-/** The stops and Method that stored stops were baked from, if they were. */
-export function unbaked(stored: GradientStop[]): { stops: GradientStop[]; method: GradientMethod } | undefined {
+/** Only fill editors can represent midpoints. Other editors retain the
+ * sampled colours of a bent gradient when the same pixels are reused. */
+export function unbaked(stored: GradientStop[], withMidpoints = false): GradientSource | undefined {
+  if (!stored.length) return undefined;
+  restore();
   const key = bakedKey(stored), found = baked.get(key);
-  // The engine keeps positions as f32.
-  if (!found?.at.every((t, at) => Math.abs(t - stored[at]![0]) < 1e-5)) return undefined;
-  baked.delete(key); baked.set(key, found); save();
-  return { stops: structuredClone(found.stops), method: found.method };
+  if (!found || found.midpoints && !withMidpoints) return undefined;
+  const { at, ...source } = found;
+  if (!at.every((t, index) => Math.abs(t - stored[index]![0]) < 1e-5)) return undefined;
+  baked.delete(key); baked.set(key, found);
+  return structuredClone(source);
 }
 
 /**

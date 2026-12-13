@@ -6,6 +6,7 @@ import { useXDesign } from "../store";
 import { beginXDesignActivity, trackXDesignActivity } from "../runtimeActivity";
 import { ipc } from "@/lib/ipc";
 import { log } from "@/lib/log";
+import { toast } from "@/store/toastStore";
 import { PSD_PATH, validatePhotoDocuments, type PhotoDocument, type PhotoPlanStep, type PhotoReply, type PhotoState, type PhotoOpenReply, type PhotoColorDecision, type PhotoPasteDecision, type PhotoClipboardReply, type PhotoTab } from "./types";
 import { usePencilWorkspace } from "../pencil/runtime";
 import { channelWorkspaceRequired } from "./channelSources";
@@ -14,7 +15,7 @@ import { beginPhotoBuild, type PhotoBuildStep } from "../buildPreviewStore";
 
 import { validatePhotoDrafts, type SmartContentsFrame } from "./drafts";
 export type { SmartContentsFrame } from "./drafts";
-export type TabView = { documentId: string; zoom: number; center: [number, number] };
+export type TabView = { documentId: string; zoom: number; auto?: "fit" | "fill"; center: [number, number] };
 /** `draftId` is the smart-object contents left open when the tab was switched away from. */
 export type OpenPhotoTab = PhotoTab & { draftId?: string; label?: string; view?: TabView };
 type WorkspaceState = {
@@ -132,7 +133,19 @@ function validDecision(value:unknown,projectId:string,photoId:unknown):value is 
   const d=value as PhotoColorDecision,r=d.report;
   return nativeId(d.token)&&d.projectId===projectId&&d.photoId===photoId&&!!r&&typeof r.name==="string"&&r.name.length<=4096&&["Rgb","Cmyk","Grayscale"].includes(r.mode)&&[8,16,32].includes(r.depth)&&typeof r.working==="string"&&r.working.length<=4096&&(r.embedded===undefined||typeof r.embedded==="string"&&r.embedded.length<=4096)&&r.ask===true&&["preserve","convert","off"].includes(r.policy)&&(r.missing===true||r.mismatch===true)&&Array.isArray(d.choices)&&d.choices.length<=3&&d.choices.length>0&&new Set(d.choices).size===d.choices.length&&d.choices.every(choice=>(r.missing?["preserve","assignWorking","assignProfile"]:["preserve","convert","discard"]).includes(choice))&&d.choices.includes("preserve")&&!!d.settings&&typeof d.settings.revision==="string"&&(/^[0-9a-f]{64}$/.test(d.settings.revision)||d.settings.revision==="default");
 }
-async function openPhoto(request:Record<string,unknown>,projectId:string):Promise<PhotoReply>{
+async function openPhoto(request: Record<string, unknown>, projectId: string): Promise<PhotoReply> {
+  const reply = await requestPhoto(request, projectId);
+  receive(reply, projectId);
+  // Show import notices once, after any profile decision and project validation.
+  // Reopening a tab or committing a brush stroke must never replay them.
+  const source = request.sourceName ?? request.sourcePath;
+  if (request.version == null && typeof source === "string" && PSD_PATH.test(source) && reply.warnings.length) {
+    toast.warning("Review Photoshop layers", { body: reply.warnings.join(" "), durationMs: 10000 });
+  }
+  return reply;
+}
+
+async function requestPhoto(request:Record<string,unknown>,projectId:string):Promise<PhotoReply>{
   const response=await invoke<PhotoOpenReply>("xdesign_photo_open",request);
   if(!response||!("colorDecision" in response))return response as PhotoReply;
   const decision=response.colorDecision;
@@ -319,7 +332,6 @@ export async function editImage(shapeId: string): Promise<void> {
       projectId, photoId: document?.id ?? ulid(), version: document?.version ?? null,
       sourcePath: document?.originalPath ?? shape.filePath, width: null, height: null,
     },projectId);
-    receive(reply, projectId);
     const store = useXDesign.getState(), page = findLegacyImage(shapeId)?.pageId;
     if (page && page !== store.activePageId) store.switchPage(page);
     if (!document) useXDesign.getState().applyPhotoDocument(reply.document, shapeId);
@@ -334,7 +346,6 @@ export async function createImage(sourcePath?: string,options?:NewPhotoOptions,r
     const reply = await openPhoto({
       projectId, photoId: ulid(), version: null, sourcePath: sourcePath ?? null, width: options?.width??1920, height: options?.height??1080,newOptions:options??null,...(rawOptions?{rawOptions}:{}),
     },projectId);
-    receive(reply, projectId);
     const pencil = useXDesign.getState().pencilDocument ? await import("../pencil/runtime") : null;
     const shapeId = pencil ? await pencil.commitPencilPhoto(reply.document) : useXDesign.getState().applyPhotoDocument(reply.document);
     usePhotoWorkspace.setState({ shapeId, documentId:reply.document.id, projectId, source:pencil?"pencil":"legacy", smartTrail:[] });
@@ -378,7 +389,20 @@ async function createImages(command:string,params:Record<string,unknown>):Promis
   });
 }
 
+// The options bar and Character panel can ask for the same family together.
+// A late reply contains only font data and must never restore an old document.
+const faceRequests = new Map<string, Promise<unknown>>();
+
 export async function runPhotoCommand(command: string, params: Record<string, unknown> = {}, assertTarget?: () => void): Promise<unknown> {
+  if (command === "type.fonts" && typeof params.family === "string") {
+    assertTarget?.();
+    const family = params.family;
+    const pending = faceRequests.get(family);
+    if (pending) return pending;
+    const request = invoke("xdesign_photo_font_faces", { family }).finally(() => faceRequests.delete(family));
+    faceRequests.set(family, request);
+    return request;
+  }
   if(command==="file.newFromClipboard"){await createImageFromClipboard();return {documentId:usePhotoWorkspace.getState().documentId};}
   if(NEW_IMAGE_COMMANDS.includes(command))return createImages(command,params);
   if(command==="layer.smartObjects.editContents") {
@@ -576,7 +600,6 @@ export async function openPencilPhoto(nodeId:string,documentId:string|null,sourc
   await operation(async projectId=>{
     const document=documentId?useXDesign.getState().photoDocuments[documentId]:null;
     const reply=await openPhoto({projectId,photoId:document?.id??ulid(),version:document?.version??null,sourcePath:document?.originalPath??null,width:null,height:null,sourceData:sourceData??null,sourceName:sourceName??null},projectId);
-    receive(reply,projectId);
     if(!document){const pencil=await import("../pencil/runtime");await pencil.commitPencilPhoto(reply.document,nodeId);}
     usePhotoWorkspace.setState({shapeId:nodeId,documentId:reply.document.id,source:"pencil",projectId,smartTrail:[]});
   });

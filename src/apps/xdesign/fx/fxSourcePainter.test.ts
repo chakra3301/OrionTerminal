@@ -8,3 +8,15 @@ describe("portable source geometry",()=>{
  it("uses native dimensions for natural fit",()=>expect(fxSourcePainter.mediaBox({fit:3,scale:.5},1000,800,2000,1000)).toMatchObject({w:1000,h:500}));
  it("serializes without dependencies for the player",()=>{const player=Function(`return (${createFxSourcePainter.toString()})()` )() as ReturnType<typeof createFxSourcePainter>;expect(player.mediaBox({cropY:.2,cropH:.7,fit:1},800,600,640,480)).toEqual(fxSourcePainter.mediaBox({cropY:.2,cropH:.7,fit:1},800,600,640,480));});
 });
+
+it("skips unchanged media but detects added, removed and mutated source properties", () => {
+  const p = { file: "data:image/png;base64,AAAA", point: [1, 2] };
+  const saved = fxSourcePainter.snapshot(p);
+  expect(fxSourcePainter.matches(undefined, p)).toBe(false);
+  expect(fxSourcePainter.matches(saved, { point: [1, 2], file: p.file })).toBe(true);
+  expect(fxSourcePainter.matches(saved, { ...p, opacity: .5 })).toBe(false);
+  expect(fxSourcePainter.matches(saved, { file: p.file })).toBe(false);
+  expect(fxSourcePainter.matches(saved, { ...p, file: "another image" })).toBe(false);
+  p.point[1] = 3;
+  expect(fxSourcePainter.matches(saved, p)).toBe(false);
+});

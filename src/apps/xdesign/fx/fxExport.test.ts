@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { sceneToJson, sceneFromJson, buildEmbedHtml } from "./fxExport";
+import { describe, it, expect, vi } from "vitest";
+import { sceneToJson, sceneFromJson, buildEmbedHtml, loadFxPlayerFonts } from "./fxExport";
 import { emptyScene } from "./fxModel";
 import { fxEffect } from "./fxRegistry";
 import { emptyFxDoc } from "./fxStore";
@@ -86,4 +86,40 @@ describe("buildEmbedHtml", () => {
     expect(renderingVersion.default).toBe(1);
     expect(fxEffect("glitch")?.params.find(param => param.key === "renderVersion")?.default).toBe(2);
   });
+});
+
+it("embeds font data once and keeps the list of required families available to the player", () => {
+  const fonts = '@font-face{font-family:"Tektur";src:url("data:font/ttf;base64,TESTFONT")}';
+  const html = buildEmbedHtml(emptyScene(), {}, "Demo", { media: {}, fonts, fontFamilies: ["Tektur"] });
+  expect(html.split("TESTFONT")).toHaveLength(2);
+  expect(html).toContain(`<style data-orion-fx-fonts>${fonts}</style>`);
+  expect(html).toContain('"fontFamilies":["Tektur"]');
+});
+
+it("waits for a board’s font styles before drawing, including weights used by later frames", async () => {
+  const load = new Function("return (" + loadFxPlayerFonts.toString() + ")")() as typeof loadFxPlayerFonts;
+  const page = new EventTarget(), fonts = [] as { family: string; load: () => Promise<unknown> }[];
+  const doc = Object.assign(page, { readyState: "loading", fonts }) as unknown as Document;
+  const other = vi.fn(async () => {}), broken = vi.fn(async () => { throw new Error("Invalid font"); });
+  let complete!: () => void;
+  const pending = new Promise<void>(resolve => { complete = resolve; });
+  const light = vi.fn(() => pending), bold = vi.fn(async () => {}), drawn = vi.fn();
+  const ready = load(doc, new Set(["Space Grotesk","Tektur"])).then(drawn);
+  fonts.push(
+    {family:'"Space Grotesk"',load:light},{family:"Space Grotesk",load:bold},
+    {family:"Tektur",load:broken},{family:"Unrelated page font",load:other},
+  );
+  expect(light).not.toHaveBeenCalled();
+  page.dispatchEvent(new Event("DOMContentLoaded"));
+  await Promise.resolve();
+  expect(light).toHaveBeenCalledOnce();expect(bold).toHaveBeenCalledOnce();
+  expect(broken).toHaveBeenCalledOnce();expect(other).not.toHaveBeenCalled();
+  expect(drawn).not.toHaveBeenCalled();
+  complete();await ready;
+  expect(drawn).toHaveBeenCalledOnce();
+});
+
+it("starts scenes without text without waiting for the host page or enumerating fonts", async () => {
+  const doc = {readyState:"loading", get fonts(){ throw new Error("Unexpected font access"); }} as unknown as Document;
+  await loadFxPlayerFonts(doc, new Set());
 });

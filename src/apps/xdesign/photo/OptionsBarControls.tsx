@@ -21,7 +21,9 @@ export function usePopover<T extends HTMLElement>(open: boolean, close: (refocus
     return () => document.removeEventListener("pointerdown", down);
   }, [open]);
   const rootProps = {
-    ref: root,
+    // WebKit focuses the nearest focusable ancestor of mouse-operated sliders and buttons.
+    // Keep that fallback inside the popover so dragging does not blur it back to the canvas.
+    ref: root, tabIndex: -1,
     onKeyDown: (event: KeyboardEvent) => { if (open && event.key === "Escape") { event.stopPropagation(); closeRef.current(true); } },
     onBlur: (event: FocusEvent) => { if (open && event.relatedTarget && !root.current?.contains(event.relatedTarget as Node)) closeRef.current(false); },
   };

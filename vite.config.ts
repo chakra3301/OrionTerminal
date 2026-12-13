@@ -24,6 +24,16 @@ export default defineConfig(async ({ mode }) => appConfig(mode));
 function appConfig(mode: string) {
   const standalone = mode === "orion";
   const xdesign = mode === "xdesign";
+  // Only ship the standalone editor’s template assets and fonts. The rest of
+  // the public directory belongs to Studio, including its 3D welcome scene.
+  const xdesignAssets = new Set(xdesign ? [
+    "welcome/tektur.ttf",
+    "welcome/licenses/Tektur-OFL.txt",
+    "welcome/licenses/JetBrains-Mono-OFL.txt",
+    "welcome/licenses/Space-Grotesk-OFL.txt",
+    ...fs.readdirSync(path.resolve(__dirname, "public/fx-templates"))
+      .filter(name => /\.(webp|ttf|txt)$/i.test(name)).map(name => "fx-templates/" + name),
+  ] : []);
   const editorEntry = path.resolve(__dirname, "orion.html");
   return ({
   cacheDir: standalone ? "node_modules/.vite-orion" : undefined,
@@ -33,23 +43,28 @@ function appConfig(mode: string) {
     ...(xdesign ? [{
       name: "xdesign-public-assets",
       configureServer(server) {
-        server.middlewares.use("/fx-templates", (req, res, next) => {
-          const file = path.join(__dirname, "public/fx-templates", path.basename(req.url?.split("?")[0] ?? ""));
-          const contentType = ({ ".webp": "image/webp", ".ttf": "font/ttf", ".txt": "text/plain" } as Record<string, string>)[path.extname(file)];
-          if (!contentType || !fs.existsSync(file)) { next(); return; }
-          res.setHeader("Content-Type", contentType);
-          fs.createReadStream(file).pipe(res);
+        server.middlewares.use((req, res, next) => {
+          const asset = req.url?.split("?")[0]?.slice(1);
+          if (!asset || !xdesignAssets.has(asset)) return next();
+          const types: Record<string, string> = { ".webp": "image/webp", ".ttf": "font/ttf", ".txt": "text/plain" };
+          res.setHeader("Content-Type", types[path.extname(asset)]!);
+          fs.createReadStream(path.resolve(__dirname, "public", asset)).on("error", next).pipe(res);
         });
       },
-      closeBundle() {
-        fs.cpSync("public/fx-templates", "dist-xdesign/fx-templates", { recursive: true });
+      writeBundle({ dir }) {
+        if (!dir) return;
+        for (const asset of xdesignAssets) {
+          const output = path.join(dir, asset);
+          fs.mkdirSync(path.dirname(output), { recursive: true });
+          fs.copyFileSync(path.resolve(__dirname, "public", asset), output);
+        }
       },
     }] : []),
     openPencilWorkers(), scriptWorker, nativeReactWorker, react(), frontendLicenses("main", undefined, () => new Set([...scriptWorker.api.modules(), ...nativeReactWorker.api.modules()])), excludeFinderMetadata()],
   worker: { format: "es", plugins: () => [openPencilWorkers(), frontendLicenses("worker")] },
   optimizeDeps: {
     entries: xdesign ? ["xdesign.html"] : standalone ? ["orion.html"] : ["index.html", "welcome.html"],
-    include: ["@huggingface/transformers", "css-tree", "source-map-js/lib/source-map-generator.js", "canvaskit-wasm", "canvaskit-wasm/bin/canvaskit.js", "canvaskit-wasm/bin/full/canvaskit.js", "@xmldom/xmldom", "fontoxpath", "opentype.js", "pptxgenjs", "jspdf", "svgpath", "@open-pencil/core > expr-eval", "@open-pencil/core > sucrase"],
+    include: ["@huggingface/transformers", "css-tree", "source-map-js/lib/source-map-generator.js", "canvaskit-wasm", "canvaskit-wasm/bin/canvaskit.js", "canvaskit-wasm/bin/full/canvaskit.js", "@xmldom/xmldom", "fontoxpath", "opentype.js", "pptxgenjs", "jspdf", "svg2pdf.js", "svgpath", "@open-pencil/core > expr-eval", "@open-pencil/core > sucrase"],
     exclude: ["onnx-assets", "@open-pencil/core", "@open-pencil/vue"],
   },
   build: {

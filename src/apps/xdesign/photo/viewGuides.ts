@@ -10,10 +10,12 @@ import { usePreferences, unitsPerPixel, type Preferences } from "./preferences";
 
 /** "h" is a horizontal line at y = pos, "v" a vertical line at x = pos; positions are document pixels. */
 export type GuideAxis = "h" | "v";
-export type Guide = { id: number; axis: GuideAxis; pos: number };
+type GuideLine = { axis: GuideAxis; pos: number; color?: string };
+export type Guide = GuideLine & { id: number; selected?: boolean };
+type GuideEdit = Partial<Pick<Guide, "axis" | "pos">> & { color?: string | null };
 export type SnapTargets = { guides: boolean; grid: boolean; layers: boolean; bounds: boolean };
 export type ViewFlags = { rulers: boolean; grid: boolean; extras: boolean; guides: boolean; layerEdges: boolean; selectionEdges: boolean; targetPath: boolean; smartGuides: boolean; pixelGrid: boolean; lockGuides: boolean; snap: boolean; snapTo: SnapTargets };
-export type GuideDialog = "new" | "layout" | null;
+export type GuideDialog = "new" | "layout" | { edit: string } | null;
 
 export const RULER_SIZE = 18;
 /** Screen pixels within which Snap pulls a value onto a target. */
@@ -29,7 +31,10 @@ type Store = {
   setFlags: (patch: Partial<ViewFlags>) => void;
   setSnapTo: (patch: Partial<SnapTargets>) => void;
   setDialog: (dialog: GuideDialog) => void;
-  newGuide: (document: string, axis: GuideAxis, pos: number) => number;
+  newGuide: (document: string, axis: GuideAxis, pos: number, color?: string) => number;
+  selectGuide: (document: string, id: number | null, toggle?: boolean) => void;
+  editSelectedGuides: (document: string, patch: GuideEdit) => void;
+  clearSelectedGuides: (document: string) => void;
   moveGuide: (document: string, id: number, pos: number) => void;
   deleteGuide: (document: string, id: number) => void;
   clearGuides: (document: string) => void;
@@ -37,7 +42,7 @@ type Store = {
   /** Canvas guides are those inside none of the artboards; with no artboards every guide is one. */
   clearCanvasGuides: (document: string, artboards: Rect[]) => void;
   /** Adds many guides at once, dropping duplicates; `clear` first empties the document (New Guide Layout's Clear Existing Guides). */
-  addGuides: (document: string, guides: Omit<Guide, "id">[], clear?: boolean) => void;
+  addGuides: (document: string, guides: GuideLine[], clear?: boolean) => void;
 };
 
 const same = (a: number, b: number) => Math.abs(a - b) < 1e-3;
@@ -53,12 +58,46 @@ export const useViewAids = create<Store>((set, get) => ({
   setFlags: patch => set(state => ({ flags: { ...state.flags, ...patch } })),
   setSnapTo: patch => set(state => ({ flags: { ...state.flags, snapTo: { ...state.flags.snapTo, ...patch } } })),
   setDialog: dialog => set({ dialog }),
-  newGuide: (document, axis, pos) => {
+  newGuide: (document, axis, pos, color) => {
     const id = get().next;
-    set(state => ({ next: id + 1, documents: { ...state.documents, [document]: [...(state.documents[document] ?? []), { id, axis, pos }] } }));
+    set(state => ({ next: id + 1, documents: { ...state.documents, [document]: [...(state.documents[document] ?? []), { id, axis, pos, ...(color && { color }) }] } }));
     return id;
   },
-  moveGuide: (document, id, pos) => set(state => ({ documents: { ...state.documents, [document]: (state.documents[document] ?? []).map(guide => guide.id === id ? { ...guide, pos } : guide) } })),
+  selectGuide: (document, id, toggle = false) => set(state => {
+    const list = state.documents[document];
+    if (!list || id !== null && (state.flags.lockGuides || !list.some(g => g.id === id))) return state;
+    const guides = list.map(guide => {
+      const selected = toggle ? (guide.id === id ? !guide.selected : !!guide.selected) : guide.id === id;
+      return selected === !!guide.selected ? guide : { ...guide, selected };
+    });
+    return guides.every((g, index) => g === list[index]) ? state : { documents: { ...state.documents, [document]: guides } };
+  }),
+  editSelectedGuides: (document, patch) => set(state => {
+    const list = state.documents[document];
+    if (state.flags.lockGuides || !list?.some(g => g.selected)) return state;
+    const guides = list.map(guide => {
+      if (!guide.selected) return guide;
+      const result = { ...guide };
+      if (patch.axis) result.axis = patch.axis;
+      if (patch.pos !== undefined) result.pos = patch.pos;
+      if (patch.color === null) delete result.color;
+      else if (patch.color) result.color = patch.color;
+      return result;
+    });
+    return { documents: { ...state.documents, [document]: guides } };
+  }),
+  clearSelectedGuides: document => set(state => {
+    const list = state.documents[document];
+    if (state.flags.lockGuides || !list?.some(g => g.selected)) return state;
+    return { documents: { ...state.documents, [document]: list.filter(g => !g.selected) } };
+  }),
+  moveGuide: (document, id, pos) => set(state => {
+    const list = state.documents[document], index = list?.findIndex(g => g.id === id) ?? -1;
+    if (!list || index < 0 || list[index]!.pos === pos) return state;
+    const next = list.slice();
+    next[index] = { ...list[index]!, pos };
+    return { documents: { ...state.documents, [document]: next } };
+  }),
   deleteGuide: (document, id) => set(state => ({ documents: { ...state.documents, [document]: (state.documents[document] ?? []).filter(guide => guide.id !== id) } })),
   clearGuides: document => set(state => ({ documents: { ...state.documents, [document]: [] } })),
   clearArtboardGuides: (document, artboard) => set(state => ({ documents: { ...state.documents, [document]: (state.documents[document] ?? []).filter(guide => !guideInside(guide, artboard)) } })),

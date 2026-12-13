@@ -63,9 +63,10 @@ export function createFxRuntime() {
     const values = Object.fromEntries((scene.variables ?? []).map(v => [v.id, v.value]));
     Object.assign(values, variation?.variables);
     for (const b of responsive) Object.assign(values, b.variables);
+    const patches = [variation?.layers, ...responsive.map(b => b.layers)];
     return { ...scene, variables:scene.variables?.map(v=>({...v,value:values[v.id]??v.value})), layers: scene.layers.map(layer => {
       let result = layer;
-      for (const overrides of [variation?.layers, ...responsive.map(b => b.layers)]) {
+      for (const overrides of patches) {
         const patch = overrides?.[layer.id];
         if (patch) {
           const placement = variationId ? patch.placementByVariation?.[variationId] ?? patch.placement : patch.placement;
@@ -197,3 +198,27 @@ export function createFxRuntime() {
 }
 
 export const fxRuntime = createFxRuntime();
+
+/** Include the desktop variant above the widest breakpoint even when the
+ * authoring canvas itself is currently within a mobile breakpoint. */
+export function fxExportContexts(scene: FxScene) {
+  const contexts = [scene];
+  const widths = new Set([Infinity, ...(scene.breakpoints ?? []).map(point => point.maxWidth)]);
+  for (const width of widths) {
+    if (width !== Infinity || scene.variables?.length) contexts.push(fxRuntime.resolve(scene, width));
+    for (const variant of scene.variations ?? []) contexts.push(fxRuntime.resolve(scene, width, variant.id));
+  }
+  return contexts;
+}
+
+/** One entry per viewport. Store edits replace the authored scene, while
+ * playback applies time-varying overrides separately on each frame. */
+export function createPreviewResolver() {
+  let last: { source: FxScene; width: number; variation?: string; result: FxScene } | undefined;
+  return (source: FxScene, width: number, variation?: string) => {
+    if (!last || last.source !== source || last.width !== width || last.variation !== variation) {
+      last = { source, width, variation, result: fxRuntime.resolve(source, width, variation) };
+    }
+    return last.result;
+  };
+}

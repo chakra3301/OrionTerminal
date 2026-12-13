@@ -486,7 +486,9 @@ const fxState: StateCreator<FxState> = (set, get) => {
       if (!layer) return;
       const specs = fxLayerEffect(layer)!.params;
       const keys = Object.keys(params);
-      const discrete = specs.some(p => (p.type === "select" || p.type === "boolean") && keys.includes(p.key));
+      const discrete = specs.some(p => keys.includes(p.key) && (
+        p.type === "select" || p.type === "boolean" || p.type === "image" || p.type === "video"
+      ));
       const historyKey = discrete || params.sprite !== undefined ? null : `params:${id}:${keys.join(",")}`;
       const values = Object.fromEntries(Object.entries(params).map(([key, value]) => {
         const spec = specs.find(p => p.key === key);

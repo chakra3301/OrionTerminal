@@ -91,6 +91,7 @@ async function recordLiveCanvas(canvas: HTMLCanvasElement, durationMs: number) {
         else resolve(new Blob(chunks, { type: picked.mime }));
       };
       media.start(100);
+      canvas.dispatchEvent(new Event("xd-recording-start"));
       checkFrames = setInterval(() => { if (doc.hidden || stalled()) fail(); }, 250);
       finish = setTimeout(() => {
         if (doc.hidden || frames < 2 || stalled() || media.state !== "recording") {

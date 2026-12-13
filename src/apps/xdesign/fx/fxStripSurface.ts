@@ -216,6 +216,15 @@ vec4 fxRevisedMain(vec2 uv) {
   float lipLight = (.008+.032*fresnel+seam*.095)*(1.-u_roughness*.75);
   surface += u_lightColor*(u_specular*(2.*mix(faceLight,lipLight,polished)+gloss*.19)
     +fresnel*(u_fresnel-.5)*.18+diffuse*u_lightOpacity);
+  // Map the optional SVG onto the curved face in local strip coordinates.
+  if (u_renderVersion>4.5 && textureSize(uSrc,0).x>1) {
+    vec2 tile=profile.xy/max(.001,halfSize.y)*1.12;
+    tile.x=mod(tile.x+1.25,2.5)-1.25;
+    float d=fxSvgDistance(tile);
+    float feather=max(.002,pixel/max(.001,halfSize.y));
+    float ink=1.-smoothstep(-feather,feather,d);
+    surface=mix(surface,solid+u_lightColor*.18,ink*(1.-polished)*.85);
+  }
   return vec4(surface,coverage*(u_background>.5 ? u_mix : 1.));
 }
 `;

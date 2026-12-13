@@ -2,7 +2,8 @@ import { usePencilWorkspace } from "./runtime";
 import { InspectorSection } from "../EditorChrome";
 import { recordInstanceOverride, type SceneNode, type Fill, type SceneGraph } from "@open-pencil/scene-graph";
 import { editPencilGraph } from "./toolExecution";
-import { BLEND_LABELS, colorHex, displayNumber, hexColor } from "./AppearancePanel";
+import { BLEND_LABELS, colorHex, hexColor } from "./AppearancePanel";
+import { DesignNumber } from "./DesignNumber";
 import { isLibraryDefinition } from "./librarySession";
 import { LayoutPanel } from "./LayoutPanel";
 import { SharedStylesPanel } from "./SharedStylesPanel";
@@ -23,8 +24,10 @@ export function MixedSelectionProperties({nodes}:{nodes:SceneNode[]}) {
   const numeric=(field:"width"|"height"|"rotation"|"cornerRadius"|"opacity"|"fontSize",label:string,min?:number,max?:number)=>{
     const targets=field==="fontSize"?editable.filter(node=>node.type==="TEXT"):editable;
     if(!targets.length)return null;
-    const first=targets[0]![field],same=targets.every(node=>node[field]===first),multiplier=field==="opacity"?100:1,shown=displayNumber(first*multiplier);
-    return <label>{label}<input aria-label={`Selection ${label}`} key={`${targets.map(node=>`${node.id}:${node[field]}`).join(",")}`} type="number" min={min} max={max} step="any" placeholder={same?undefined:"Mixed"} defaultValue={same?shown:""} disabled={!editable.length} onBlur={event=>{const value=event.target.valueAsNumber;if(Number.isFinite(value)&&!(same&&value===shown)&&(min===undefined||value>=min)&&(max===undefined||value<=max))change(`Change selection ${label}`,node=>targets.includes(node)?{[field]:value/multiplier}:{});}} onKeyDown={event=>{if(event.key==="Enter")event.currentTarget.blur();}}/></label>;
+    const first=targets[0]![field],same=targets.every(node=>node[field]===first),multiplier=field==="opacity"?100:1;
+    return <DesignNumber label={label} ariaLabel={`Selection ${label}`} key={field + "/" + targets.map(node=>node.id).join(",")}
+      min={min} max={max} value={same?first*multiplier:null}
+      onCommit={value=>change(`Change selection ${label}`,node=>targets.includes(node)?{[field]:value/multiplier}:{})}/>;
   };
   const solid=editable.length>0&&editable.every(node=>node.fills.length===1&&node.fills[0]?.type==="SOLID");
   const firstFill=editable[0]?.fills[0];

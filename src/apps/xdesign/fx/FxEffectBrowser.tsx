@@ -8,11 +8,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useFxStore } from "./fxStore";
 import { FX_LIBRARY_EFFECTS, fxEffect, fxLibraryEffect } from "./fxRegistry";
-import { demoSceneFor, getEffectThumbs, getPresetThumbs } from "./fxThumbs";
+import { demoSceneFor } from "./fxThumbs";
+import { useLibraryThumbs, moveLibraryFocus } from "./useLibraryThumbs";
 import { FX_PRESETS, buildPreset } from "./fxPresets";
 import type { FxEffectSpec } from "./fxModel";
 
-import { FX_LIBRARY_GROUPS, libraryMatches, type FxLibraryGroup } from "./fxWorkbench";
+import { FX_LIBRARY_GROUPS, libraryMatches, libraryRank, type FxLibraryGroup } from "./fxWorkbench";
 import { FxLivePreview } from "./FxLivePreview";
 import { FxTemplateGallery } from "./FxTemplateGallery";
 import type { FxTemplate } from "./fxTemplates";
@@ -33,24 +34,14 @@ export function FxEffectBrowser({ onClose, initialGroup = "featured" }: { onClos
     modalRef.current?.querySelector<HTMLInputElement>("input")?.focus();
     return () => previousFocus.current?.focus();
   }, []);
-  const [thumbs, setThumbs] = useState<Record<string, string>>({});
-  const [presetThumbs, setPresetThumbs] = useState<Record<string, string>>({});
-  const [thumbsReady, setThumbsReady] = useState(false);
-  const [presetsReady, setPresetsReady] = useState(false);
-
-  useEffect(() => {
-    if (cat === "templates") return;
-    let cancelled = false;
-    void getEffectThumbs(t => { if (!cancelled) setThumbs(t); })
-      .catch(() => {}).finally(() => { if (!cancelled) setThumbsReady(true); });
-    void getPresetThumbs(
-      FX_PRESETS.map((p) => ({ id: p.id, scene: buildPreset(p) })),
-      t => { if (!cancelled) setPresetThumbs(t); },
-    ).catch(() => {}).finally(() => { if (!cancelled) setPresetsReady(true); });
-    return () => {
-      cancelled = true;
-    };
-  }, [cat === "templates"]);
+  const grid = useRef<HTMLDivElement>(null);
+  const shown = useMemo(() => {
+    const matches = FX_LIBRARY_EFFECTS.filter(spec => libraryMatches(spec, cat, query));
+    return query.trim() ? matches.sort((a, b) => libraryRank(a, query) - libraryRank(b, query)) : matches;
+  }, [cat, query]);
+  const presets = useMemo(() => cat === "presets" ? FX_PRESETS.filter(p =>
+    (p.name+" "+p.description).toLowerCase().includes(query.trim().toLowerCase())) : [], [cat, query]);
+  const { thumbs, failed } = useLibraryThumbs(grid, cat, shown, presets);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -65,14 +56,6 @@ export function FxEffectBrowser({ onClose, initialGroup = "featured" }: { onClos
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, template]);
-
-  const shown = useMemo(
-    () =>
-      FX_LIBRARY_EFFECTS.filter(
-        (s) => libraryMatches(s, cat, query),
-      ),
-    [cat, query],
-  );
 
   const add = (spec: FxEffectSpec) => {
     const s = useFxStore.getState();
@@ -96,7 +79,18 @@ export function FxEffectBrowser({ onClose, initialGroup = "featured" }: { onClos
             placeholder={cat === "templates" ? "Search templates…" : "Search effects, materials, motion…"}
             aria-label={cat === "templates" ? "Search templates" : "Search effects"}
             value={query}
-            onChange={(e) => { setQuery(e.target.value); setTemplate(null); if (cat === "featured" && e.target.value) setCat("all"); }}
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "ArrowDown") {
+                const first = grid.current?.querySelector<HTMLButtonElement>(".xd-fx-card");
+                if (first) { event.preventDefault(); first.focus(); }
+              } else if (event.key === "Enter" && shown[0] && cat !== "presets" && cat !== "templates" &&
+                         (shown.length === 1 || (query.trim() && libraryRank(shown[0], query) === 0))) {
+                event.preventDefault();
+                add(shown[0]);
+              }
+            }}
+            onChange={(e) => { setQuery(e.target.value); setPreviewId(null); setTemplate(null); if (cat === "featured" && e.target.value) setCat("all"); }}
           />
           <button
             type="button"
@@ -127,18 +121,14 @@ export function FxEffectBrowser({ onClose, initialGroup = "featured" }: { onClos
                 onUse={scene => { useFxStore.getState().replaceScene(scene); onClose(); }} />
             </div>
           ) : (
-          <div className="xd-fx-browser-grid-wrap" onScroll={() => setPreviewId(null)} onPointerLeave={() => setPreviewId(null)}><div className="xd-fx-library-caption"><span>{FX_LIBRARY_GROUPS.find(([id]) => id === cat)?.[1]}</span><span>{cat === "presets" ? FX_PRESETS.length : shown.length} available · hover to preview</span></div>
+          <div ref={grid} className="xd-fx-browser-grid-wrap" onKeyDown={moveLibraryFocus} onScroll={() => setPreviewId(null)} onPointerLeave={() => setPreviewId(null)}><div className="xd-fx-library-caption"><span>{FX_LIBRARY_GROUPS.find(([id]) => id === cat)?.[1]}</span><span>{cat === "presets" ? presets.length : shown.length} available · hover to preview</span></div>
             {cat === "presets" ? (
               <div className="xd-fx-browser-grid">
-                {FX_PRESETS.filter(
-                  (p) =>
-                    !query ||
-                    `${p.name} ${p.description}`
-                      .toLowerCase()
-                      .includes(query.toLowerCase()),
-                ).map((p) => (
+                {!presets.length && <div className="xd-fx-browser-empty">No scene starters match “{query}”.</div>}
+                {presets.map((p) => (
                   <button
                     key={p.id}
+                    data-thumb-id={p.id}
                     type="button"
                     className="xd-fx-card"
                     onPointerEnter={() => setPreviewId(p.id)}
@@ -152,10 +142,10 @@ export function FxEffectBrowser({ onClose, initialGroup = "featured" }: { onClos
                   >
                     <span className="xd-fx-card-thumb">
                       {previewId === p.id && previewScene && <FxLivePreview scene={previewScene} />}
-                      {presetThumbs[p.id] ? (
-                        <img src={presetThumbs[p.id]} alt="" draggable={false} />
+                      {thumbs[p.id] ? (
+                        <img src={thumbs[p.id]} alt="" draggable={false} />
                       ) : (
-                        presetsReady ? <span className="xd-fx-card-fallback">Preview unavailable</span> : <span className="xd-fx-card-loading" />
+                        failed.has(p.id) ? <span className="xd-fx-card-fallback">Preview unavailable</span> : <span className="xd-fx-card-loading" />
                       )}
                     </span>
                     <span className="xd-fx-card-meta">
@@ -167,13 +157,15 @@ export function FxEffectBrowser({ onClose, initialGroup = "featured" }: { onClos
               </div>
             ) : shown.length === 0 ? (
               <div className="xd-fx-browser-empty">
-                Nothing matches “{query}”.
+                Nothing matches “{query}” in this category.
+                {cat !== "all" && <button type="button" onClick={() => setCat("all")}>Search all effects</button>}
               </div>
             ) : (
               <div className="xd-fx-browser-grid">
                 {shown.map((spec) => (
                   <button
                     key={spec.id}
+                    data-thumb-id={spec.id}
                     type="button"
                     className="xd-fx-card"
                     onPointerEnter={() => setPreviewId(spec.id)}
@@ -186,7 +178,7 @@ export function FxEffectBrowser({ onClose, initialGroup = "featured" }: { onClos
                       {previewId === spec.id && previewScene && <FxLivePreview scene={previewScene} />}
                       {thumbs[spec.id] ? (
                         <img src={thumbs[spec.id]} alt="" draggable={false} />
-                      ) : thumbsReady ? (
+                      ) : failed.has(spec.id) ? (
                         <span className="xd-fx-card-fallback">Preview unavailable</span>
                       ) : (
                         <span className="xd-fx-card-loading" />

@@ -1,3 +1,4 @@
+import { CLOTH_MESH_VERSION } from "./fxClothMesh";
 import type {FxEffectSpec,FxParamSpec} from './fxModel';
 import {numberParam as n,colorParam as c,choiceParam as s,vectorParam as v,boolParam as b,positionParams,pointerParams} from './fxEffectParams';
 const image:FxParamSpec={key:'file',label:'Media / SVG',type:'image',default:'',section:'Source'};
@@ -6,7 +7,7 @@ const appearance=()=>[s('shape','Particle shape',['Square','Cube','Sphere','Glow
 const clothParams=(version:number):FxParamSpec[]=>{
  const modern=version>=2;
  return [
- {...n('renderVersion','Rendering version',version,1,3,1),hidden:true},
+ {...n('renderVersion','Rendering version',version,1,CLOTH_MESH_VERSION,1),hidden:true},
  image,...positionParams(),n('size','Size',modern?.62:.65,.05,2),
  n('deformation','Deformation',modern?.6:.5),n('tension','Tension',modern?.6:.5),
  n('weight','Weight',modern?.6:.5),n('damping','Damping',.6),n('mix','Mix',1),
@@ -23,7 +24,7 @@ const clothParams=(version:number):FxParamSpec[]=>{
 export const FX_SIMULATION_EFFECTS:FxEffectSpec[]=[
 {id:'particleEmission',label:'Particle emission',category:'generator',source:true,simulation:'particleEmission',description:'Persistent particles with lifetimes, emitter movement, turbulence, gravity, orbit and boundary collisions.',params:[image,...positionParams(),s('emission','Emission',['Constant','Movement']),n('count','Count',1000,1,6000,1),n('emissionRate','Emission rate',.5),n('lifetime','Lifetime',.5),s('dynamics','Dynamics',['Burst','Trail','Orbit']),n('spread','Spread',.5),n('attraction','Attraction',0),n('turbulence','Turbulence',.15),s('gravityType','Gravity',['Fall','Attractor']),n('gravity','Gravity amount',.1,-1,1),n('bounce','Bounce',.5),b('keepInBounds','Keep in bounds',1),...appearance(),n('speed','Speed',.5,0,2),...pointerParams()],frag:raster},
 {id:'particleFormation',label:'Particle formation',category:'generator',source:true,simulation:'particleFormation',description:'Particles sampled from an image/SVG silhouette or primitive, with persistent displacement, return forces and steering.',params:[image,...positionParams(),n('count','Particle count',2000,1,6000,1),s('formationShape','Formation',['Circle','Rectangle','Custom']),n('scale','Scale',.6,.01,2),...appearance(),n('speed','Speed',.5,0,2),n('turbulence','Turbulence',.08),n('positionFollow','Position follow',0),n('strength','Strength',.5),s('force','Force',['Repel','Attract','Off']),n('radius','Radius',.25,.01,1),n('returnSpeed','Return speed',.25),n('steering','Steering',.5),...pointerParams()],frag:raster},
-{id:'clothPhysics',label:'Cloth physics',category:'generator',source:true,simulation:'cloth',description:'A persistent Verlet cloth mesh with structural/shear constraints, pins, wind, damping, gravity and pointer force.',params:clothParams(3),priorParams:clothParams(2),legacyParams:clothParams(1),frag:`
+{id:'clothPhysics',label:'Cloth physics',category:'generator',source:true,simulation:'cloth',description:'A persistent Verlet cloth mesh with structural/shear constraints, pins, wind, damping, gravity and pointer force.',params:clothParams(CLOTH_MESH_VERSION),priorParams:clothParams(2),legacyParams:clothParams(1),frag:`
 vec4 clothNormal(vec2 uv){
  vec4 sampleValue=texture(uSrc,uv);
  return vec4(sampleValue.rgb*sampleValue.a,sampleValue.a);

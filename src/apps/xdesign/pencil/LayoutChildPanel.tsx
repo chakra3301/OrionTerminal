@@ -1,12 +1,10 @@
 import type { SceneNode } from "@open-pencil/scene-graph";
 import { usePencilWorkspace } from "./runtime";
 import { NumericValue } from "./AppearancePanel";
+import { DesignNumber } from "./DesignNumber";
 
 export function OptionalNumber({label,value,onCommit,min=0,max}:{label:string;value:number|null;onCommit:(value:number|null)=>void;min?:number;max?:number}) {
-  return <label>{label}<input aria-label={label} type="number" key={String(value)} min={min} max={max} step="any" defaultValue={value??""} placeholder="Auto" onBlur={event=>{
-    const next=event.target.value===""?null:event.target.valueAsNumber;
-    if(next!==value&&(next===null||(Number.isFinite(next)&&next>=min&&(max===undefined||next<=max))))onCommit(next);
-  }} onKeyDown={event=>{if(event.key==="Enter")event.currentTarget.blur();}}/></label>;
+  return <DesignNumber label={label} min={min} max={max} value={value} onClear={()=>onCommit(null)} onCommit={onCommit}/>;
 }
 export function LayoutChildPanel({node}:{node:SceneNode}) {
   const editor=usePencilWorkspace(state=>state.editor)!;

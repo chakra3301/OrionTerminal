@@ -36,3 +36,20 @@ it('keeps keyboard navigation separate from destructive authoring keys and relea
   element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); expect(editor.state.panY).toBe(-40);
   dispose(); element.dispatchEvent(new WheelEvent('wheel', { deltaY: 99 })); expect(editor.state.panY).toBe(-40);
 });
+it('pans while authoring without stealing gestures from the drawing tool', () => {
+  dispose(); enabled=false;
+  dispose=installViewerInput(element,editor,()=>enabled,()=>true);
+  editor.setTool("RECTANGLE");
+  expect(pointer("pointerdown").defaultPrevented).toBe(false);
+  element.dispatchEvent(new KeyboardEvent("keydown",{code:"Space",key:" ",bubbles:true}));
+  expect(pointer("pointerdown").defaultPrevented).toBe(true);
+  pointer("pointermove",{clientX:60,clientY:35});
+  window.dispatchEvent(new Event("blur"));
+  pointer("pointermove",{clientX:75,clientY:45});
+  expect([editor.state.panX,editor.state.panY]).toEqual([60,35]);
+  expect(editor.state.activeTool).toBe("RECTANGLE");
+  expect(pointer("pointerdown").defaultPrevented).toBe(false);
+  expect(pointer("pointerdown",{button:1}).defaultPrevented).toBe(true);
+  pointer("pointercancel");
+  expect(element.hasAttribute("data-panning")).toBe(false);
+});

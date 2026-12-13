@@ -24,19 +24,46 @@
 .xd-pencil .xd-infinity-properties .xd-primary-action{background:var(--ui-accent);color:var(--ui-on-accent);border-color:var(--ui-accent)}
 .xd-pencil .xd-infinity-properties .xd-infinity-remove{margin-top:16px;background:transparent;color:var(--xd-text-3);border-color:transparent}
 .xd-infinity-surface{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
-.xd-infinity-live-board{position:absolute;pointer-events:none;background:var(--material-reading);outline:1px solid var(--xd-border)}
-.xd-infinity-live-board.selected{outline:1px solid var(--ui-accent)}
+.xd-infinity-live-board{position:absolute;top:0;left:0;container-type:inline-size;pointer-events:none;background:var(--material-reading);outline:1px solid var(--xd-border)}
+.xd-infinity-live-board.selected{z-index:1;outline:1px solid var(--ui-accent)}
 .xd-infinity-live-label{position:absolute;bottom:100%;left:0;right:0;display:flex;align-items:center;gap:7px;height:32px;pointer-events:auto;cursor:move;font-size:11px;color:var(--xd-text-2);white-space:nowrap;touch-action:none}
 .xd-infinity-live-label>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .xd-infinity-live-label>small{font:9px var(--f-code);color:var(--xd-text-3)}
-.xd-pencil .xd-infinity-live-label>button{display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;background:var(--material-navigation);color:var(--xd-text-2);flex:none}
+.xd-pencil .xd-infinity-live-label>button{display:grid;place-items:center;width:26px;height:min(26px,100%);min-height:0;padding:0;border:0;background:var(--material-navigation);color:var(--xd-text-2);flex:none}
 .xd-infinity-live-content{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:default}
 .xd-infinity-live-media{position:absolute;inset:0;transform-origin:0 0;overflow:hidden}
 .xd-infinity-live-media>img{width:100%;height:100%;object-fit:contain}
 .xd-infinity-live-media>iframe{position:absolute;inset:0;border:0}
 .xd-infinity-live-media .xd-infinity-empty{height:100%;box-sizing:border-box;margin:auto}
 .xd-pencil .xd-infinity-interact{position:absolute;bottom:8px;right:8px;pointer-events:auto;min-height:26px;background:var(--material-transient);border:1px solid var(--xd-border);padding:3px 8px;color:var(--xd-text);font-size:10px}
-.xd-infinity-live-resize{position:absolute;right:-4px;bottom:-4px;width:9px;height:9px;pointer-events:auto;background:var(--ui-accent);border:1px solid var(--xd-text);cursor:nwse-resize;touch-action:none}
+.xd-infinity-live-resize{position:absolute;right:-10px;bottom:-10px;width:20px;height:20px;pointer-events:auto;cursor:nwse-resize;touch-action:none;display:grid;place-items:center}
+.xd-infinity-live-resize::after{content:"";width:8px;height:8px;background:var(--ui-accent);border:1px solid var(--xd-text)}
+.xd-infinity-surface:focus{outline:none}
+.xd-infinity-surface[data-panning=true] :is(.xd-infinity-live-label,.xd-infinity-live-content,.xd-infinity-live-resize){cursor:grab}
+.xd-infinity-surface[data-panning=true] :is(.xd-infinity-live-label,.xd-infinity-live-content,.xd-infinity-live-resize):active{cursor:grabbing}
+.xd-infinity-live-label>svg{flex:none}
+.xd-infinity-live-board.selected .xd-infinity-live-label{color:var(--ui-accent-ink)}
+.xd-infinity-live-label>button:hover{background:var(--xd-hover);color:var(--xd-text)}
+@container (max-width: 265px){
+  .xd-infinity-live-label>small{display:none}
+  .xd-infinity-live-label{gap:4px}
+}
+@container (max-width: 148px){
+  .xd-infinity-live-board:not(.selected) .xd-infinity-live-label>button,
+  .xd-infinity-live-label>svg{display:none}
+}
+@container (max-width: 94px){
+  .xd-infinity-live-board .xd-infinity-live-label>button,
+  .xd-infinity-live-board .xd-infinity-interact[aria-pressed=false]{display:none}
+}
+@container xd-studio (max-width: 800px){
+  .xd-infinity-bar{padding-inline:6px;gap:2px}
+  .xd-infinity-bar button{padding-inline:5px}
+  .xd-infinity-bar>strong{margin-right:2px}
+}
+@container xd-studio (max-width: 690px){
+  .xd-infinity-bar>strong,.xd-infinity-bar>.xd-infinity-divider{display:none}
+}
 .xd-infinity-editor {
   position: absolute;
   z-index: 55;
@@ -45,8 +72,8 @@
   width: 94%;
   height: calc(100% - 94px);
   min-width: min(600px, 94%);
-  min-height: 260px;
-  max-width: 96%;
+  min-height: min(260px, calc(100% - 78px));
+  max-width: min(96%, calc(100% - 8px));
   max-height: calc(100% - 78px);
   display: flex;
   flex-direction: column;

@@ -1,3 +1,5 @@
+import { CLOTH_MESH_VERSION, createFxClothMesh } from "./fxClothMesh";
+import { FxProgram } from "./fxProgram";
 import {fxWorkPixelBudget} from "./fxQuality";
 import {fxAuxiliaryKey} from "./fxAuxiliarySource";
 import {sceneViewRect} from "./fxViewport";
@@ -34,7 +36,7 @@ import { FxPlayback } from "./fxPlayback";
 import { usesFxScroll, wheelScrollProgress } from "./fxBindings";
 import {createFxVideoFrames} from "./fxVideoFrames";
 import {createFxVideoSequence} from "./fxVideoSequence";
-import { createFxRuntime, fxRuntime } from "./fxRuntime";
+import { createFxRuntime, fxExportContexts, fxRuntime } from "./fxRuntime";
 import { createFxSourcePainter } from "./fxSourcePainter";
 import type { FxPortableResources } from "./fxPortable";
 import {createFxHistory} from "./fxHistory";
@@ -114,6 +116,18 @@ type EmbedSpec = {
   params: { key: string; type: string; min?: number; max?: number; default: FxParamValue }[];
 };
 
+/** Serialized into the player. WebKit can expose an empty FontFaceSet while
+ * parsing an inline board. Wait for its styles, then load just the families
+ * used by this scene, including weights used later in the animation. */
+export async function loadFxPlayerFonts(doc: Document, families: Set<string>): Promise<void> {
+  if (!families.size) return;
+  if (doc.readyState === "loading") {
+    await new Promise<void>(resolve => doc.addEventListener("DOMContentLoaded", () => resolve(), { once: true }));
+  }
+  const faces = Array.from(doc.fonts).filter(face => families.has(face.family.replace(/^['"]|['"]$/g, "")));
+  await Promise.allSettled(faces.map(face => face.load()));
+}
+
 /** The standalone player. Kept dependency-free and small — this exact
  * string ships inside every exported embed. */
 const EMBED_PLAYER = String.raw`
@@ -130,16 +144,18 @@ const EMBED_PLAYER = String.raw`
   var history=(${createFxHistory.toString()})(gl);
   var createFluid=(${createFxFluidWake.toString()});
   var fluidWake=createFluid(gl), fluidSimulation=createFluid(gl,true,R.rgba);
-  var simulation=(${createFxSimulation.toString()})(${PATH_DRAW_RENDER_VERSION}),sourceAssets={},trackingTarget=null;
+  var simulation=(${createFxSimulation.toString()})(${PATH_DRAW_RENDER_VERSION}),sourceAssets={},trackingTarget=null,trackingImage=null,trackingBytes=null;
   function hx(h){return R.rgba(h||"")||[0,0,0,1];}
   function sh(t,src){var s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){console.error(gl.getShaderInfoLog(s));}return s;}
   var VS = "#version 300 es\nlayout(location=0) in vec2 aPos; out vec2 vUv; void main(){vUv=aPos*0.5+0.5;gl_Position=vec4(aPos,0.,1.);}";
+  var Program = (${FxProgram.toString()});
   var progs = {};
   for (var eid in D.shaders) {
     var p = gl.createProgram();
     var vs=sh(gl.VERTEX_SHADER,D.vertices[eid]||VS),fs=sh(gl.FRAGMENT_SHADER,D.shaders[eid]);
     gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);
-    progs[eid] = gl.getProgramParameter(p, gl.LINK_STATUS) ? p : null;
+    progs[eid] = gl.getProgramParameter(p, gl.LINK_STATUS) ? new Program(gl,p) : null;
+    if(!progs[eid])gl.deleteProgram(p);
   }
   var COPY = gl.createProgram();
   gl.attachShader(COPY, sh(gl.VERTEX_SHADER, VS));
@@ -149,6 +165,7 @@ const EMBED_PLAYER = String.raw`
   gl.attachShader(COMPOSITE, sh(gl.VERTEX_SHADER, VS));
   gl.attachShader(COMPOSITE, sh(gl.FRAGMENT_SHADER, D.compositeShader));
   gl.linkProgram(COMPOSITE);
+  var compositeProgram=new Program(gl,COMPOSITE),copyProgram=new Program(gl,COPY);
   var vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
   var vb = gl.createBuffer();
@@ -159,6 +176,7 @@ const EMBED_PLAYER = String.raw`
   function target(w,h){var t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);var f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return{t:t,f:f};}
   var scene = D.scene;
   var dpi=scene.dpi==="auto"?Math.min(devicePixelRatio||1,2):scene.dpi||1;
+  if(D.previewMaxEdge>0)dpi=Math.min(dpi,D.previewMaxEdge/Math.max(scene.width,scene.height));
   var outW=Math.max(1,Math.round(scene.width*dpi)),outH=Math.max(1,Math.round(scene.height*dpi)),view=D.viewRect||[0,0,1,1];
   var quality=Math.min(1,4096/Math.max(outW*view[2],outH*view[3]),Math.sqrt(D.workPixels/(outW*outH*view[2]*view[3])));
   var W=Math.max(1,Math.round(outW*view[2]*quality)),H=Math.max(1,Math.round(outH*view[3]*quality));
@@ -168,18 +186,20 @@ const EMBED_PLAYER = String.raw`
   var M = (${createAffineMath.toString()})();
   var byId = {}; scene.layers.forEach(function(l){byId[l.id]=l;});
   var srcTex = {},sourceRects={};
-  var painter=(${createFxSourcePainter.toString()})(), painters={},mediaCache={},sourceKeys={},sourceReady={};
+  var painter=(${createFxSourcePainter.toString()})(), painters={},mediaCache={},images=new Map(),sourceKeys=Object.create(null),sourceReady={};
   function mediaFor(path,video,id){
-    var key=video?"video:"+id:"image:"+path;
-    var previous=mediaCache[key];if(previous&&(!video||previous.dataset.path===path))return previous;
+    var key=video?"video:"+id:path;
+    var previous=video?mediaCache[key]:images.get(key);
+    if(previous&&(!video||previous.mediaPath===path))return previous;
     if(previous&&video){previous.pause();previous.removeAttribute("src");previous.load();previous.remove();}
-    var item=video?document.createElement("video"):new Image();mediaCache[key]=item;
+    var item=video?document.createElement("video"):new Image();
+    if(video)mediaCache[key]=item;else images.set(key,item);
     if(/^https?:/.test(path))item.crossOrigin="anonymous";
-    if(video){item.dataset.path=path;item.muted=true;item.playsInline=true;item.preload="auto";
+    if(video){item.mediaPath=path;item.muted=true;item.playsInline=true;item.preload="auto";
       item.style.cssText="position:fixed;left:-9999px;top:0;width:1px;height:1px;pointer-events:none;opacity:0";
       document.body.appendChild(item);}
     else item.onload=function(){Object.keys(sourceKeys).forEach(function(id){delete sourceKeys[id];});};
-    item.src=(D.resources&&D.resources.media[path])||path;if(video)item.load();
+    item.src=path.startsWith("data:")?path:(D.resources&&D.resources.media[path])||path;if(video)item.load();
     return item;
   }
   var auxiliaryKey=(${fxAuxiliaryKey.toString()});
@@ -189,7 +209,9 @@ const EMBED_PLAYER = String.raw`
       var image=mediaFor(D.resources.atlases[resourceKey],false);if(image.complete&&image.naturalWidth&&sourceKeys[l.id]!==resourceKey){var tex=srcTex[l.id]||(srcTex[l.id]=gl.createTexture());gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);sourceKeys[l.id]=resourceKey;}return;
     }
     if(!/^src(Shape|Text|Image|Video|SVG)$/.test(l.effectId)&&l.effectId!=="videoSequence")return;
-    var p=values[l.id]||l.params,layer=Object.assign({},l,{params:p}),video=l.effectId==="srcVideo"||l.effectId==="videoSequence",media=null;
+    var p=values[l.id]||l.params,video=l.effectId==="srcVideo"||l.effectId==="videoSequence";
+    if(!video&&painter.matches(sourceKeys[l.id],p))return;
+    var layer=Object.assign({},l,{params:p}),media=null;
     if(l.effectId==="srcImage"||video)media=p.file?mediaFor(String(p.file),video,l.id):null;
     if(l.effectId==="srcSVG")media=mediaFor("data:image/svg+xml;charset=utf-8,"+encodeURIComponent(p.svg||""),false);
     if(video&&media&&media.readyState>=2){
@@ -201,7 +223,7 @@ const EMBED_PLAYER = String.raw`
     }
     var ready=!media||(video?media.readyState>=2:media.complete&&media.naturalWidth>0);
     if(!ready)return;
-    var key=JSON.stringify(p);if(!video&&sourceKeys[l.id]===key)return;
+    var key=video?undefined:painter.snapshot(p);
     var cnv=painters[l.id]||(painters[l.id]=document.createElement("canvas")),mw=media?(video?media.videoWidth:media.naturalWidth):0,mh=media?(video?media.videoHeight:media.naturalHeight):0;
     if(video&&media&&videoFrames.modern(layer)){
       media=videoFrames.draw(layer,media,mouse,delta);
@@ -213,6 +235,7 @@ const EMBED_PLAYER = String.raw`
     var tex=srcTex[l.id]||(srcTex[l.id]=gl.createTexture());gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,cnv);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);sourceKeys[l.id]=key;sourceReady[l.id]=true;
   });}
 
+  var clothMesh, meshFactory = __FX_CLOTH_FACTORY__;
   var blank = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, blank);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,0]));
@@ -224,6 +247,7 @@ const EMBED_PLAYER = String.raw`
     var img = new Image();
     img.onload = function(){
       if(sourceKeys[lid]){sourceAssets[lid]=img;return;}
+      if(clothMesh)clothMesh.forget(lid);
       var t = srcTex[lid]||gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
@@ -305,7 +329,7 @@ const EMBED_PLAYER = String.raw`
     wheelProgress=next;
     e.preventDefault();
   },{passive:false});
-  function stop(){videoFrames.dispose();videoSequence.dispose();stopped=true;cancelAnimationFrame(raf);Object.values(mediaCache).forEach(function(m){if(m.tagName==="VIDEO"){m.pause();m.removeAttribute("src");m.load();m.remove();}});fluidWake.dispose();fluidSimulation.dispose();history.dispose();simulation.dispose();[A,B].concat(isolationPool.flat(),Object.values(customTargets),trackingTarget?[trackingTarget]:[]).forEach(function(t){gl.deleteTexture(t.t);gl.deleteFramebuffer(t.f);});Object.values(srcTex).forEach(function(t){gl.deleteTexture(t);});Object.values(progs).forEach(function(p){if(p)gl.deleteProgram(p);});gl.deleteTexture(blank);gl.deleteProgram(COPY);gl.deleteProgram(COMPOSITE);gl.deleteBuffer(vb);gl.deleteVertexArray(vao);}
+  function stop(){images.clear();videoFrames.dispose();videoSequence.dispose();stopped=true;cancelAnimationFrame(raf);Object.values(mediaCache).forEach(function(m){if(m.tagName==="VIDEO"){m.pause();m.removeAttribute("src");m.load();m.remove();}});fluidWake.dispose();fluidSimulation.dispose();if(clothMesh)clothMesh.dispose();history.dispose();simulation.dispose();[A,B].concat(isolationPool.flat(),Object.values(customTargets),trackingTarget?[trackingTarget]:[]).forEach(function(t){gl.deleteTexture(t.t);gl.deleteFramebuffer(t.f);});Object.values(srcTex).forEach(function(t){gl.deleteTexture(t);});Object.values(progs).forEach(function(p){if(p)gl.deleteProgram(p.program);});gl.deleteTexture(blank);gl.deleteProgram(COPY);gl.deleteProgram(COMPOSITE);gl.deleteBuffer(vb);gl.deleteVertexArray(vao);}
   window.addEventListener("pagehide",stop,{once:true});
   canvas.addEventListener("webglcontextlost",function(e){e.preventDefault();stopped=true;cancelAnimationFrame(raf);});
   canvas.addEventListener("webglcontextrestored",function(){location.reload();});
@@ -389,7 +413,23 @@ const EMBED_PLAYER = String.raw`
       if(spec.simulation){
         var asset=sourceAssets[l.id],params=resolvedById[l.id],tracking;
         if(params.file){var image=mediaFor(String(params.file),false);if(image.complete&&image.naturalWidth>0)asset=image;}
-        if(spec.simulation==="blobTracking"){trackingTarget=trackingTarget||target(128,128);gl.bindFramebuffer(gl.FRAMEBUFFER,trackingTarget.f);gl.viewport(0,0,128,128);gl.useProgram(COPY);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,input.t);gl.uniform1i(gl.getUniformLocation(COPY,"uTex"),0);gl.uniform4f(gl.getUniformLocation(COPY,"uCrop"),0,0,1,1);gl.drawArrays(gl.TRIANGLES,0,3);var pixels=new Uint8Array(128*128*4);gl.readPixels(0,0,128,128,gl.RGBA,gl.UNSIGNED_BYTE,pixels);tracking=new ImageData(new Uint8ClampedArray(pixels.buffer),128,128);}
+        if(spec.simulation==="blobTracking"){
+          if(!trackingTarget){
+            trackingTarget=target(128,128);
+            trackingImage=new ImageData(128,128);
+            trackingBytes=new Uint8Array(trackingImage.data.buffer);
+          }
+          gl.bindFramebuffer(gl.FRAMEBUFFER,trackingTarget.f);
+          gl.viewport(0,0,128,128);
+          gl.useProgram(COPY);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D,input.t);
+          copyProgram.int("uTex",0);
+          copyProgram.vector("uCrop",[0,0,1,1],4);
+          gl.drawArrays(gl.TRIANGLES,0,3);
+          gl.readPixels(0,0,128,128,gl.RGBA,gl.UNSIGNED_BYTE,trackingBytes);
+          tracking=trackingImage;
+        }
         var pathPointer;
         if(spec.simulation==="pathDraw"&&Number(params.renderVersion)>=${PATH_DRAW_RENDER_VERSION}){
           pathPointer=null;
@@ -398,8 +438,16 @@ const EMBED_PLAYER = String.raw`
             if(pathPoint[0]>=0&&pathPoint[0]<=1&&pathPoint[1]>=0&&pathPoint[1]<=1)pathPointer=[pathPoint[0],1-pathPoint[1]];
           }
         }
-        var raster=simulation.render(Object.assign({},l,{params:params}),T,pointer,dt,W,H,asset,tracking,pathPointer),st=srcTex[l.id]||(srcTex[l.id]=gl.createTexture());
-        gl.bindTexture(gl.TEXTURE_2D,st);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,raster);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+        var simLayer=Object.assign({},l,{params:params}),st=srcTex[l.id]||(srcTex[l.id]=gl.createTexture()),drawn=false;
+        if(spec.simulation==="cloth"&&meshFactory&&Number(params.renderVersion)>=${CLOTH_MESH_VERSION}){
+          if(clothMesh===undefined)clothMesh=meshFactory(gl,vao,blank,Program,simulation.grid);
+          if(clothMesh&&st)drawn=clothMesh.draw(simLayer,st,asset,W,H,R.rgba,function(){return simulation.step(simLayer,T,pointer,dt).cloth;});
+        }
+        if(!drawn){
+          if(clothMesh)clothMesh.forget(l.id);
+          var raster=simulation.render(simLayer,T,pointer,dt,W,H,asset,tracking,pathPointer);
+          gl.bindTexture(gl.TEXTURE_2D,st);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,raster);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+        }
       }
       if(!spec.simulation&&spec.source&&resolvedById[l.id].file&&!/^src/.test(l.effectId)&&l.effectId!=="videoSequence"){
         var sourceId=resolvedById[l.id].$sourceLayer||l.id;var image=mediaFor(String(resolvedById[l.id].file),false);if(image.complete&&image.naturalWidth&&sourceKeys[sourceId]!==image.src){var tex=srcTex[sourceId]||(srcTex[sourceId]=gl.createTexture());gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);sourceKeys[sourceId]=image.src;}
@@ -423,57 +471,68 @@ const EMBED_PLAYER = String.raw`
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER,output.f);
       gl.viewport(0,0,renderW,renderH);
-      gl.useProgram(prog);
-      gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,previous?previous.texture:blank);gl.uniform1i(gl.getUniformLocation(prog,"uHistory"),3);gl.uniform1f(gl.getUniformLocation(prog,"uDeltaTime"),previous?previous.delta:0);gl.uniform2fv(gl.getUniformLocation(prog,"uPreviousMouse"),previous?previous.previousMouse:mouse);
-      if(trailMomentum&&previous){gl.uniform3fv(gl.getUniformLocation(prog,"uHistoryMotion"),previous.motion);gl.uniform2fv(gl.getUniformLocation(prog,"uHistoryTrail"),previous.trail);}
+      gl.useProgram(prog.program);
+      gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,previous?previous.texture:blank);prog.int("uHistory",3);prog.float("uDeltaTime",previous?previous.delta:0);prog.vector("uPreviousMouse",previous?previous.previousMouse:mouse,2);
+      if(trailMomentum&&previous){prog.vector("uHistoryMotion",previous.motion,3);prog.vector("uHistoryTrail",previous.trail,2);}
       if(trailVersion>=${LIGHT_TRAIL_FLUID_VERSION}){
         gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,dye||blank);
-        gl.uniform1i(gl.getUniformLocation(prog,"uFluidWake"),4);
-        gl.uniform1f(gl.getUniformLocation(prog,"uHasFluidWake"),dye?1:0);
+        prog.int("uFluidWake",4);
+        prog.float("uHasFluidWake",dye?1:0);
       }
       if(isFluid){
         gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,(fluid&&fluid.dye)||blank);
-        gl.uniform1i(gl.getUniformLocation(prog,"uFluidDye"),4);
+        prog.int("uFluidDye",4);
         gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,(fluid&&fluid.lighting)||blank);
-        gl.uniform1i(gl.getUniformLocation(prog,"uFluidLighting"),5);
-        gl.uniform1f(gl.getUniformLocation(prog,"uFluidReady"),fluid?1:0);
+        prog.int("uFluidLighting",5);
+        prog.float("uFluidReady",fluid?1:0);
       }
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D,input.t);
       var mipmapped=spec.mipmappedInput&&Number(resolvedById[l.id].renderVersion||1)>1.5;
       if(mipmapped){gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);}
-      gl.uniform1i(gl.getUniformLocation(prog,"uTex"),0);
-      if(spec.source){gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,srcTex[resolvedById[l.id].$sourceLayer||l.id]||blank);gl.uniform1i(gl.getUniformLocation(prog,"uSrc"),1);}
+      prog.int("uTex",0);
+      if(spec.source){gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,srcTex[resolvedById[l.id].$sourceLayer||l.id]||blank);prog.int("uSrc",1);}
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D,(!deferComposite&&l.maskLayerId&&srcTex[l.maskLayerId])||blank);
-      gl.uniform1i(gl.getUniformLocation(prog,"uMask"),2);
-      gl.uniform1f(gl.getUniformLocation(prog,"uHasMask"),(!deferComposite&&l.maskLayerId&&srcTex[l.maskLayerId])?1:0);
-      gl.uniform1f(gl.getUniformLocation(prog,"uMaskInvert"),l.maskInvert?1:0);
-      gl.uniform1f(gl.getUniformLocation(prog,"uIsolated"),isolated?1:0);
-      if(l.effectId==="strip3d")gl.uniform3f(gl.getUniformLocation(prog,"uStripBackdrop"),bg[0],bg[1],bg[2]);
-      if(l.effectId==="reveal")gl.uniform3f(gl.getUniformLocation(prog,"uRevealBackdrop"),bg[0],bg[1],bg[2]);
+      prog.int("uMask",2);
+      prog.float("uHasMask",(!deferComposite&&l.maskLayerId&&srcTex[l.maskLayerId])?1:0);
+      prog.float("uMaskInvert",l.maskInvert?1:0);
+      prog.float("uIsolated",isolated?1:0);
+      if(l.effectId==="strip3d" || l.effectId==="sdf2d" || l.effectId==="shape3d")prog.vector("uSceneBackdrop",[bg[0],bg[1],bg[2]],3);
+      if(l.effectId==="reveal")prog.vector("uRevealBackdrop",[bg[0],bg[1],bg[2]],3);
       gl.activeTexture(gl.TEXTURE0);
-      gl.uniform2f(gl.getUniformLocation(prog,"uResolution"),renderW/view[2],renderH/view[3]);
-      gl.uniform4fv(gl.getUniformLocation(prog,"uViewRect"),view);gl.uniform4fv(gl.getUniformLocation(prog,"uSrcRect"),sourceRects[resolvedById[l.id].$sourceLayer||l.id]||[0,0,1,1]);gl.uniform4fv(gl.getUniformLocation(prog,"uMaskRect"),sourceRects[l.maskLayerId]||[0,0,1,1]);gl.uniform4fv(gl.getUniformLocation(prog,"uHistoryRect"),spec.temporal==="water"?[0,0,1,1]:view);
-      gl.uniform2f(gl.getUniformLocation(prog,"uSceneResolution"),scene.width,scene.height);
-      gl.uniform1f(gl.getUniformLocation(prog,"uTime"),T);
-      gl.uniform2fv(gl.getUniformLocation(prog,"uMouse"),pointer);
-      gl.uniform1f(gl.getUniformLocation(prog,"uMouseSpeed"),speed);
-      gl.uniform1f(gl.getUniformLocation(prog,"uAudio"),audioLevel);
-      gl.uniform1f(gl.getUniformLocation(prog,"uOpacity"),deferComposite?1:l.opacity);
-      gl.uniform1f(gl.getUniformLocation(prog,"uBlend"),deferComposite?0:Math.max(0,BLENDS.indexOf(l.blend||"normal")));
-      gl.uniformMatrix3fv(gl.getUniformLocation(prog,"uMaskTransform"),false,maskMatrix(l,world));
+      prog.pair("uResolution",renderW/view[2],renderH/view[3]);
+      prog.vector("uViewRect",view,4);prog.vector("uSrcRect",sourceRects[resolvedById[l.id].$sourceLayer||l.id]||[0,0,1,1],4);prog.vector("uMaskRect",sourceRects[l.maskLayerId]||[0,0,1,1],4);prog.vector("uHistoryRect",spec.temporal==="water"?[0,0,1,1]:view,4);
+      prog.pair("uSceneResolution",scene.width,scene.height);
+      prog.float("uTime",T);
+      prog.vector("uMouse",pointer,2);
+      prog.float("uMouseSpeed",speed);
+      prog.float("uAudio",audioLevel);
+      prog.float("uOpacity",deferComposite?1:l.opacity);
+      prog.float("uBlend",deferComposite?0:Math.max(0,BLENDS.indexOf(l.blend||"normal")));
+      prog.vector("uMaskTransform",maskMatrix(l,world),9);
       var resolved=resolvedById[l.id];
       spec.params.forEach(function(p){
         if(p.type==="text"||p.type==="image"||p.type==="video")return;
         var v=resolved[p.key];
-        if(p.type==="gradient"){var g=R.gradient(v);gl.uniform4fv(gl.getUniformLocation(prog,"u_"+p.key+"Colors[0]"),g.colors);gl.uniform1fv(gl.getUniformLocation(prog,"u_"+p.key+"Offsets[0]"),g.offsets);gl.uniform1i(gl.getUniformLocation(prog,"u_"+p.key+"Count"),g.count);return;}
-        var u=gl.getUniformLocation(prog,"u_"+p.key);if(!u)return;
-        if(p.type==="color"){var c=hx(String(v));gl.uniform3f(u,c[0],c[1],c[2]);gl.uniform1f(gl.getUniformLocation(prog,"u_"+p.key+"Alpha"),c[3]);}
-        else if(p.type==="vector"){if(v.length===2)gl.uniform2fv(u,v);else if(v.length===3)gl.uniform3fv(u,v);else gl.uniform4fv(u,v);}
-        else gl.uniform1f(u,typeof v==="number"?v:Number(v)||0);
+        var name="u_"+p.key;
+        if(p.type==="gradient"){
+          if(!prog.changed(name,v))return;
+          var g=R.gradient(v);
+          prog.vector(name+"Colors[0]",g.colors,4);
+          prog.vector(name+"Offsets[0]",g.offsets,1);
+          prog.int(name+"Count",g.count);
+        }else if(p.type==="color"){
+          if(!prog.changed(name,v))return;
+          var c=hx(String(v));
+          prog.vector(name,c.slice(0,3),3);
+          prog.float(name+"Alpha",c[3]);
+        }else if(p.type==="vector"){
+          var values=Array.isArray(v)?v:p.default;
+          prog.vector(name,values,p.default.length);
+        }else prog.float(name,typeof v==="number"?v:Number(v)||0);
       });
-      gl.uniformMatrix3fv(gl.getUniformLocation(prog,"uSourceTransform"),false,sourceMatrix(l,resolved));
+      prog.vector("uSourceTransform",sourceMatrix(l,resolved),9);
       gl.drawArrays(gl.TRIANGLES,0,3);
       if(mipmapped)gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
       if(spec.temporal==="feedback")history.capture(l.id,output.f);
@@ -481,17 +540,17 @@ const EMBED_PLAYER = String.raw`
     }
     function composite(l,input,source,output,placement,world){
       gl.bindFramebuffer(gl.FRAMEBUFFER,output.f);gl.useProgram(COMPOSITE);
-      [[0,"uTex",input.t],[1,"uSrc",source.t],[2,"uMask",srcTex[l.maskLayerId]||blank]].forEach(function(b){gl.activeTexture(gl.TEXTURE0+b[0]);gl.bindTexture(gl.TEXTURE_2D,b[2]);gl.uniform1i(gl.getUniformLocation(COMPOSITE,b[1]),b[0]);});
-      gl.viewport(0,0,W,H);gl.uniform4fv(gl.getUniformLocation(COMPOSITE,"uViewRect"),view);gl.uniform4fv(gl.getUniformLocation(COMPOSITE,"uMaskRect"),sourceRects[l.maskLayerId]||[0,0,1,1]);
-      gl.uniform1f(gl.getUniformLocation(COMPOSITE,"uOpacity"),l.opacity);
-      gl.uniform1f(gl.getUniformLocation(COMPOSITE,"uBlend"),Math.max(0,BLENDS.indexOf(l.blend||"normal")));
-      gl.uniform1f(gl.getUniformLocation(COMPOSITE,"uHasMask"),srcTex[l.maskLayerId]?1:0);
-      gl.uniform1f(gl.getUniformLocation(COMPOSITE,"uMaskInvert"),l.maskInvert?1:0);
-      gl.uniformMatrix3fv(gl.getUniformLocation(COMPOSITE,"uPlacement"),false,M.uv(M.inverse(placement)));
-      gl.uniformMatrix3fv(gl.getUniformLocation(COMPOSITE,"uMaskTransform"),false,maskMatrix(l,world));
+      [[0,"uTex",input.t],[1,"uSrc",source.t],[2,"uMask",srcTex[l.maskLayerId]||blank]].forEach(function(b){gl.activeTexture(gl.TEXTURE0+b[0]);gl.bindTexture(gl.TEXTURE_2D,b[2]);compositeProgram.int(b[1],b[0]);});
+      gl.viewport(0,0,W,H);compositeProgram.vector("uViewRect",view,4);compositeProgram.vector("uMaskRect",sourceRects[l.maskLayerId]||[0,0,1,1],4);
+      compositeProgram.float("uOpacity",l.opacity);
+      compositeProgram.float("uBlend",Math.max(0,BLENDS.indexOf(l.blend||"normal")));
+      compositeProgram.float("uHasMask",srcTex[l.maskLayerId]?1:0);
+      compositeProgram.float("uMaskInvert",l.maskInvert?1:0);
+      compositeProgram.vector("uPlacement",M.uv(M.inverse(placement)),9);
+      compositeProgram.vector("uMaskTransform",maskMatrix(l,world),9);
       var p=resolvedById[l.id],x=Number(p.originX===undefined?.5:p.originX),y=Number(p.originY===undefined?.5:p.originY),w=Number(p.width||1)/2,h=Number(p.height||1)/2;
-      gl.uniform1f(gl.getUniformLocation(COMPOSITE,"uClip"),l.effectId==="group"&&p.clip?1:0);
-      gl.uniform4f(gl.getUniformLocation(COMPOSITE,"uClipRect"),x-w,y-h,x+w,y+h);
+      compositeProgram.float("uClip",l.effectId==="group"&&p.clip?1:0);
+      compositeProgram.vector("uClipRect",[x-w,y-h,x+w,y+h],4);
       gl.drawArrays(gl.TRIANGLES,0,3);
     }
     function renderNodes(nodes,pair,world,depth,isLocal){
@@ -519,16 +578,16 @@ const EMBED_PLAYER = String.raw`
     gl.useProgram(COPY);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D,ping.t);
-    gl.uniform1i(gl.getUniformLocation(COPY,"uTex"),0);
-    gl.uniform4f(gl.getUniformLocation(COPY,"uCrop"),-view[0]/view[2],-view[1]/view[3],1/view[2],1/view[3]);
+    copyProgram.int("uTex",0);
+    copyProgram.vector("uCrop",[-view[0]/view[2],-view[1]/view[3],1/view[2],1/view[3]],4);
     history.prune(scene.layers.filter(function(l){return !!(D.layerSpecs[l.id]||D.specs[l.effectId]||{}).temporal;}).map(function(l){return l.id;}).concat(Object.keys(customTargets)));
     fluidWake.prune(fluidLayers);
     fluidSimulation.prune(simulationLayers);
+    if(clothMesh)clothMesh.prune();
     gl.drawArrays(gl.TRIANGLES,0,3);
   }
-  var textFonts=new Set(D.scene.layers.filter(function(l){return l.effectId==="srcText"&&l.params.fontFamily;}).map(function(l){return l.params.fontFamily;}));
-  var embeddedFonts=Array.from(document.fonts).filter(function(font){return textFonts.has(font.family.replace(/^['"]|['"]$/g,""));});
-  Promise.allSettled(embeddedFonts.map(function(font){return font.load();}).concat(document.fonts.ready)).then(function(){if(!stopped)requestAnimationFrame(frame);});
+  var textFonts=new Set((D.resources&&D.resources.fontFamilies)||D.scene.layers.filter(function(l){return l.effectId==="srcText";}).map(function(l){return painter.fontFamily(l.params);}));
+  (${loadFxPlayerFonts.toString()})(document,textFonts).then(function(){if(!stopped)raf=requestAnimationFrame(frame);});
 })();
 `;
 
@@ -539,9 +598,10 @@ export function buildEmbedHtml(
   sources: Record<string, string>,
   title = "Orion FX",
   resources: FxPortableResources = {media:{},fonts:""},
+  previewMaxEdge?: number,
 ): string {
   scene=sanitizeScene(scene);
-  const contexts=[scene,...(scene.variations??[]).map(v=>fxRuntime.resolve(scene,scene.width,v.id)),...(scene.breakpoints??[]).flatMap(b=>[fxRuntime.resolve(scene,b.maxWidth),...(scene.variations??[]).map(v=>fxRuntime.resolve(scene,b.maxWidth,v.id))])];
+  const contexts = fxExportContexts(scene);
   const fixtures=contexts.flatMap(context=>[context,...context.layers.flatMap(l=>(l.events??[]).flatMap(e=>["from","to"].map(at=>({...context,layers:context.layers.map(n=>n.id===l.id?{...n,params:{...n.params,...Object.fromEntries(e.channels.map(c=>[c.key,c[at as "from"|"to"]]))}}:n)}))))]);
   const rects=fixtures.map(sceneViewRect),rx=Math.min(...rects.map(r=>r[0])),ry=Math.min(...rects.map(r=>r[1]));
   const viewRect=[rx,ry,Math.max(...rects.map(r=>r[0]+r[2]))-rx,Math.max(...rects.map(r=>r[1]+r[3]))-ry];
@@ -586,11 +646,13 @@ export function buildEmbedHtml(
   }
   const packPlan=(nodes:FxCompositionNode[]):unknown[]=>nodes.map(n=>({layer:n.layer.id,effects:n.effects.map(l=>l.id),children:packPlan(n.children)}));
   const tracksWindowPointer = contexts.some(context => context.layers.some(fxRuntime.usesWindowPointer));
-  const data = JSON.stringify({ scene, usesScroll: usesFxScroll(scene), tracksWindowPointer, workPixels:fxWorkPixelBudget(scene),viewRect, shaders, specs, layerSpecs,vertices,customPasses,sources, resources, compositeShader: FX_COMPOSITE_FRAG, sourceBoxes: Object.fromEntries(scene.layers.filter(l => fxLayerEffect(l)?.category === "source").map(l => [l.id, unitBox(l, scene.width, scene.height)])), plan: packPlan(compositionPlan(scene.layers)) }).replace(
+  const data = JSON.stringify({ scene, previewMaxEdge, usesScroll: usesFxScroll(scene), tracksWindowPointer, workPixels:fxWorkPixelBudget(scene),viewRect, shaders, specs, layerSpecs,vertices,customPasses,sources, resources: {media:resources.media, atlases:resources.atlases, fontFamilies:resources.fontFamilies}, compositeShader: FX_COMPOSITE_FRAG, sourceBoxes: Object.fromEntries(scene.layers.filter(l => fxLayerEffect(l)?.category === "source").map(l => [l.id, unitBox(l, scene.width, scene.height)])), plan: packPlan(compositionPlan(scene.layers)) }).replace(
     /<\/script>/gi,
     "<\\/script>",
   );
   const includesFluid = scene.layers.some(l => l.effectId === "fluidSimulation");
+  const includesCloth = scene.layers.some(l => l.effectId === "clothPhysics" && Number(l.params.renderVersion) >= CLOTH_MESH_VERSION);
+  const player = EMBED_PLAYER.replace("__FX_CLOTH_FACTORY__", () => includesCloth ? createFxClothMesh.toString() : "null");
   return `<!doctype html>
 <!-- ${fluidLicense.trim()} -->
 <html lang="en">
@@ -598,8 +660,8 @@ export function buildEmbedHtml(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title.replace(/[<>&]/g, "")}</title>
+${resources.fonts ? `<style data-orion-fx-fonts>${resources.fonts}</style>` : ""}
 <style>
-  ${resources.fonts}
   html, body { margin: 0; height: 100%; background: ${scene.background}; }
   body { display: grid; place-items: center; }
   #fx { max-width: 100vw; max-height: 100vh; aspect-ratio: ${scene.width} / ${scene.height}; width: 100%;${includesFluid ? " touch-action: none;" : ""} }
@@ -608,7 +670,7 @@ export function buildEmbedHtml(
 <body>
 <canvas id="fx"></canvas>
 <script>window.__FX_DATA__ = ${data};</script>
-<script>${EMBED_PLAYER}</script>
+<script>${player}</script>
 </body>
 </html>
 `;

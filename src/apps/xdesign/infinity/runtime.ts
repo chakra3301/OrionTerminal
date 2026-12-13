@@ -10,7 +10,7 @@ import { useHtmlArtifact } from "../htmlArtifactStore";
 import { xdesignProjectChangeReason } from "../runtimeActivity";
 import { useAppChat } from "@/store/appChatStore";
 import { useFxAssist } from "../fx/fxAssist";
-import { emptyInfinity, type InfinityBoard, type InfinityDocument } from "./model";
+import { emptyInfinity, nextBoardRect, type BoardRect, type InfinityBoard, type InfinityDocument } from "./model";
 import { validateHtmlArtifact } from "../htmlArtifactData";
 import { MAX_PREVIEW_HTML_BYTES } from "../htmlPreviewBridge";
 
@@ -55,13 +55,25 @@ export function checkpointInfinity() {
 export function patchInfinityBoard(id: string, patch: Partial<Pick<InfinityBoard,"x"|"y"|"w"|"h"|"name">>) {
   useXDesign.setState(s => s.infinity ? {infinity:{...s.infinity,boards:s.infinity.boards.map(b => b.id === id ? {...b,...patch} : b)}} : {});
 }
+/** Only publish a completed edit. A cancelled pointer or stale inspector must
+ * leave both the saved document and the user's redo stack untouched. */
+export function commitBoardLayout(board: InfinityBoard, patch: Partial<BoardRect & {name:string}>) {
+  const doc = useXDesign.getState().infinity;
+  if (!doc?.boards.includes(board) || useInfinity.getState().editId || usePencilWorkspace.getState().readOnly) return;
+  const valid = layoutPatch(patch);
+  if (!Object.keys(valid).some(k => board[k as keyof typeof valid] !== valid[k as keyof typeof valid])) return;
+  checkpointInfinity();
+  patchInfinityBoard(board.id, valid);
+}
+
 export function infinityHistory(redo = false) {
   assertIdle();
   const ui=useInfinity.getState(), doc=useXDesign.getState().infinity, source=redo?ui.future:ui.past;
   if (!doc || !source.length || ui.editId) return;
   const target=source.at(-1)!;
-  useXDesign.setState({infinity:{...target,boards:target.boards.map(b=>{
+  useXDesign.setState({infinity:{...target,viewport:doc.viewport,boards:target.boards.map(b=>{
     const current=doc.boards.find(board=>board.id===b.id);
+    if (current === b) return current;
     return {...b,fx:current?.fx??b.fx,artifact:current?.artifact??b.artifact};
   }),designPreview:doc.designPreview}});
   const selectedId=target.boards.some(b=>b.id===ui.selectedId)?ui.selectedId:null;
@@ -113,8 +125,30 @@ export function addInfinityFx(doc: FxDoc = emptyFxDoc(), name = "FX scene") {
   return addInstance({kind:"fx",name,fx:structuredClone(doc)});
 }
 
-function makeBoard(instance:Pick<InfinityBoard,"kind"|"name"|"fx"|"artifact">, count:number): InfinityBoard {
-  return {...instance,id:ulid(),name:instance.name.trim().slice(0,256)||"Untitled",x:(count%2)*800,y:Math.floor(count/2)*580,w:720,h:480};
+function occupiedRects(boards: readonly InfinityBoard[]): BoardRect[] {
+  const editor = usePencilWorkspace.getState().editor;
+  if (!editor || !useXDesign.getState().pencilDocument) return [...boards];
+  const nodes = editor.graph.getChildren(editor.state.currentPageId).filter(n => n.visible);
+  return [...boards, ...nodes.map(n => ({x:n.x, y:n.y, w:n.width, h:n.height}))];
+}
+
+function makeBoard(instance: Pick<InfinityBoard,"kind"|"name"|"fx"|"artifact">, boards: readonly InfinityBoard[], size?: Partial<BoardRect>): InfinityBoard {
+  return {...instance, id:ulid(), name:instance.name.trim().slice(0,256)||"Untitled", ...nextBoardRect(occupiedRects(boards), size)};
+}
+
+export function syncPhotoBoards() {
+  const {infinity:doc, photoDocuments} = useXDesign.getState();
+  if (!doc || doc.boards.length >= 256) return;
+  const existing = new Set(doc.boards.map(b => b.photoId));
+  const missing = Object.values(photoDocuments).filter(p => !existing.has(p.id)).slice(0, 256 - doc.boards.length);
+  if (!missing.length) return;
+  const occupied = occupiedRects(doc.boards);
+  const images = missing.map(p => {
+    const rect = nextBoardRect(occupied);
+    occupied.push(rect);
+    return {id:`image:${p.id}`, kind:"image" as const, name:p.name.slice(0,256), photoId:p.id, ...rect};
+  });
+  useXDesign.setState({infinity:{...doc, boards:[...doc.boards, ...images]}});
 }
 
 function addInstance(instance:Pick<InfinityBoard,"kind"|"name"|"fx"|"artifact">) {
@@ -123,7 +157,7 @@ function addInstance(instance:Pick<InfinityBoard,"kind"|"name"|"fx"|"artifact">)
   if (!s.infinity) throw new Error("Open Infinity mode first.");
   if (s.infinity.boards.length >= 256) throw new Error("This canvas has reached its board limit.");
   checkpointInfinity();
-  const board=makeBoard(instance,s.infinity.boards.length);
+  const board=makeBoard(instance,s.infinity.boards);
   useXDesign.setState({infinity:{...s.infinity,boards:[...s.infinity.boards,board]}});
   useInfinity.setState({selectedId:board.id});
   return board.id;
@@ -177,7 +211,7 @@ export async function applyInfinityBoardActions(projectId: unknown, ops: unknown
     const patch = layoutPatch(op);
     if (op.action === "addFxBoard") {
       if (boards.length >= 256) throw new Error("This canvas has reached its board limit.");
-      const board = {...makeBoard({kind:"fx",name:"FX scene",fx:emptyFxDoc()},boards.length),...patch};
+      const board = {...makeBoard({kind:"fx",name:"FX scene",fx:emptyFxDoc()},boards,patch),...patch};
       boards.push(board);
       selectedId = board.id;
       edited = true;

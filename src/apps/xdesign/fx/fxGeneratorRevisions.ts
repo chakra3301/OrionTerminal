@@ -7,8 +7,58 @@ import {PATH_DRAW_RENDER_VERSION} from './fxSimulation';
 
 export function reviseGenerator(old:FxEffectSpec):FxEffectSpec {
   switch(old.id) {
-    case 'particleEmission':return visualRevision(old,{count:512,emissionRate:.72,lifetime:.55,spread:.32,attraction:.1,turbulence:.32,gravity:.12,bounce:.55,size:.0045,motionBlur:.35,color:'#38adff',alpha:.9,speed:.7,trackMouse:1},'vec4 fxVisualRevision(vec2 uv){return fxBeforeVisualRevision(uv);}');
-    case 'particleFormation':return visualRevision(old,{count:512,scale:.35,size:.0045,motionBlur:.35,color:'#38adff'},'vec4 fxVisualRevision(vec2 uv){return fxBeforeVisualRevision(uv);}');
+    // Use aspect-correct cells and a pixel footprint for the smallest stars.
+    // Keep older documents on their own shader, including at export time.
+    case 'starfield':return visualRevision(old,{},`
+vec4 fxVisualRevision(vec2 uv) {
+  vec2 plane=(uv-.5)*vec2(uResolution.x/uResolution.y,1.);
+  vec3 color=vec3(0.);
+  for(int i=0;i<3;i++){
+    float z=float(i),cells=(9.+z*9.)*u_density;
+    vec2 at=plane*cells+vec2(uTime*u_speed*(1.8-z*.5),z*41.7);
+    vec2 id=floor(at);
+    float seed=fxHash21(id+17.6*z);
+    if(seed<.72)continue;
+    vec2 offset=vec2(fxHash21(id+53.7),fxHash21(id-29.2))-.5;
+    vec2 p=fract(at)-.5-offset*.64;
+    float magnitude=smoothstep(.74,1.,seed),size=(.012+.026*magnitude)/(1.+z*.24);
+    float footprint=.55*cells/max(1.,uResolution.y),radius=max(size,min(.09,footprint));
+    float energy=min(1.,size/radius);
+    float d=dot(p,p)/(radius*radius);
+    float twinkle=1.-.44*u_twinkle*(.5+.5*cos(uTime*(2.+seed*6.)+seed*67.));
+    float star=exp(-d)*2.+magnitude*.36*exp(-d*.095);
+    float streak=exp(-min(abs(p.x),abs(p.y))*2.6/radius)*exp(-d*.056);
+    vec3 tint=mix(vec3(.63,.8,1.),vec3(1.,.87,.67),fxHash21(id+112.));
+    color+=u_color*tint*(star+streak*.65*smoothstep(.96,1.,seed))*twinkle*energy/(1.+z*.4);
+  }
+  float alpha=clamp(max(color.r,max(color.g,color.b)),0.,1.);
+  return vec4(color/max(alpha,.00001),alpha);
+}`);
+    case 'bokeh':return visualRevision(old,{},`
+vec4 fxVisualRevision(vec2 uv) {
+  vec2 plane=(uv-.5)*vec2(uResolution.x/uResolution.y,1.);
+  vec3 light=vec3(0.);
+  for(int i=0;i<4;i++){
+    float layer=float(i),depth=layer/3.,t=uTime*u_speed;
+    vec2 q=plane*(2.8+layer*1.85)*u_density+vec2(.29,-.42)*(1.+layer*.24)*t+layer*34.92;
+    vec2 id=floor(q);
+    float seed=fxHash21(id+31.);
+    if(seed<.48)continue;
+    float radius=min(.394,(.082+.133*fxHash21(id+9.))*u_size);
+    vec2 center=(vec2(fxHash21(id+8.2),fxHash21(id-2.4))-.5)*max(0.,.94-radius*2.2);
+    float d=length(fract(q)-.5-center)/radius;
+    float softness=.035+.26*abs(depth-.7);
+    float disc=1.-smoothstep(1.-softness,1.+softness,d);
+    float rim=exp(-pow(abs(d-.9)/(.032+softness*.48),2.));
+    float pulse=.63+.37*sin(uTime*(.37+seed*.62)+seed*22.);
+    vec3 tint=mix(u_color,u_color.bgr,fxHash21(id+1.91)*.72);
+    light+=tint*(disc*(.67+.15*d)+rim*.36)*pulse*(1.-depth*.46);
+  }
+  float coverage=max(light.r,max(light.g,light.b));
+  return vec4(1.-exp(-light*1.4),smoothstep(0.,.38,coverage));
+}`);
+    case 'particleEmission':return visualRevision(old,{count:512,emissionRate:.72,lifetime:.55,spread:.32,attraction:.1,turbulence:.32,gravity:.12,bounce:.55,size:.0045,motionBlur:.35,color:'#38adff',alpha:.9,speed:.7,trackMouse:1},'vec4 fxVisualRevision(vec2 uv){return fxBeforeVisualRevision(uv);}',3);
+    case 'particleFormation':return visualRevision(old,{count:512,scale:.35,size:.0045,motionBlur:.35,color:'#38adff'},'vec4 fxVisualRevision(vec2 uv){return fxBeforeVisualRevision(uv);}',3);
     case 'pathDraw':return visualRevision(old,{thickness:.5,trailFade:.25,taper:.25,color:'#ffffff',momentum:0},`
 vec4 fxVisualRevision(vec2 uv){
   vec4 raster=fxBeforeVisualRevision(uv);

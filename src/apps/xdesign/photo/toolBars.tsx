@@ -47,7 +47,7 @@ export function TypeBar({ font, size, style, align, antialias, orientation, font
     {color !== undefined && changeColor && <input type="color" aria-label="Type tool color" title="Text color" value={color} onChange={event => changeColor(event.target.value)} onBlur={commitColor} />}
     <button aria-label="Create warped text" title="Create warped text" disabled={warpDisabled} onClick={warp}>Warp Text…</button>
     {togglePanels && <span className="xd-ps-icon-cluster"><button aria-label="Toggle the Character and Paragraph panels" title="Toggle the Character and Paragraph panels" aria-pressed={!!panelsOpen} onMouseDown={keepFocus} onClick={togglePanels}><PanelRight size={16} /></button></span>}
-    {editing && finish && <span className="xd-ps-icon-cluster"><button aria-label="Cancel any current edits" title="Cancel any current edits (Esc)" onMouseDown={keepFocus} onClick={() => finish(false)}><Ban size={16} /></button><button aria-label="Commit any current edits" title="Commit any current edits" onMouseDown={keepFocus} onClick={() => finish(true)}><Check size={16} /></button></span>}
+    {editing && finish && <span className="xd-ps-icon-cluster xd-ps-commit-actions"><button aria-label="Cancel any current edits" title="Cancel any current edits (Esc)" onMouseDown={keepFocus} onClick={() => finish(false)}><Ban size={16} /></button><button aria-label="Commit any current edits" title="Commit any current edits" onMouseDown={keepFocus} onClick={() => finish(true)}><Check size={16} /></button></span>}
   </>;
 }
 

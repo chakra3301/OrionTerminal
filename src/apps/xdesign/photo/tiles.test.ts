@@ -73,6 +73,24 @@ describe("native image tile viewer", () => {
     cache.dispose(); expect(revoke).toHaveBeenCalledTimes(TILE_CAPACITY + 1);
   });
 
+  it("publishes the first empty set, then skips identical pan frames without dropping tile arrivals", async () => {
+    const rect = { x: 0, y: 0, width: 512, height: 512 };
+    const changed = vi.fn(), load = vi.fn(async (request: TileRect) => tile(request));
+    const cache = new PhotoTileCache(load, changed, { create: () => "url", revoke: vi.fn() });
+    cache.request([]); cache.request([]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    cache.request([rect]); cache.request([{...rect}]);
+    expect(changed).toHaveBeenCalledTimes(2);
+    await flush();
+    expect(changed).toHaveBeenCalledTimes(3);
+    expect(cache.loaded()).toBe(1);
+    cache.request([rect]); expect(changed).toHaveBeenCalledTimes(3);
+    cache.request([{...rect, selectionOverlay: true}]); await flush();
+    expect(load).toHaveBeenCalledTimes(2);
+    cache.request([]); expect(changed).toHaveBeenLastCalledWith([], null);
+    cache.dispose();
+  });
+
   it("does not endlessly retry a failed or mismatched tile", async () => {
     const rect = { x: 0, y: 0, width: 512, height: 512 };
     const load = vi.fn(async () => tile({ ...rect, x: 1 })), changed = vi.fn();

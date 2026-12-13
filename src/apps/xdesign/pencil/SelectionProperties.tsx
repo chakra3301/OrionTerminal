@@ -2,7 +2,8 @@ import { assetCredits } from "./assetCredits";
 import type { SceneNode } from "@open-pencil/scene-graph";
 import { InspectorSection } from "../EditorChrome";
 import { usePencilWorkspace, editPencilImage } from "./runtime";
-import { AppearancePanel, displayNumber } from "./AppearancePanel";
+import { AppearancePanel } from "./AppearancePanel";
+import { DesignNumber } from "./DesignNumber";
 import { TypographyPanel } from "./TypographyPanel";
 import { LayoutPanel } from "./LayoutPanel";
 import { ComponentPanel } from "./ComponentPanel";
@@ -18,13 +19,23 @@ import { BehaviourPanel } from "./BehaviourPanel";
 
 function NumberField({ node, field, label, min, max }: { node: SceneNode; field: keyof SceneNode; label: string; min?: number; max?: number }) {
   const editor = usePencilWorkspace(s => s.editor);
-  return <label>{label}<input key={`${node.id}/${String(node[field])}`} aria-label={label} type="number" step="any" min={min} max={max} defaultValue={displayNumber(Number(node[field]))} onBlur={event => {
-    const value = event.target.valueAsNumber;
-    if (editor && Number.isFinite(value) && (min === undefined || value >= min) && (max === undefined || value <= max) && value !== displayNumber(Number(node[field]))) {
+  const report = (error:unknown) => usePencilWorkspace.setState({error:String(error)});
+  const canPreview = editor && !node.locked && ["x","y","width","height","rotation","cornerRadius","pointCount","starInnerRadius"].includes(field);
+  return <DesignNumber key={node.id} label={label} min={min} max={max} value={Number(node[field])}
+    integer={field==="pointCount"} step={field==="starInnerRadius"?.01:1}
+    preview={!canPreview ? undefined : () => {
+      const preview = editor.beginNodePreview(`Change ${label}`);
+      return {
+        update(next) { try { preview.update(node.id, {[field]:next}); } catch (error) { report(error); } },
+        commit() { try { preview.commit(); } catch (error) { report(error); } },
+        cancel:preview.cancel,
+      };
+    }}
+    onCommit={value => {
+      if (!editor) return;
       editor.updateNodeWithUndo(node.id, { [field]: value }, `Change ${label}`);
-      if (field === "fontWeight" || field === "fontSize") void editor.loadFontsForNodes([node.id]).catch(error => usePencilWorkspace.setState({ error: String(error) }));
-    }
-  }} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}/></label>;
+      if (field === "fontWeight" || field === "fontSize") void editor.loadFontsForNodes([node.id]).catch(report);
+    }}/>;
 }
 export function SelectionProperties({ node }: { node: SceneNode }) {
   const editor = usePencilWorkspace(s => s.editor)!;
@@ -34,7 +45,15 @@ export function SelectionProperties({ node }: { node: SceneNode }) {
   const update = (patch: Partial<SceneNode>) => editor.updateNodeWithUndo(node.id, patch);
   const container = ["FRAME", "GROUP", "SECTION", "COMPONENT", "COMPONENT_SET", "INSTANCE"].includes(node.type);
   return <>
-    <div className="xd-pencil-selection-head"><span>{node.type.toLowerCase().replaceAll("_", " ")}</span><input aria-label="Layer name" key={`${node.id}/${node.name}`} defaultValue={node.name} onBlur={event => { if (event.target.value !== node.name) update({ name: event.target.value }); }}/>
+    <div className="xd-pencil-selection-head"><span>{node.type.toLowerCase().replaceAll("_", " ")}</span><input aria-label="Layer name" key={`${node.id}/${node.name}`} defaultValue={node.name} onBlur={event => {
+        const name=event.currentTarget.value.trim();
+        if (name && name!==node.name) update({name});
+        else event.currentTarget.value=node.name;
+      }} onKeyDown={e=>{
+        if(e.nativeEvent.isComposing)return;
+        if(e.key==="Escape")e.currentTarget.value=node.name;
+        if(e.key==="Enter"||e.key==="Escape"){e.preventDefault();e.currentTarget.blur();}
+      }}/>
       {nodes.length > 1 && <small>{nodes.length} selected · properties of {node.name}</small>}
     </div>
     <InspectorSection title="Position & size" defaultOpen>
@@ -44,7 +63,7 @@ export function SelectionProperties({ node }: { node: SceneNode }) {
       <div className="xd-pencil-buttons"><button onClick={() => editor.duplicateSelected()}>Duplicate</button><button onClick={() => update({ locked: !node.locked })}>{node.locked ? "Unlock" : "Lock"}</button><button onClick={() => update({ visible: !node.visible })}>{node.visible ? "Hide" : "Show"}</button><button onClick={() => editor.deleteSelected()}>Delete</button></div>
     </InspectorSection>
     {node.type === "TEXT" && <InspectorSection title="Typography" defaultOpen>
-      <textarea aria-label="Text content" key={`${node.id}/${node.text}`} defaultValue={node.text} onBlur={event => update({ text: event.target.value })}/><TypographyPanel node={node}/>
+      <textarea aria-label="Text content" key={`${node.id}/${node.text}`} defaultValue={node.text} onBlur={event => { if(event.currentTarget.value!==node.text)update({ text: event.currentTarget.value }); }}/><TypographyPanel node={node}/>
       <div className="xd-pencil-grid"><NumberField node={node} field="fontSize" label="Font size" min={1}/><NumberField node={node} field="fontWeight" label="Weight" min={100}/><NumberField node={node} field="letterSpacing" label="Letter spacing"/></div>
     </InspectorSection>}
     {assetCredits(node).map(source=><InspectorSection key={source.sourceId} title="Asset source" defaultOpen><p>{source.author ? `${source.author} · ` : ""}{source.provider}</p><a href={source.source} target="_blank" rel="noreferrer">View source</a>{source.authorURL&&<a href={source.authorURL} target="_blank" rel="noreferrer">Photographer / author</a>}{source.licenseURL&&<a href={source.licenseURL} target="_blank" rel="noreferrer">{source.license??"License"}</a>}</InspectorSection>)}

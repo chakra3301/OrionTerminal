@@ -414,6 +414,8 @@ export function customCodeOf(layer: FxLayer): string {
 }
 
 export function buildFragment(spec: FxEffectSpec, bodyOverride?: string): string {
+  // Only use the cutout compositing path for layers created after it became available.
+  const cutoutVersion = spec.id === "shape3d" ? 8 : spec.id === "strip3d" || spec.id === "sdf2d" ? 3 : 0;
   const body=(bodyOverride?.includes("fxMain")?bodyOverride:spec.frag)
     .replace(/\btextureLod\s*\(\s*uTex\s*,/g,"fxSceneSampleLod(uTex,")
     .replace(/\btexture\s*\(\s*uTex\s*,/g,"fxSceneSample(uTex,")
@@ -457,7 +459,7 @@ uniform vec4 uViewRect;
 uniform vec4 uSrcRect;
 uniform vec4 uMaskRect;
 uniform vec4 uHistoryRect;
-${spec.id === "strip3d" ? "uniform vec3 uStripBackdrop;" : ""}
+${cutoutVersion ? "uniform vec3 uSceneBackdrop;" : ""}
 ${decls}
 in vec2 vUv;
 out vec4 fragColor;
@@ -476,17 +478,17 @@ void main() {
   vec2 maskUv = ((uMaskTransform * vec3(logical,1.0)).xy-uMaskRect.xy)/uMaskRect.zw;
   float maskAlpha = any(lessThan(maskUv,vec2(0.0))) || any(greaterThan(maskUv,vec2(1.0))) ? 0.0 : texture(uMask,maskUv).a;
   float maskA = mix(1.0, mix(maskAlpha, 1.0-maskAlpha, uMaskInvert), uHasMask);
-  ${spec.id === "strip3d" ? `
-  // The ribbon samples the input for its material, then replaces it with the cutout.
-  if (u_renderVersion > 2.5 && u_background < 0.5) {
-    float weight = uOpacity * maskA * u_mix;
+  ${cutoutVersion ? `
+  // Sample the input for the material, then replace it with the cutout.
+  if (u_renderVersion > ${cutoutVersion - .5} && u_background < 0.5) {
+    float weight = uOpacity * maskA${spec.id === "sdf2d" ? "" : " * u_mix"};
     float coverage = res.a;
     if (uIsolated > 0.5) {
       float a = mix(below.a, coverage, weight);
       vec3 rgb = mix(below.rgb * below.a, blended * coverage, weight);
       fragColor = vec4(a > 0.00001 ? rgb / a : vec3(0.0), a);
     } else {
-      fragColor = vec4(mix(below.rgb, mix(uStripBackdrop, blended, coverage), weight), 1.0);
+      fragColor = vec4(mix(below.rgb, mix(uSceneBackdrop, blended, coverage), weight), 1.0);
     }
     return;
   }` : ""}

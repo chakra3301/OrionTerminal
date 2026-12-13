@@ -1,11 +1,11 @@
 import type {FxEffectSpec,FxParamSpec} from './fxModel';
 import {numberParam as n,colorParam as c,choiceParam as s,vectorParam as v,boolParam as b,pointerParams,POINTER_GLSL,SPATIAL_EASES,SPATIAL_EASE_GLSL} from './fxEffectParams';
-const version:FxParamSpec={key:'renderVersion',label:'Rendering version',type:'number',min:1,max:2,step:1,default:2,hidden:true};
+const version={key:'renderVersion',label:'Rendering version',type:'number',min:1,max:2,step:1,default:2,hidden:true} satisfies FxParamSpec;
 /** Old authored scenes keep their exact pass; new layers use the expanded renderer. */
-export function upgradeEffect(old:FxEffectSpec,params:FxParamSpec[],body:string):FxEffectSpec{
+export function upgradeEffect(old:FxEffectSpec,params:FxParamSpec[],body:string,latest=2):FxEffectSpec{
  const keys=new Set(params.map(p=>p.key));
  const legacy=old.params.filter(p=>!keys.has(p.key)).map(p=>({...p,visibleWhen:{key:'renderVersion',values:[1]}}));
- return {...old,legacyParams:old.params,params:[version,...params,...legacy],frag:old.frag.replace(/fxMain\(/g,'fxLegacyMain(')+'\n'+body.replace(/fxMain\(/g,'fxModernMain(')+'\nvec4 fxMain(vec2 uv){return u_renderVersion<1.5?fxLegacyMain(uv):fxModernMain(uv);}'};
+ return {...old,legacyParams:old.params,params:[{...version,default:latest,max:latest},...params,...legacy],frag:old.frag.replace(/fxMain\(/g,'fxLegacyMain(')+'\n'+body.replace(/fxMain\(/g,'fxModernMain(')+'\nvec4 fxMain(vec2 uv){return u_renderVersion<1.5?fxLegacyMain(uv):fxModernMain(uv);}'};
 }
 export function expandCommonEffect(old:FxEffectSpec):FxEffectSpec{
  switch(old.id){
@@ -25,12 +25,12 @@ vec4 fxMain(vec2 uv){vec4 src=texture(uTex,uv);vec2 p=(uv+u_position-.5)*uResolu
  vec3 grain=mix(vec3(mono),rgb,u_chromatic);float response=mix(1.,pow(max(.001,1.-dot(src.rgb,vec3(.2126,.7152,.0722))),2.),u_crush);
  return vec4(src.rgb+grain*u_amount*.45*response,src.a);}`);
  case 'transform2d':return upgradeEffect(old,[v('pivot','Pivot',[.5,.5]),v('translate','Translate',[.5,.5]),v('scaleXY','Scale',[.5,.5],.01,1),n('zoom','Zoom',.5,0,1),n('rotation','Rotation',0,-180,180,1),v('shear','Shear',[.5,.5],0,1),v('rotate3D','3D rotate',[.5,.5],0,1),n('perspective','Perspective',.5),s('repeatMode','Repeat',['Off','Repeat','Mirror']),n('pointerPivot','Pointer pivot',0),n('pointerTranslate','Pointer translate',0),n('pointer3D','Pointer 3D rotate',0),n('speed','Speed',.5,0,2),v('animateTranslate','Animated translation',[.5,.5],0,1),...pointerParams()],`${SPATIAL_EASE_GLSL}${POINTER_GLSL}
-vec4 fxMain(vec2 uv){vec2 mouse=fxPointer()-.5;vec2 pivot=u_pivot+mouse*u_pointerPivot;vec2 translation=u_translate-.5+mouse*u_pointerTranslate+sin(uTime*u_speed)* (u_animateTranslate-.5);
+vec4 fxMain(vec2 uv){vec2 mouse=fxPointer()-.5;vec2 pivot=u_pivot+mouse*u_pointerPivot;vec2 translation=u_translate-.5+mouse*(u_pointerTranslate+(u_renderVersion>2.5?u_trackMouse:0.))+sin(uTime*u_speed)* (u_animateTranslate-.5);
  vec2 p=(uv-pivot-translation);float asp=uResolution.x/uResolution.y;p.x*=asp;p=fxRotate2(radians(u_rotation))*p;
  vec2 tilt=(u_rotate3D-.5)*2.8+mouse*u_pointer3D*2.;float z=dot(p,sin(tilt));float perspective=max(.05,1.+z*(u_perspective*3.));p*=perspective;p/=max(vec2(.05),abs(cos(tilt)));p.x/=asp;
  mat2 shear=mat2(1.,(u_shear.y-.5)*2.,(u_shear.x-.5)*2.,1.);p=shear*p;p/=max(vec2(.001),exp2((u_scaleXY-.5)*6.))*exp2((u_zoom-.5)*6.);p+=pivot;
  if(u_repeatMode>1.5)p=1.-abs(mod(p,2.)-1.);else if(u_repeatMode>.5)p=fract(p);else if(any(lessThan(p,vec2(0.)))||any(greaterThan(p,vec2(1.))))return vec4(0.);
- return texture(uTex,p);}`);
+ return texture(uTex,p);}`,3);
  case 'flowField':return upgradeEffect(old,[v('position','Position',[.5,.5]),n('amount','Amount',.5),n('fieldScale','Scale',.5),n('mix','Mix',1),n('angle','Angle',180,0,360,1),n('phase','Phase',.01),s('easing','Easing',SPATIAL_EASES),n('mixRadius','Mix radius',1),b('invert','Invert'),n('speed','Speed',.25,0,2),...pointerParams()],`${SPATIAL_EASE_GLSL}${POINTER_GLSL}
 vec4 fxMain(vec2 uv){vec2 center=u_position+(fxPointer()-.5)*u_trackMouse;vec2 p=fxRotate2(radians(u_angle))*(uv-center)*exp2(u_fieldScale*5.);float t=u_phase*6.2831853+uTime*u_speed;
  vec2 field=vec2(fxFbmS(p+vec2(t*.2,0)),fxFbmS(p+vec2(9.,t*.2)))-.5;float radius=1.-smoothstep(u_mixRadius*.1,max(.001,u_mixRadius),length(uv-center));

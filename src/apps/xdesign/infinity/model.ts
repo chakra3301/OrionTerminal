@@ -59,3 +59,57 @@ export function zoomInfinity(viewport: InfinityDocument["viewport"], factor: num
   const zoom = Math.max(0.05, Math.min(4, viewport.zoom * factor));
   return { zoom, x: point.x - (point.x - viewport.x) / viewport.zoom * zoom, y: point.y - (point.y - viewport.y) / viewport.zoom * zoom };
 }
+
+export type BoardRect = Pick<InfinityBoard, "x" | "y" | "w" | "h">;
+
+/** Reuse holes in the two-column grid. Jump past tall boards in one pass. */
+export function nextBoardRect(occupied: readonly BoardRect[], size: Partial<BoardRect> = {}): BoardRect {
+  const { w = 720, h = 480 } = size;
+  const xs = size.x === undefined ? [0, 800] : [size.x];
+  const row = (x: number) => {
+    let y = 0;
+    const column = occupied.filter(b => x < b.x + b.w + 80 && x + w + 80 > b.x).sort((a, b) => a.y - b.y);
+    for (const b of column) {
+      if (b.y >= y + h + 100) break;
+      if (b.y + b.h + 100 > y) y = Math.ceil((b.y + b.h + 100) / 580) * 580;
+    }
+    if (y > 1e7) {
+      y = 0;
+      for (const b of column.reverse()) {
+        if (b.y + b.h + 100 <= y) break;
+        if (b.y < y + h + 100) y = Math.floor((b.y - h - 100) / 580) * 580;
+      }
+    }
+    return { x, y: Math.max(-1e7, y), w, h };
+  };
+  if (size.y !== undefined) {
+    const y = size.y;
+    const x = xs.find(x => occupied.every(b => x >= b.x + b.w + 80 || x + w + 80 <= b.x ||
+      y >= b.y + b.h + 100 || y + h + 100 <= b.y)) ?? xs[0]!;
+    return { x, y, w, h };
+  }
+  return xs.map(row).sort((a, b) => Math.abs(a.y) - Math.abs(b.y))[0]!;
+}
+
+export function dragBoardRect(board: BoardRect, dx: number, dy: number, resize: boolean, constrain: boolean): BoardRect {
+  const { x, y, w, h } = board;
+  const limit = (n: number, min = -1e7) => Math.max(min, Math.min(1e7, n));
+  if (!resize) {
+    if (constrain) {
+      if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
+      else dx = 0;
+    }
+    return { x: limit(x + dx), y: limit(y + dy), w, h };
+  }
+  if (constrain) {
+    const scale = Math.max(120 / w, 80 / h, Math.min(1e7 / w, 1e7 / h,
+      1 + (dx * w + dy * h) / (w * w + h * h)));
+    return { x, y, w: limit(w * scale, 120), h: limit(h * scale, 80) };
+  }
+  return { x, y, w: limit(w + dx, 120), h: limit(h + dy, 80) };
+}
+
+export function canvasWheel(event: WheelEvent, height: number) {
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height : 1;
+  return { dx: event.deltaX * unit, dy: event.deltaY * unit };
+}

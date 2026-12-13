@@ -30,11 +30,12 @@ const usePanelPreferences = create<PanelPreferences & { change: (patch: Partial<
   }),
 }));
 
-export function useEditorPanels() {
+export function useEditorPanels(mode: "default" | "design" = "default") {
   const body = useRef<HTMLDivElement>(null);
   const id = useId();
   const preferences = usePanelPreferences();
   const [width, setWidth] = useState(1100);
+  const [drawer, setDrawer] = useState<Side | false | null>(null);
   useEffect(() => {
     const element = body.current;
     if (!element) return;
@@ -44,9 +45,14 @@ export function useEditorPanels() {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const left = preferences.left ?? width >= 940;
-  const right = preferences.right ?? width >= 720;
   const overlay = width < 760;
+  const single = mode === "design" && overlay;
+  const wantsLeft = preferences.left ?? width >= 940;
+  const wantsRight = preferences.right ?? width >= 720;
+  // Narrow windows can switch sides without overwriting the desktop layout.
+  const active = drawer ?? (wantsRight ? "right" : wantsLeft ? "left" : false);
+  const left = single ? active === "left" : wantsLeft;
+  const right = single ? active === "right" : wantsRight;
   const maxWidth = (side: Side) => Math.max(minimum(side), Math.min(360, overlay ? width - 64 : width - 48 - 320 - (side === "left" && right ? preferences.rightWidth : side === "right" && left ? preferences.leftWidth : 0)));
   return {
     body, left, right, overlay,
@@ -54,7 +60,10 @@ export function useEditorPanels() {
     leftWidth: Math.min(preferences.leftWidth, maxWidth("left")),
     rightWidth: Math.min(preferences.rightWidth, maxWidth("right")),
     maxWidth,
-    toggle: (side: Side) => preferences.change({ [side]: !(side === "left" ? left : right) }),
+    toggle: (side: Side) => {
+      if (single) setDrawer(active === side ? false : side);
+      else preferences.change({ [side]: !(side === "left" ? left : right) });
+    },
     resize: (side: Side, value: number) => preferences.change({ [`${side}Width`]: Math.max(minimum(side), Math.min(maxWidth(side), value)) }),
     reset: (side: Side) => preferences.change({ [`${side}Width`]: DEFAULTS[`${side}Width`] }),
   };
@@ -101,7 +110,7 @@ export function PanelResize({ side, panels }: { side: Side; panels: EditorPanels
 
 export type EditorTool = { id: string; label: string; icon: LucideIcon; shortcut?: string };
 export type EditorToolGroup = { label: string; tools: EditorTool[] };
-function ToolGroup({ group, active, select, disabled }: { group: EditorToolGroup; active: string; select: (id: string) => void; disabled: boolean }) {
+function ToolGroup({ group, active, select, disabled, doubleClick }: { group: EditorToolGroup; doubleClick?: (id: string) => void; active: string; select: (id: string) => void; disabled: boolean }) {
   const [remembered, setRemembered] = useState(group.tools[0]!.id);
   const [flyout, setFlyout] = useState<{ x: number; y: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -128,7 +137,7 @@ function ToolGroup({ group, active, select, disabled }: { group: EditorToolGroup
   };
   return <div ref={host} className={`xd-editor-tool${activeTool ? " active" : ""}`}>
     <button ref={button} type="button" className="xd-editor-tool-button" aria-label={tool.label} title={`${tool.label}${tool.shortcut ? ` (${tool.shortcut})` : ""}`}
-      aria-pressed={!!activeTool} disabled={disabled} onClick={() => select(tool.id)}
+      aria-pressed={!!activeTool} disabled={disabled} onClick={() => select(tool.id)} onDoubleClick={doubleClick && (() => doubleClick(tool.id))}
       onContextMenu={several ? event => { event.preventDefault(); if (!disabled) open(); } : undefined}
       onPointerDown={several ? event => { if (event.button === 0) { release(); hold.current = window.setTimeout(openHeld, 400); } } : undefined}
       onPointerUp={release} onPointerLeave={release} onPointerCancel={release}><Icon size={18}/></button>
@@ -138,9 +147,9 @@ function ToolGroup({ group, active, select, disabled }: { group: EditorToolGroup
       items={group.tools.map(option => ({ label: option.label, icon: option.icon, shortcut: option.shortcut, checked: option.id === tool.id, radio: true, run: () => { setRemembered(option.id); select(option.id); } }))}/>}
   </div>;
 }
-export function EditorToolRail({ groups, active, select, disabled = false, label, children }: { groups: EditorToolGroup[]; active: string; select: (id: string) => void; disabled?: boolean; label: string; children?: ReactNode }) {
+export function EditorToolRail({ groups, active, select, disabled = false, label, children, doubleClick }: { groups: EditorToolGroup[]; doubleClick?: (id: string) => void; active: string; select: (id: string) => void; disabled?: boolean; label: string; children?: ReactNode }) {
   return <div className="xd-editor-toolrail" role="toolbar" aria-label={label} aria-orientation="vertical">
-    <div className="xd-editor-toolrail-primary">{groups.map(group => <ToolGroup key={group.label} group={group} active={active} select={select} disabled={disabled}/>)}</div>
+    <div className="xd-editor-toolrail-primary">{groups.map(group => <ToolGroup key={group.label} group={group} active={active} select={select} disabled={disabled} doubleClick={doubleClick}/>)}</div>
     {children && <div className="xd-editor-toolrail-secondary">{children}</div>}
   </div>;
 }

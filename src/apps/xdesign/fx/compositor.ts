@@ -1,3 +1,4 @@
+import { CLOTH_MESH_VERSION, createFxClothMesh } from "./fxClothMesh";
 import {fxWorkPixelBudget} from "./fxQuality";
 import {sceneViewRect,fxRasterRects,FX_UNIT_RECT,type FxViewRect} from "./fxViewport";
 import {customConfig} from "./fxCustom";
@@ -18,6 +19,7 @@ import { FAST_BLUR_RENDER_VERSION } from "./fxBlurRevisions";
  * tiny (Unicorn's is ~29kb) and three quarantined to the Characters chunk.
  */
 
+import { FxProgram } from "./fxProgram";
 import {
   buildFragment,
   hexToVec3,
@@ -62,10 +64,8 @@ export type FxFrame = {
   };
 };
 
-type ProgramEntry = {
-  program: WebGLProgram;
-  locs: Map<string, WebGLUniformLocation | null>;
-} | null; // null = compile failed, don't retry
+type ProgramEntry = FxProgram | null; // null = compile failed, do not retry
+const IDENTITY_UV = [1,0,0,0,1,0,0,0,1];
 
 type Target = { tex: WebGLTexture; fbo: WebGLFramebuffer };
 
@@ -199,16 +199,19 @@ export function createCompositor(
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
   const programs = new Map<string, ProgramEntry>();
+  // Constant for this context. A restored context constructs a new compositor.
+  const textureLimit = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
   const history=createFxHistory(gl);
   const fluidWake = createFxFluidWake(gl);
   const fluidSimulation = createFxFluidWake(gl, true, fxRuntime.rgba);
   const simulation=createFxSimulation();
+  let clothMesh: ReturnType<typeof createFxClothMesh> | undefined;
   const sourceAssets=new Map<string,TexImageSource>();
   const sourceRects=new Map<string,FxViewRect>();
   let trackingTarget:Target|null=null;
   const pointerPhysics=fxRuntime.pointer();let previousFrameTime=0;
   const customTargets=new Map<string,{target:Target;w:number;h:number}>();
-  let usedCustom=new Set<string>();
+  const usedCustom=new Set<string>();
   let copyEntry: ProgramEntry = null;
   let compositeEntry: ProgramEntry = null;
 
@@ -226,26 +229,39 @@ export function createCompositor(
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
   function updateSource(layerId: string, src: TexImageSource): void {sourceAssets.set(layerId,src);sourceRects.set(layerId,fxRasterRects.get(src as object)??FX_UNIT_RECT);uploadSource(layerId,src);}
+  const uploadSize = new Map<string, [number, number]>();
   function uploadSource(layerId: string, src: TexImageSource): void {
+    clothMesh?.forget(layerId);
     let tex = sourceTex.get(layerId);
     if (!tex) {
       const t = gl!.createTexture();
       if (!t) return;
       tex = t;
       sourceTex.set(layerId, tex);
-    }
-    gl!.bindTexture(gl!.TEXTURE_2D, tex);
+      gl!.bindTexture(gl!.TEXTURE_2D, tex);
+      gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MIN_FILTER, gl!.LINEAR);
+      gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MAG_FILTER, gl!.LINEAR);
+      gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_WRAP_S, gl!.CLAMP_TO_EDGE);
+      gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_WRAP_T, gl!.CLAMP_TO_EDGE);
+    } else gl!.bindTexture(gl!.TEXTURE_2D, tex);
+    // Reuse storage for video and CPU simulations. Other source types may
+    // expose display dimensions different from the uploaded pixel dimensions.
+    const last = uploadSize.get(layerId);
     gl!.pixelStorei(gl!.UNPACK_FLIP_Y_WEBGL, true);
-    gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA, gl!.RGBA, gl!.UNSIGNED_BYTE, src);
-    gl!.pixelStorei(gl!.UNPACK_FLIP_Y_WEBGL, false);
-    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MIN_FILTER, gl!.LINEAR);
-    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_MAG_FILTER, gl!.LINEAR);
-    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_WRAP_S, gl!.CLAMP_TO_EDGE);
-    gl!.texParameteri(gl!.TEXTURE_2D, gl!.TEXTURE_WRAP_T, gl!.CLAMP_TO_EDGE);
+    try {
+      if (src instanceof HTMLCanvasElement && last && last[0] === src.width && last[1] === src.height) {
+        gl!.texSubImage2D(gl!.TEXTURE_2D, 0, 0, 0, gl!.RGBA, gl!.UNSIGNED_BYTE, src);
+      } else {
+        gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA, gl!.RGBA, gl!.UNSIGNED_BYTE, src);
+        if (src instanceof HTMLCanvasElement) uploadSize.set(layerId, [src.width, src.height]);
+        else uploadSize.delete(layerId);
+      }
+    } finally { gl!.pixelStorei(gl!.UNPACK_FLIP_Y_WEBGL, false); }
   }
 
   function dropSource(layerId: string): void {
-    sourceAssets.delete(layerId);sourceRects.delete(layerId);
+    clothMesh?.forget(layerId);
+    sourceAssets.delete(layerId);sourceRects.delete(layerId);uploadSize.delete(layerId);
     const tex = sourceTex.get(layerId);
     if (tex) {
       gl!.deleteTexture(tex);
@@ -277,20 +293,10 @@ export function createCompositor(
       layer.effectId === FX_CUSTOM_ID ? customCodeOf(layer) : undefined;
     const prog = spec ? link(gl!, buildFragment(spec, body),String(layer.params.$vertex||FX_VERTEX_SRC)) : null;
     const entry: ProgramEntry = prog
-      ? { program: prog, locs: new Map() }
+      ? new FxProgram(gl!, prog)
       : null;
     programs.set(key, entry);
     return entry;
-  }
-
-  function loc(
-    entry: NonNullable<ProgramEntry>,
-    name: string,
-  ): WebGLUniformLocation | null {
-    if (!entry.locs.has(name)) {
-      entry.locs.set(name, gl!.getUniformLocation(entry.program, name));
-    }
-    return entry.locs.get(name)!;
   }
 
   // Ping-pong render targets, lazily (re)created when the internal
@@ -357,13 +363,20 @@ export function createCompositor(
     overrides?: FxOverrideMap,
   ): number {
     const outW=Math.max(1,Math.round(pixelW)),outH=Math.max(1,Math.round(pixelH));
-    const rect=sceneViewRect({...scene,layers:scene.layers.map(l=>overrides?.has(l.id)?{...l,params:{...l.params,...overrides.get(l.id)}}:l)});
-    const limit=Math.min(4096,gl!.getParameter(gl!.MAX_TEXTURE_SIZE)),quality=Math.min(1,limit/Math.max(outW*rect[2],outH*rect[3]),Math.sqrt(fxWorkPixelBudget(scene)/(outW*outH*rect[2]*rect[3])));
+    const resolvedLayers = !overrides?.size ? scene.layers : scene.layers.map(layer => {
+      const values = overrides.get(layer.id);
+      if (!values) return layer;
+      const opacity = typeof values.$opacity === "number" ? Math.max(0, Math.min(1, values.$opacity)) : layer.opacity;
+      return { ...layer, opacity, params: { ...layer.params, ...values } };
+    });
+    const rect = sceneViewRect(resolvedLayers === scene.layers ? scene : { ...scene, layers: resolvedLayers });
+    const quality = Math.min(1, textureLimit / Math.max(outW * rect[2], outH * rect[3]),
+      Math.sqrt(fxWorkPixelBudget(scene) / (outW * outH * rect[2] * rect[3])));
     const w = Math.max(1, Math.round(outW*rect[2]*quality)),h = Math.max(1, Math.round(outH*rect[3]*quality));
     if (canvas.width !== outW) canvas.width = outW;
     if (canvas.height !== outH) canvas.height = outH;
     if (!ensureTargets(w, h)) return 0;
-    let passes = 0;usedCustom=new Set();
+    let passes = 0;usedCustom.clear();
 
     gl!.bindVertexArray(vao);
     gl!.viewport(0, 0, w, h);
@@ -379,7 +392,6 @@ export function createCompositor(
 
     const aspect=scene.width/scene.height;
     const frameDelta=frame.delta??Math.max(0,Math.min(.1,frame.time-previousFrameTime));previousFrameTime=frame.time;
-    const resolvedLayers=scene.layers.map(l=>overrides?.has(l.id)?{...l,opacity:typeof overrides.get(l.id)?.$opacity==="number"?Math.max(0,Math.min(1,overrides.get(l.id)!.$opacity as number)):l.opacity,params:{...l.params,...overrides.get(l.id)}}:l);
     const plan = compositionPlan(resolvedLayers);
     let usedDepth=0;
     function pairAt(depth:number): [Target,Target] | null {
@@ -391,7 +403,8 @@ export function createCompositor(
       return null;
     }
     function maskMatrix(layer:FxLayer, world:FxAffine): number[] {
-      return affine.uv(affine.multiply(affine.inverse(worldPlacement(resolvedLayers,layer.maskLayerId ?? "",aspect)),world));
+      if (!layer.maskLayerId) return IDENTITY_UV;
+      return affine.uv(affine.multiply(affine.inverse(worldPlacement(resolvedLayers,layer.maskLayerId,aspect)),world));
     }
     const fluidLayers = new Set<string>();
     const simulationLayers = new Set<string>();
@@ -427,8 +440,8 @@ export function createCompositor(
         let tracking:ImageData|undefined;
         if(spec.simulation==="blobTracking"){
           trackingTarget??=makeTarget(128,128);
-          if(!copyEntry){const p=link(gl!,COPY_FRAG);copyEntry=p?{program:p,locs:new Map()}:null;}
-          if(trackingTarget&&copyEntry){gl!.bindFramebuffer(gl!.FRAMEBUFFER,trackingTarget.fbo);gl!.viewport(0,0,128,128);gl!.useProgram(copyEntry.program);gl!.activeTexture(gl!.TEXTURE0);gl!.bindTexture(gl!.TEXTURE_2D,input.tex);gl!.uniform1i(loc(copyEntry,"uTex"),0);gl!.uniform4f(loc(copyEntry,"uCrop"),0,0,1,1);gl!.drawArrays(gl!.TRIANGLES,0,3);const pixels=new Uint8Array(128*128*4);gl!.readPixels(0,0,128,128,gl!.RGBA,gl!.UNSIGNED_BYTE,pixels);tracking=new ImageData(new Uint8ClampedArray(pixels.buffer),128,128);passes++;}
+          if(!copyEntry){const p=link(gl!,COPY_FRAG);copyEntry=p?new FxProgram(gl!, p):null;}
+          if(trackingTarget&&copyEntry){gl!.bindFramebuffer(gl!.FRAMEBUFFER,trackingTarget.fbo);gl!.viewport(0,0,128,128);gl!.useProgram(copyEntry.program);gl!.activeTexture(gl!.TEXTURE0);gl!.bindTexture(gl!.TEXTURE_2D,input.tex);copyEntry.int("uTex", 0);copyEntry.vector("uCrop", [0,0,1,1], 4);gl!.drawArrays(gl!.TRIANGLES,0,3);const pixels=new Uint8Array(128*128*4);gl!.readPixels(0,0,128,128,gl!.RGBA,gl!.UNSIGNED_BYTE,pixels);tracking=new ImageData(new Uint8ClampedArray(pixels.buffer),128,128);passes++;}
         }
         let pathPointer: [number, number] | null | undefined;
         let simulationLayer=layer;
@@ -445,7 +458,25 @@ export function createCompositor(
             }
           }
         }
-        const raster=simulation.render(simulationLayer,frame.time,pointer as [number,number],frameDelta,w,h,sourceAssets.get(layer.id),tracking,pathPointer);uploadSource(layer.id,raster);
+        const asset = sourceAssets.get(layer.id);
+        let drawn = false;
+        if (spec.simulation === "cloth" && Number(layer.params.renderVersion) >= CLOTH_MESH_VERSION) {
+          if (clothMesh === undefined) clothMesh = createFxClothMesh(gl!, vao, placeholderTex!, FxProgram, simulation.grid);
+          if (clothMesh) {
+            const output = sourceTex.get(layer.id) ?? gl!.createTexture();
+            if (output) {
+              sourceTex.set(layer.id, output);
+              uploadSize.delete(layer.id);
+              drawn = clothMesh.draw(layer, output, asset, w, h, fxRuntime.rgba,
+                () => simulation.step(layer, frame.time, pointer as [number,number], frameDelta).cloth);
+            }
+          }
+        }
+        if (drawn) passes++;
+        else {
+          const raster = simulation.render(simulationLayer, frame.time, pointer as [number,number], frameDelta, w, h, asset, tracking, pathPointer);
+          uploadSource(layer.id, raster);
+        }
       }
       const trailMomentum=trailVersion>=5;
       const previous=spec.temporal?history.prepare(layer.id,spec.temporal,frame.time,pointer,layer.params,spec.temporal==="water"?outW:renderW,spec.temporal==="water"?outH:renderH,trailMomentum):null;
@@ -473,33 +504,33 @@ export function createCompositor(
       gl!.bindFramebuffer(gl!.FRAMEBUFFER, output.fbo);
       gl!.viewport(0,0,renderW,renderH);
       gl!.useProgram(entry.program);
-      gl!.activeTexture(gl!.TEXTURE3);gl!.bindTexture(gl!.TEXTURE_2D,previous?.texture??placeholderTex);gl!.uniform1i(loc(entry,"uHistory"),3);
-      gl!.uniform1f(loc(entry,"uDeltaTime"),previous?.delta??0);gl!.uniform2fv(loc(entry,"uPreviousMouse"),previous?.previousMouse??frame.mouse);
-      if(trailMomentum&&previous){gl!.uniform3fv(loc(entry,"uHistoryMotion"),previous.motion);gl!.uniform2fv(loc(entry,"uHistoryTrail"),previous.trail);}
+      gl!.activeTexture(gl!.TEXTURE3);gl!.bindTexture(gl!.TEXTURE_2D,previous?.texture??placeholderTex);entry.int("uHistory", 3);
+      entry.float("uDeltaTime", previous?.delta??0);entry.vector("uPreviousMouse", previous?.previousMouse??frame.mouse, 2);
+      if(trailMomentum&&previous){entry.vector("uHistoryMotion", previous.motion, 3);entry.vector("uHistoryTrail", previous.trail, 2);}
       if (trailVersion >= LIGHT_TRAIL_FLUID_VERSION) {
         gl!.activeTexture(gl!.TEXTURE4);
         gl!.bindTexture(gl!.TEXTURE_2D, dye ?? placeholderTex);
-        gl!.uniform1i(loc(entry, "uFluidWake"), 4);
-        gl!.uniform1f(loc(entry, "uHasFluidWake"), dye ? 1 : 0);
+        entry.int("uFluidWake", 4);
+        entry.float("uHasFluidWake", dye ? 1 : 0);
       }
       if (isFluid) {
         gl!.activeTexture(gl!.TEXTURE4);
         gl!.bindTexture(gl!.TEXTURE_2D, fluid?.dye ?? placeholderTex);
-        gl!.uniform1i(loc(entry, "uFluidDye"), 4);
+        entry.int("uFluidDye", 4);
         gl!.activeTexture(gl!.TEXTURE5);
         gl!.bindTexture(gl!.TEXTURE_2D, fluid?.lighting ?? placeholderTex);
-        gl!.uniform1i(loc(entry, "uFluidLighting"), 5);
-        gl!.uniform1f(loc(entry, "uFluidReady"), fluid ? 1 : 0);
+        entry.int("uFluidLighting", 5);
+        entry.float("uFluidReady", fluid ? 1 : 0);
       }
       gl!.activeTexture(gl!.TEXTURE0);
       gl!.bindTexture(gl!.TEXTURE_2D, input.tex);
       const mipmapped=spec.mipmappedInput&&Number(layer.params.renderVersion??1)>1.5;
       if(mipmapped){gl!.generateMipmap(gl!.TEXTURE_2D);gl!.texParameteri(gl!.TEXTURE_2D,gl!.TEXTURE_MIN_FILTER,gl!.LINEAR_MIPMAP_LINEAR);}
-      gl!.uniform1i(loc(entry, "uTex"), 0);
+      entry.int("uTex", 0);
       if (spec.source) {
         gl!.activeTexture(gl!.TEXTURE1);
         gl!.bindTexture(gl!.TEXTURE_2D, sourceTex.get(String(layer.params.$sourceLayer||layer.id)) ?? placeholderTex);
-        gl!.uniform1i(loc(entry, "uSrc"), 1);
+        entry.int("uSrc", 1);
         gl!.activeTexture(gl!.TEXTURE0);
       }
       const maskTex = !deferComposite && layer.maskLayerId
@@ -507,42 +538,44 @@ export function createCompositor(
         : undefined;
       gl!.activeTexture(gl!.TEXTURE2);
       gl!.bindTexture(gl!.TEXTURE_2D, maskTex ?? placeholderTex);
-      gl!.uniform1i(loc(entry, "uMask"), 2);
-      gl!.uniform1f(loc(entry, "uHasMask"), maskTex ? 1 : 0);
-      gl!.uniform1f(loc(entry, "uMaskInvert"), layer.maskInvert ? 1 : 0);
-      gl!.uniformMatrix3fv(loc(entry,"uMaskTransform"),false,maskMatrix(layer,world));
-      gl!.uniform1f(loc(entry, "uIsolated"), isolatedPass ? 1 : 0);
-      if(spec.id==="strip3d")gl!.uniform3f(loc(entry,"uStripBackdrop"),bgR,bgG,bgB);
-      if(spec.id==="reveal")gl!.uniform3f(loc(entry,"uRevealBackdrop"),bgR,bgG,bgB);
-      gl!.uniformMatrix3fv(loc(entry, "uSourceTransform"), false, [1,0,0,0,1,0,0,0,1]);
+      entry.int("uMask", 2);
+      entry.float("uHasMask", maskTex ? 1 : 0);
+      entry.float("uMaskInvert", layer.maskInvert ? 1 : 0);
+      entry.vector("uMaskTransform", maskMatrix(layer,world), 9);
+      entry.float("uIsolated", isolatedPass ? 1 : 0);
+      if(spec.id==="strip3d" || spec.id==="sdf2d" || spec.id==="shape3d")entry.vector("uSceneBackdrop", [bgR,bgG,bgB], 3);
+      if(spec.id==="reveal")entry.vector("uRevealBackdrop", [bgR,bgG,bgB], 3);
+      entry.vector("uSourceTransform", IDENTITY_UV, 9);
       gl!.activeTexture(gl!.TEXTURE0);
-      gl!.uniform2f(loc(entry, "uResolution"), renderW/rect[2], renderH/rect[3]);
-      gl!.uniform4fv(loc(entry,"uViewRect"),rect);gl!.uniform4fv(loc(entry,"uSrcRect"),sourceRects.get(String(layer.params.$sourceLayer||layer.id))??FX_UNIT_RECT);gl!.uniform4fv(loc(entry,"uMaskRect"),sourceRects.get(layer.maskLayerId??"")??FX_UNIT_RECT);gl!.uniform4fv(loc(entry,"uHistoryRect"),spec.temporal==="water"?FX_UNIT_RECT:rect);
-      gl!.uniform2f(loc(entry, "uSceneResolution"), scene.width, scene.height);
-      gl!.uniform1f(loc(entry, "uTime"), frame.time);
-      gl!.uniform2f(loc(entry, "uMouse"), pointer[0]!,pointer[1]!);
-      gl!.uniform1f(loc(entry, "uMouseSpeed"), frame.mouseSpeed ?? 0);
-      gl!.uniform1f(loc(entry, "uAudio"), frame.audio ?? 0);
-      gl!.uniform1f(loc(entry, "uOpacity"), deferComposite ? 1 : Math.min(1, Math.max(0, layer.opacity)));
-      gl!.uniform1f(loc(entry, "uBlend"), deferComposite ? 0 : blendIndex(layer.blend));
+      entry.pair("uResolution", renderW/rect[2], renderH/rect[3]);
+      entry.vector("uViewRect", rect, 4);entry.vector("uSrcRect", sourceRects.get(String(layer.params.$sourceLayer||layer.id))??FX_UNIT_RECT, 4);entry.vector("uMaskRect", sourceRects.get(layer.maskLayerId??"")??FX_UNIT_RECT, 4);entry.vector("uHistoryRect", spec.temporal==="water"?FX_UNIT_RECT:rect, 4);
+      entry.pair("uSceneResolution", scene.width, scene.height);
+      entry.float("uTime", frame.time);
+      entry.pair("uMouse", pointer[0]!,pointer[1]!);
+      entry.float("uMouseSpeed", frame.mouseSpeed ?? 0);
+      entry.float("uAudio", frame.audio ?? 0);
+      entry.float("uOpacity", deferComposite ? 1 : Math.min(1, Math.max(0, layer.opacity)));
+      entry.float("uBlend", deferComposite ? 0 : blendIndex(layer.blend));
       const over = overrides?.get(layer.id);
       for (const p of spec.params) {
         if (!isUniformParam(p)) continue;
         const v = over?.[p.key] ?? layer.params[p.key] ?? p.default;
-        if(p.type==="gradient"){const g=fxRuntime.gradient(v);gl!.uniform4fv(loc(entry,`u_${p.key}Colors[0]`),g.colors);gl!.uniform1fv(loc(entry,`u_${p.key}Offsets[0]`),g.offsets);gl!.uniform1i(loc(entry,`u_${p.key}Count`),g.count);continue;}
-        const u = loc(entry, uniformName(p.key));
-        if (!u) continue;
-        if (p.type === "color") {
-          const [r, g, b] = hexToVec3(String(v));
-          gl!.uniform3f(u, r, g, b);
-          gl!.uniform1f(loc(entry,`${uniformName(p.key)}Alpha`),fxRuntime.rgba(String(v))?.[3]??1);
+        const name = uniformName(p.key);
+        if (p.type === "gradient") {
+          if (!entry.changed(name, v)) continue;
+          const g = fxRuntime.gradient(v);
+          entry.vector(name+"Colors[0]", g.colors, 4);
+          entry.vector(name+"Offsets[0]", g.offsets, 1);
+          entry.int(name+"Count", g.count);
+        } else if (p.type === "color") {
+          if (!entry.changed(name, v)) continue;
+          entry.vector(name, hexToVec3(String(v)), 3);
+          entry.float(name+"Alpha", fxRuntime.rgba(String(v))?.[3] ?? 1);
         } else if (p.type === "vector") {
-          const values=Array.isArray(v)?v:p.default;
-          if(p.default.length===2)gl!.uniform2fv(u,values);
-          else if(p.default.length===3)gl!.uniform3fv(u,values);
-          else gl!.uniform4fv(u,values);
+          const values = Array.isArray(v) ? v : p.default;
+          entry.vector(name, values, p.default.length === 2 ? 2 : p.default.length === 3 ? 3 : 4);
         } else {
-          gl!.uniform1f(u, typeof v === "number" ? v : Number(v) || 0);
+          entry.float(name, typeof v === "number" ? v : Number(v) || 0);
         }
       }
       gl!.drawArrays(gl!.TRIANGLES, 0, 3);
@@ -554,32 +587,32 @@ export function createCompositor(
     function composite(layer:FxLayer, input:Target, source:Target, output:Target, placement:FxAffine, world:FxAffine): boolean {
       if (!compositeEntry) {
         const p=link(gl!,FX_COMPOSITE_FRAG);
-        compositeEntry=p?{program:p,locs:new Map()}:null;
+        compositeEntry=p?new FxProgram(gl!, p):null;
       }
       if(!compositeEntry)return false;
       const e=compositeEntry;
       gl!.bindFramebuffer(gl!.FRAMEBUFFER,output.fbo);gl!.useProgram(e.program);
       for(const [unit,name,tex] of [[0,"uTex",input.tex],[1,"uSrc",source.tex],[2,"uMask",sourceTex.get(layer.maskLayerId ?? "") ?? placeholderTex]] as const){
-        gl!.activeTexture(gl!.TEXTURE0+unit);gl!.bindTexture(gl!.TEXTURE_2D,tex);gl!.uniform1i(loc(e,name),unit);
+        gl!.activeTexture(gl!.TEXTURE0+unit);gl!.bindTexture(gl!.TEXTURE_2D,tex);e.int(name, unit);
       }
-      gl!.viewport(0,0,w,h);gl!.uniform4fv(loc(e,"uViewRect"),rect);gl!.uniform4fv(loc(e,"uMaskRect"),sourceRects.get(layer.maskLayerId??"")??FX_UNIT_RECT);
-      gl!.uniform1f(loc(e,"uOpacity"),layer.opacity);
-      gl!.uniform1f(loc(e,"uBlend"),blendIndex(layer.blend));
-      gl!.uniform1f(loc(e,"uHasMask"),sourceTex.has(layer.maskLayerId ?? "")?1:0);
-      gl!.uniform1f(loc(e,"uMaskInvert"),layer.maskInvert?1:0);
-      gl!.uniformMatrix3fv(loc(e,"uPlacement"),false,affine.uv(affine.inverse(placement)));
-      gl!.uniformMatrix3fv(loc(e,"uMaskTransform"),false,maskMatrix(layer,world));
+      gl!.viewport(0,0,w,h);e.vector("uViewRect", rect, 4);e.vector("uMaskRect", sourceRects.get(layer.maskLayerId??"")??FX_UNIT_RECT, 4);
+      e.float("uOpacity", layer.opacity);
+      e.float("uBlend", blendIndex(layer.blend));
+      e.float("uHasMask", sourceTex.has(layer.maskLayerId ?? "")?1:0);
+      e.float("uMaskInvert", layer.maskInvert?1:0);
+      e.vector("uPlacement", affine.uv(affine.inverse(placement)), 9);
+      e.vector("uMaskTransform", maskMatrix(layer,world), 9);
       const p={...layer.params,...overrides?.get(layer.id)};
-      gl!.uniform1f(loc(e,"uClip"),layer.effectId==="group" && p.clip?1:0);
+      e.float("uClip", layer.effectId==="group" && p.clip?1:0);
       const x=Number(p.originX ?? .5),y=Number(p.originY ?? .5),cw=Number(p.width ?? 1)/2,ch=Number(p.height ?? 1)/2;
-      gl!.uniform4f(loc(e,"uClipRect"),x-cw,y-ch,x+cw,y+ch);
+      e.vector("uClipRect", [x-cw,y-ch,x+cw,y+ch], 4);
       gl!.drawArrays(gl!.TRIANGLES,0,3);passes++;return true;
     }
     function renderNodes(nodes:FxCompositionNode[], pair:[Target,Target], world:FxAffine, depth:number, isLocal:boolean): 0|1 {
       let p:0|1=0;
       for(const {layer,effects,children} of nodes){
         if(layer.hidden || layer.opacity<=0)continue;
-        const resolved=resolvedLayers.find(l=>l.id===layer.id)!;
+        const resolved=layer;
         const placement=layerPlacement(resolved,aspect), nodeWorld=affine.multiply(world,placement);
         const active=effects.filter(e=>!e.hidden && e.opacity>0);
         const q=(1-p) as 0|1;
@@ -602,6 +635,7 @@ export function createCompositor(
     history.prune([...resolvedLayers.filter(l=>!!fxLayerEffect(l)?.temporal).map(l=>l.id),...usedCustom]);
     fluidWake.prune(fluidLayers);
     fluidSimulation.prune(simulationLayers);
+    clothMesh?.prune();
     pointerPhysics.prune([...resolvedLayers.map(l=>l.id),...usedCustom]);
     for(const [key,saved] of customTargets)if(!usedCustom.has(key)){gl!.deleteTexture(saved.target.tex);gl!.deleteFramebuffer(saved.target.fbo);customTargets.delete(key);}
     simulation.prune(resolvedLayers.filter(l=>!!fxLayerEffect(l)?.simulation).map(l=>l.id));
@@ -610,7 +644,7 @@ export function createCompositor(
     // Blit the final texture to the canvas.
     if (!copyEntry) {
       const prog = link(gl!, COPY_FRAG);
-      copyEntry = prog ? { program: prog, locs: new Map() } : null;
+      copyEntry = prog ? new FxProgram(gl!, prog) : null;
       if (!copyEntry) return passes;
     }
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
@@ -618,8 +652,8 @@ export function createCompositor(
     gl!.useProgram(copyEntry.program);
     gl!.activeTexture(gl!.TEXTURE0);
     gl!.bindTexture(gl!.TEXTURE_2D, targets![ping].tex);
-    gl!.uniform1i(loc(copyEntry, "uTex"), 0);
-    gl!.uniform4f(loc(copyEntry,"uCrop"),-rect[0]/rect[2],-rect[1]/rect[3],1/rect[2],1/rect[3]);
+    copyEntry.int("uTex", 0);
+    copyEntry.vector("uCrop", [-rect[0]/rect[2],-rect[1]/rect[3],1/rect[2],1/rect[3]], 4);
     gl!.drawArrays(gl!.TRIANGLES, 0, 3);
     return passes + 1;
   }
@@ -627,6 +661,7 @@ export function createCompositor(
   function dispose(): void {
     fluidWake.dispose();
     fluidSimulation.dispose();
+    clothMesh?.dispose();
     history.dispose();simulation.dispose();sourceAssets.clear();sourceRects.clear();if(trackingTarget){gl!.deleteTexture(trackingTarget.tex);gl!.deleteFramebuffer(trackingTarget.fbo);trackingTarget=null;}
     disposeTargets();
     for(const saved of customTargets.values()){gl!.deleteTexture(saved.target.tex);gl!.deleteFramebuffer(saved.target.fbo);}customTargets.clear();
@@ -635,7 +670,7 @@ export function createCompositor(
     }
     programs.clear();
     for (const tex of sourceTex.values()) gl!.deleteTexture(tex);
-    sourceTex.clear();
+    sourceTex.clear();uploadSize.clear();
     if (placeholderTex) gl!.deleteTexture(placeholderTex);
     if (copyEntry) gl!.deleteProgram(copyEntry.program);
     copyEntry = null;

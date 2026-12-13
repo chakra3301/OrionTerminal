@@ -34,7 +34,7 @@ describe("live gradient stops on the canvas", () => {
     expect(stopTarget(widget, [160, 105], 6)).toEqual({ kind: "line", location: .3 });
     expect(stopTarget(widget, [160, 107], 6)).toBeNull();
     expect(stopTarget(widget, [320, 100], 6)).toBeNull();
-    expect(stopTarget(stopWidget(fill({ stops: bakeRemembered([[0, "#000000"], [1, "#ffffff"]], "linear")! })), [200, 100], 6)).toEqual({ kind: "line", location: .5 });
+    expect(stopTarget(stopWidget(fill({ stops: bakeRemembered([[0, "#000000"], [1, "#ffffff"]], "linear")! })), [200, 100], 6)).toEqual({ kind: "midpoint", index: 0 });
   });
 
   it("adds on a click on the line, moves a dragged stop, removes one dragged off the line, and moves a dragged midpoint", () => {
@@ -72,7 +72,12 @@ describe("live gradient stops on the canvas", () => {
     expect(stopCommand(baked, { action: "delete", index: 1 }, 7)).toEqual({ id: "gradient.fill.set", params: { layer: 7, stops: bakeGradient([[0, "#000000"], [1, "#ffffff"]], "linear") } });
     expect(stopCommand(baked, { action: "color", index: 2, color: "#00ff00" }, 7)).toEqual({ id: "gradient.fill.set", params: { layer: 7, stops: bakeGradient([[0, "#000000"], [.5, "#ff0000"], [1, "#00ff00"]], "linear") } });
     expect(stopCommand(baked, { action: "add", location: 1 }, 7)).toEqual({ id: "gradient.fill.set", params: { layer: 7, stops: bakeGradient([[0, "#000000"], [.5, "#ff0000"], [1, "#ffffff"], [1, "#ffffff"]], "linear") } });
-    expect(stopCommand(baked, { action: "midpoint", index: 0, location: .3 }, 7)).toBeNull();
+    const adjust = stopCommand(baked, { action: "midpoint", index: 0, location: .3 }, 7);
+    expect(adjust).toEqual({ id: "gradient.fill.set", params: { layer: 7, stops: bakeGradient(plain, "linear", 63, [.3,.5]) } });
+    const updated = fill({stops: adjust!.params.stops as GradientFill["stops"]});
+    expect(stopWidget(updated).stops.map(s=>s.midpoint)).toEqual([.3,.5,.5]);
+    expect(stopCommand(updated, { action: "move", index: 1, location: .7 }, 7)?.params.stops)
+      .toEqual(bakeGradient([[0,"#000000"],[.7,"#ff0000"],[1,"#ffffff"]], "linear", 63, [.3,.5]));
   });
 });
 

@@ -3,6 +3,29 @@ import type { FxLayer, FxParamValue } from "./fxModel";
 export function createFxSourcePainter(){
  const number=(p:Record<string,FxParamValue>,k:string,d:number)=>typeof p[k]==="number"&&Number.isFinite(p[k])?p[k] as number:d;
  const fonts=["Space Grotesk","JetBrains Mono","system-ui","serif","monospace"];
+ const fontFamily = (p: FxLayer["params"]) => String(p.fontFamily || fonts[Math.round(number(p, "font", 0))] || fonts[0]);
+ // Serialized with the player. Compare source inputs before decoding SVG
+ // or walking an embedded image string every frame. Vectors can be reused
+ // by the animation engine, so keep copies of their last painted values.
+ function snapshot(params: FxLayer["params"]) {
+  const saved = { ...params };
+  for (const key in saved) {
+   const value = saved[key];
+   if (Array.isArray(value)) saved[key] = value.slice();
+  }
+  return saved;
+ }
+ function matches(saved: FxLayer["params"] | undefined, current: FxLayer["params"]) {
+  if (!saved) return false;
+  for (const key in current) {
+   const a = saved[key], b = current[key];
+   if (a === b) continue;
+   if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  }
+  for (const key in saved) if (!(key in current)) return false;
+  return true;
+ }
  function mediaBox(p:FxLayer['params'],w:number,h:number,sw:number,sh:number){
   const cropX=Math.min(.999,Math.max(0,number(p,"cropX",0))),cropY=Math.min(.999,Math.max(0,number(p,"cropY",0)));
   const cropW=Math.min(1-cropX,Math.max(.001,number(p,"cropW",1))),cropH=Math.min(1-cropY,Math.max(.001,number(p,"cropH",1)));
@@ -12,7 +35,7 @@ export function createFxSourcePainter(){
   return {sx:sw*cropX,sy:sh*cropY,sw:cw,sh:ch,w:(mode===2?fw:cw*fit)*scale,h:(mode===2?fh:ch*fit)*scale,fw:fw*scale,fh:fh*scale,clip:mode===1};
  }
  function textBox(ctx:CanvasRenderingContext2D,p:FxLayer['params'],w:number,h:number){
-  const size=number(p,"size",.14)*h,weight=number(p,"weight",600),family=String(p.fontFamily||fonts[Math.round(number(p,"font",0))]||fonts[0]);
+  const size=number(p,"size",.14)*h,weight=number(p,"weight",600),family=fontFamily(p);
   const italic=p.italic?"italic ":"";ctx.font=`${italic}${weight} ${size}px "${family}", sans-serif`;
   const spacing=number(p,"letterSpacing",0)*size;
   if("letterSpacing" in ctx)(ctx as CanvasRenderingContext2D & {letterSpacing:string}).letterSpacing=`${spacing}px`;
@@ -51,6 +74,6 @@ export function createFxSourcePainter(){
   }
   ctx.restore();
  }
- return {paint,mediaBox,textBox,bounds};
+ return {paint,mediaBox,textBox,bounds,fontFamily,snapshot,matches};
 }
 export const fxSourcePainter=createFxSourcePainter();

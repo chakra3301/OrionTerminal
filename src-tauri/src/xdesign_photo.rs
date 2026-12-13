@@ -29,6 +29,9 @@ mod pdf;
 #[path = "xdesign_photo_documents.rs"]
 mod documents;
 
+#[path = "xdesign_photo_psd_preview.rs"]
+mod psd_preview;
+
 #[cfg(test)]
 #[path = "xdesign_photo_fidelity.rs"]
 mod fidelity;
@@ -230,6 +233,14 @@ fn import_raw_with_settings(name:&str,bytes:&[u8],settings:RawDevelopSettings)->
 }
 
 fn import_image_path(path:&Path,raw_settings:Option<RawDevelopSettings>)->Result<photocraft_io::ImportResult,String>{
+    import_image_with(path, raw_settings, smart::import)
+}
+
+fn import_image_with(
+    path: &Path,
+    raw_settings: Option<RawDevelopSettings>,
+    decode: impl FnOnce(&str, &[u8]) -> Result<photocraft_io::ImportResult, String>,
+) -> Result<photocraft_io::ImportResult, String> {
     let meta=std::fs::metadata(path).map_err(|e|e.to_string())?;
     if raw_settings.is_some()&&meta.is_dir(){return Err("RAW development options require a camera RAW file".into());}
     if meta.is_dir()&&path.extension().is_some_and(|extension|extension=="pcraft"){
@@ -249,7 +260,7 @@ fn import_image_path(path:&Path,raw_settings:Option<RawDevelopSettings>)->Result
                 for warning in &mut imported.warnings{*warning=warning.replace("developed with default settings",&format!("developed with {:+} EV exposure and {} camera orientation",settings.exposure,if settings.orient{"applied"}else{"skipped"}));}
             }
             Ok(imported)
-        }else{smart::import(name,&bytes)}
+        }else{decode(name,&bytes)}
     }
 }
 
@@ -315,10 +326,23 @@ fn descriptor(dir: &Path, photo: &str, session: &PhotoSession) -> Result<PhotoDo
 // Immutable versions are published before the project references them. A failed project save
 // can retry the same version; a failed image save never advances the live document pointer.
 fn publish(dir: &Path, photo: &str, session: &mut PhotoSession) -> Result<PhotoDocument, String> {
+    publish_with_preview(dir, photo, session, |_| {})
+}
+
+fn publish_with_preview(
+    dir: &Path,
+    photo: &str,
+    session: &mut PhotoSession,
+    inspect_preview: impl FnOnce(&[[f32; 4]]),
+) -> Result<PhotoDocument, String> {
     check_size(&session.engine)?;
     let doc = &session.engine.active().ok_or("No image document")?.doc;
     let (preview_width,preview_height)=preview_size(doc.size.width,doc.size.height);
-    let preview=display::rgba(doc,&photocraft_compose::render_reduced(doc,preview_width,preview_height))?;
+    let preview = {
+        let rendered = photocraft_compose::render_reduced(doc, preview_width, preview_height);
+        inspect_preview(&rendered.px);
+        display::rgba(doc, &rendered)?
+    };
     let image = photocraft_codecs::Image::from_u8(
         preview.width,
         preview.height,
@@ -708,16 +732,22 @@ pub async fn xdesign_photo_open(
             let mut engine = Session::new();
             let context=color_settings::load(&tool_dir)?;context.install(&mut engine);
             let imported_source=source_data.is_some()||source_path.is_some();
+            let mut reference = psd_preview::Reference::default();
+            let mut decode = |name: &str, bytes: &[u8]| {
+                let imported = smart::import(name, bytes)?;
+                reference = psd_preview::Reference::read(bytes);
+                Ok::<_, String>(imported)
+            };
             let warnings = if let Some(data) = source_data {
                 if raw_settings.is_some(){return Err("RAW development options require a file path".into());}
                 if data.len() > 96 * 1024 * 1024 { return Err("Embedded image exceeds 64MB".into()); }
                 let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| "Invalid embedded image")?;
                 if bytes.len() > 64 * 1024 * 1024 { return Err("Embedded image exceeds 64MB".into()); }
-                let imported = smart::import(source_name.as_deref().unwrap_or("image.png"), &bytes)?;
+                let imported = decode(source_name.as_deref().unwrap_or("image.png"), &bytes)?;
                 engine.add_document(imported.document, None);
                 imported.warnings
             } else if let Some(path) = &source_path {
-                let imported=import_image_path(Path::new(path),raw_settings)?;
+                let imported = import_image_with(Path::new(path), raw_settings, decode)?;
                 engine.add_document(imported.document, None);
                 imported.warnings
             } else {
@@ -735,10 +765,16 @@ pub async fn xdesign_photo_open(
             let mut session = PhotoSession { engine,color_settings:Some(context), version: String::new(), original_path: source_path, writer: Default::default() };
             if imported_source{
                 let report=color_settings::analyze(&session.engine)?;
-                if report["ask"]==true{return color_import::stage(&project_id,&photo_id,&session,report,warnings);}
+                if report["ask"] == true {
+                    // Do not retain decoded pixels while a color decision is pending.
+                    reference.warn(&[], &mut warnings);
+                    return color_import::stage(&project_id, &photo_id, &session, report, warnings);
+                }
                 color_import::apply(&mut session.engine,&report,&json!({"action":"automatic"}))?;
             }else{color_import::tag_new(&mut session.engine)?;}
-            publish(&dir, &photo_id, &mut session)?;
+            publish_with_preview(&dir, &photo_id, &mut session, |pixels| {
+                reference.warn(pixels, &mut warnings);
+            })?;
             let result = reply(&dir, &photo_id, &session, warnings)?;
             sessions.insert(key, session);
             return Ok(color_import::OpenResult::Ready(result));
@@ -1115,6 +1151,22 @@ fn validate_document_operation(engine: &Session, command: &str, params: &Value) 
     Ok(())
 }
 
+// The font catalogue is shared. Reading it through the active document would
+// lock out the next canvas click and build an unnecessary document snapshot.
+#[tauri::command]
+pub async fn xdesign_photo_font_faces(family: String) -> Result<Value, String> {
+    if family.len() > 4096 {
+        return Err("Font family name is too long".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        Session::new()
+            .execute("type.fonts", json!({ "family": family }))
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 #[tauri::command]
 pub async fn xdesign_photo_command(
     app: AppHandle,
@@ -1418,6 +1470,14 @@ pub async fn xdesign_photo_export(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn font_faces_do_not_require_an_open_document() {
+        let read = |family: String| tauri::async_runtime::block_on(super::xdesign_photo_font_faces(family));
+        let result = read("Arial".into()).unwrap();
+        assert!(result["faces"].is_array());
+        assert!(read("x".repeat(4097)).is_err());
+    }
+
     fn selection_workspace_reopen(command:&str,params:Value){
         let mut engine=selection_fixture(16,true);engine.execute("select.rect",json!({"x":32,"y":16,"width":64,"height":64})).unwrap();let before=engine.active().unwrap().doc.clone();let pixels=photocraft_compose::render(&before,before.bounds()).px;let mask=selection_mask(&engine);let undo=engine.active().unwrap().history.past_len();
         engine.execute(command,params).unwrap();assert_eq!(engine.active().unwrap().history.past_len(),undo+1);let after=engine.active().unwrap().doc.clone();let after_pixels=photocraft_compose::render(&after,after.bounds()).px;let after_selection=selection_mask(&engine);

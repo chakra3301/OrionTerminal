@@ -1,10 +1,26 @@
 import { describe, it, expect } from "vitest";
 import { demoSceneFor, THUMB_W, THUMB_H } from "./fxThumbs";
 import { FX_LIBRARY_EFFECTS, fxEffect, fxLibraryEffect } from "./fxRegistry";
-import { defaultParams } from "./fxModel";
+import { defaultParams, emptyScene } from "./fxModel";
+import { sanitizeScene } from "./fxStore";
 import { isFxVideoLayer } from "./fxMediaClock";
 
 describe("demoSceneFor", () => {
+  it.each(["bokeh", "starfield"])("keeps old %s layers on the original shader", effectId => {
+    const params = defaultParams(fxEffect(effectId)!);
+    expect(params.renderVersion).toBe(2);
+    delete params.renderVersion;
+    const layer = { id: "old", name: effectId, effectId, opacity: 1, params };
+    expect(sanitizeScene({ ...emptyScene(), layers: [layer] }).layers[0]?.params.renderVersion).toBe(1);
+  });
+
+  it("enables pointer input for new depth scenes and preserves explicit zeroes", () => {
+    const effectId = "depthParallax";
+    const params = defaultParams(fxEffect(effectId)!);
+    expect(params.trackMouse).toBe(1);
+    const layer = { id: "old", name: effectId, effectId, opacity: 1, params: { ...params, trackMouse: 0 } };
+    expect(sanitizeScene({ ...emptyScene(), layers: [layer] }).layers[0]?.params.trackMouse).toBe(0);
+  });
   it("builds a valid demo scene for every registry effect", () => {
     for (const spec of FX_LIBRARY_EFFECTS) {
       const scene = demoSceneFor(spec);

@@ -9,8 +9,8 @@ import { emptyDoc, flushActive, loadDoc, useXDProjects, validateDesignDoc } from
 import { useFxStore } from "../fx/fxStore";
 import { useFxAssist } from "../fx/fxAssist";
 import { useHtmlArtifact } from "../htmlArtifactStore";
-import { emptyInfinity, zoomInfinity } from "./model";
-import { addInfinityFx, applyInfinityBoardActions, bringArtifactIntoInfinity, checkpointInfinity, closeInfinityEditor, currentInfinityFx, editInfinityHere, enableInfinity, ensureInfinityFxTarget, focusInfinity, infinityHistory, patchInfinityBoard, saveInfinityArtifact, startInfinityFxTracking, useInfinity } from "./runtime";
+import { emptyInfinity, zoomInfinity, nextBoardRect, dragBoardRect, validateInfinity } from "./model";
+import { commitBoardLayout, removeInfinityBoard, syncPhotoBoards, addInfinityFx, applyInfinityBoardActions, bringArtifactIntoInfinity, checkpointInfinity, closeInfinityEditor, currentInfinityFx, editInfinityHere, enableInfinity, ensureInfinityFxTarget, focusInfinity, infinityHistory, patchInfinityBoard, saveInfinityArtifact, startInfinityFxTracking, useInfinity } from "./runtime";
 import { composeFxIntoWebsite, useInfinityFxInWebsite } from "./web";
 import { beginXDesignActivity, clearXDesignActivities } from "../runtimeActivity";
 
@@ -22,6 +22,68 @@ beforeEach(()=>{
   enableInfinity();stop=startInfinityFxTracking();
 });
 afterEach(()=>{stop();clearXDesignActivities();});
+
+describe("Infinity board geometry", () => {
+  it("reuses unoccupied grid positions and leaves room for labels around large boards", () => {
+    const first = addInfinityFx();
+    const second = addInfinityFx();
+    removeInfinityBoard(first);
+    const third = addInfinityFx();
+    const boards = useXDesign.getState().infinity!.boards;
+    expect(boards.find(b => b.id === second)).toMatchObject({x:800,y:580});
+    expect(boards.find(b => b.id === third)).toMatchObject({x:0,y:580});
+    expect(nextBoardRect([{x:0,y:-10,w:1600,h:1600}])).toMatchObject({x:0,y:1740});
+    expect(nextBoardRect([{x:0,y:0,w:720,h:1e7}])).toMatchObject({x:800,y:0});
+    expect(nextBoardRect(boards, {x:123,y:456,w:240,h:100})).toEqual({x:123,y:456,w:240,h:100});
+  });
+
+  it("keeps constrained moves on axis and constrained sizes in proportion within save limits", () => {
+    const rect = {x:0,y:0,w:720,h:480};
+    expect(dragBoardRect(rect, -19, 11, false, true)).toMatchObject({x:-19,y:0});
+    expect(dragBoardRect(rect, 2, 30, false, true)).toMatchObject({x:0,y:30});
+    expect(dragBoardRect(rect, 2e7, -2e7, false, false)).toMatchObject({x:1e7,y:-1e7});
+    expect(dragBoardRect(rect, -800, -600, true, false)).toMatchObject({w:120,h:80});
+    for (const [dx,dy] of [[-400,200], [100,100],[2e7,1e7],[-2e7,-1e7]] as const) {
+      const next = dragBoardRect(rect,dx,dy,true,true);
+      expect(next.w/next.h).toBeCloseTo(1.5);
+      expect(()=>validateInfinity({...emptyInfinity(),boards:[{...emptyInfinity().boards[0]!,...next}]})).not.toThrow();
+    }
+  });
+
+  it("writes only changed layouts, ignores stale edits and retains the camera through undo", () => {
+    const before = useXDesign.getState().infinity!;
+    const web = before.boards[1]!;
+    commitBoardLayout(web,{x:web.x,name:web.name});
+    expect(useInfinity.getState().past).toHaveLength(0);
+    commitBoardLayout(web,{x:24.125});
+    commitBoardLayout(web,{x:55});
+    expect(useInfinity.getState().past).toHaveLength(1);
+    const camera = {x:99,y:98,zoom:1.234};
+    useXDesign.setState({infinity:{...useXDesign.getState().infinity!,viewport:camera}});
+    infinityHistory();
+    const restored = useXDesign.getState().infinity!;
+    expect(restored.viewport).toEqual(camera);
+    expect(restored.boards[1]?.x).toEqual(web.x);
+    commitBoardLayout(restored.boards[1]!,{x:web.x});
+    expect(useInfinity.getState().future).toHaveLength(1);
+    infinityHistory(true);
+    expect(useXDesign.getState().infinity!.boards[1]?.x).toEqual(24.125);
+  });
+
+  it("stops attaching images at the board cap without triggering a store loop", () => {
+    const image = {id:"photo",version:"1",name:"Sample",width:128,height:128,previewWidth:128,
+      previewHeight:128,bundlePath:"sample",previewPath:"sample.png",originalPath:null};
+    const base = emptyInfinity();
+    const boards = [...base.boards, ...Array.from({length:253},(_,i)=>({...base.boards[1]!,id:String(i),y:580+i*580}))];
+    useXDesign.setState({infinity:{...base,boards},photoDocuments:{photo:image,second:{...image,id:"second"}}});
+    syncPhotoBoards();
+    const full = useXDesign.getState().infinity!;
+    expect(full.boards).toHaveLength(256);
+    expect(full.boards.at(-1)).toMatchObject({photoId:"photo",x:0,y:580});
+    syncPhotoBoards();
+    expect(useXDesign.getState().infinity).toBe(full);
+  });
+});
 
 describe("Infinity project integration",()=>{
   it("lets Design Partner arrange and open boards with one layout Undo", async () => {
@@ -156,6 +218,18 @@ describe("Infinity project integration",()=>{
     expect(parsed.querySelector('[data-orion-fx-board="other"]')?.textContent).toBe("Other scene");
     expect(second).toContain('document.getElementById("orion-fx-one").__FX_DATA__');
     expect(second).not.toContain('getElementById("fx")');
+  });
+  it("replaces embedded fonts with the board and leaves page styles alone", () => {
+    const scene = useFxStore.getState().scene;
+    const player = (font: string) => `<style data-orion-fx-fonts>@font-face { font-family: ${font} }</style>
+      <style>body { display: grid }</style><canvas id="fx"></canvas>`;
+    const first = composeFxIntoWebsite("<h1>Existing</h1>", player("Tektur"), "one", "Hero", scene);
+    expect(first).toContain("Tektur");
+    const next = composeFxIntoWebsite(first, player("Marcellus"), "one", "Update", scene);
+    expect(next).toContain("Marcellus");
+    expect(next).not.toContain("Tektur");
+    expect(next).not.toContain("display: grid");
+    expect(next.match(/data-orion-fx-fonts/g)).toHaveLength(1);
   });
   it("inserts FX into the chosen website instance and leaves the main website untouched",async()=>{
     const main="<main>Main site</main>";

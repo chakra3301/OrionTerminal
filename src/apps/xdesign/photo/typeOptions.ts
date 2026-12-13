@@ -46,14 +46,24 @@ export const typeSize = (value: number) => Number.isFinite(value) ? Math.round(M
 
 /** The engine's faces for `family`, asked once per family when the workspace is idle; an empty list means use the basic styles. */
 export function useFamilyFaces(family: string): Face[] {
-  const locked = usePhotoWorkspace(controlsLocked), [faces, setFaces] = useState<{ family: string; list: Face[] }>({ family: "", list: [] }), asked = useRef("");
+  const locked = usePhotoWorkspace(controlsLocked);
+  const [cache, setCache] = useState(() => new Map<string, Face[]>());
+  const pending = useRef(new Set<string>()), failed = useRef("");
   useEffect(() => {
-    if (!family || locked || asked.current === family) return;
-    asked.current = family;
+    if (!family || locked || failed.current === family || cache.has(family) || pending.current.has(family)) return;
+    failed.current = "";
+    pending.current.add(family);
     void runPhotoCommand("type.fonts", { family }).then(result => {
-      const list = (result as { faces?: unknown } | undefined)?.faces;
-      setFaces({ family, list: Array.isArray(list) ? list.filter((face): face is Face => typeof face?.weight === "number").map(face => ({ weight: face.weight, italic: face.italic === true })) : [] });
-    }, () => setFaces({ family, list: [] }));
-  }, [family, locked]);
-  return faces.family === family ? faces.list : [];
+      const raw = (result as { faces?: unknown } | undefined)?.faces;
+      const list = Array.isArray(raw) ? raw.filter((face): face is Face => typeof face?.weight === "number")
+        .map(face => ({ weight: face.weight, italic: face.italic === true })) : [];
+      setCache(previous => {
+        const next = new Map(previous);
+        next.set(family, list);
+        if (next.size > 32) next.delete(next.keys().next().value!);
+        return next;
+      });
+    }, () => { failed.current = family; }).finally(() => pending.current.delete(family));
+  }, [family, locked, cache]);
+  return cache.get(family) ?? [];
 }

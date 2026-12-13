@@ -175,11 +175,29 @@ html.xd-photo-drag-ew,html.xd-photo-drag-ew * { cursor:ew-resize !important; }
 .xd-photo-notes textarea { min-height:120px;resize:vertical;box-sizing:border-box;padding:6px;border:1px solid var(--xd-border);border-radius:var(--r-sm);background:var(--xd-raised);color:var(--xd-text);font:inherit;font-size:11px; }
 .xd-photo-notes-bar { display:flex;align-items:center;gap:4px; }
 .xd-photo-notes-bar output { flex:1;text-align:center;font-size:11px;color:var(--xd-text-2); }
-.xd-photo-canvas-text { position:absolute;z-index:3;box-sizing:border-box;padding:2px 4px;border:1px dashed var(--xd-accent);background:rgba(0,0,0,.35);color:#fff;resize:none;overflow:hidden;outline:none;white-space:pre; }
+/* Let the same font lay out both the editing surface and its contents. */
+.xd-photo-type-inline {
+  position: absolute; z-index: 3; width: max-content; min-width: 2.75em;
+  line-height: 1.2; white-space: pre; letter-spacing: normal;
+}
+.xd-photo-type-inline > span {
+  display: block; visibility: hidden; pointer-events: none; user-select: none;
+  padding: 3px 7px; font: inherit; line-height: inherit; white-space: pre;
+}
+.xd-photo .xd-photo-type-inline .xd-photo-canvas-text {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0;
+  box-sizing: border-box; padding: 2px 4px; border: 1px dashed var(--xd-accent);
+  font: inherit; line-height: inherit; text-align: inherit; letter-spacing: inherit;
+  background: rgba(0,0,0,.68); color: #fff; caret-color: var(--xd-accent);
+  resize: none; overflow: hidden; outline: none; white-space: pre;
+}
+.xd-photo .xd-photo-type-inline[data-new] .xd-photo-canvas-text { background: transparent; }
 .xd-photo-layer-thumb { width:28px;height:28px;flex-shrink:0;object-fit:contain;border:1px solid var(--xd-border);border-radius:2px;background:repeating-conic-gradient(#8a8a8a 0 25%,#c8c8c8 0 50%) 0 0/8px 8px; }
 .xd-photo-layer-type-thumb { display:grid;place-items:center;background:var(--xd-panel);color:var(--xd-text); }
 .xd-photo-navigator-zoom { display:flex;align-items:center;gap:4px;margin-top:8px;color:var(--xd-text-2);font-size:11px; }
-.xd-photo-navigator-zoom input[type=number] { box-sizing:border-box;width:44px;height:20px;padding:0 4px;border:1px solid var(--xd-border);border-radius:var(--r-sm);background:var(--xd-raised);color:var(--xd-text);font:inherit; }
+.xd-photo-navigator-zoom input[type=number] { box-sizing:border-box;width:61px;appearance:textfield;height:20px;padding:0 4px;border:1px solid var(--xd-border);border-radius:var(--r-sm);background:var(--xd-raised);color:var(--xd-text);font:inherit; }
+.xd-photo-navigator-zoom input[type=number]::-webkit-inner-spin-button { -webkit-appearance:none; }
+.xd-photo-navigator-frame:focus-visible { outline:2px solid var(--xd-accent); outline-offset:2px; }
 .xd-photo-navigator-zoom input[type=range] { flex:1;min-width:0;accent-color:var(--xd-accent); }
 .xd-photo-navigator-zoom button { display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:0;border-radius:var(--r-sm);background:transparent;color:var(--xd-text-2); }
 .xd-photo-navigator-zoom button:hover { background:var(--xd-hover);color:var(--xd-text); }
@@ -413,12 +431,10 @@ html.xd-photo-drag-ew,html.xd-photo-drag-ew * { cursor:ew-resize !important; }
 .xd-photo .xd-photo-mask-footer { display: flex; justify-content: flex-end; gap: 4px; margin-top: 6px; }
 .xd-photo .xd-photo-mask-footer button { width: 26px; height: 24px; padding: 0; }
 .xd-ps-free-transform { display:flex;align-items:center;gap:12px;flex:1 0 auto; }
-.xd-ps-free-transform-end { margin-left:auto; }
 .xd-ps-free-transform > input[type="checkbox"] { margin:0 -8px 0 0; }
 .xd-ps-reference-point { display:grid;grid-template-columns:repeat(3,6px);gap:2px; }
 .xd-ps-reference-point > button { width:6px;height:6px;padding:0;border:1px solid var(--xd-text-3);border-radius:0;background:transparent; }
 .xd-ps-reference-point > button[aria-pressed="true"] { background:var(--xd-text);border-color:var(--xd-text); }
-.xd-photo-options:has(> .xd-ps-free-transform) > :not(.xd-ps-free-transform) { display:none; }
 .xd-photo-main-transform[data-pending] { pointer-events:all;cursor:default; }
 .xd-photo-main-transform circle[data-pivot] { fill:none;pointer-events:none; }
 .xd-photo-main-transform circle.xd-photo-rotate-zone { fill:transparent;stroke:none;cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='white' stroke-width='4.5'%3E%3Cpath d='M20 12a8 8 0 1 1-2.5-5.8'/%3E%3Cpath d='M20 3v4h-4'/%3E%3C/g%3E%3Cg stroke='black' stroke-width='2'%3E%3Cpath d='M20 12a8 8 0 1 1-2.5-5.8'/%3E%3Cpath d='M20 3v4h-4'/%3E%3C/g%3E%3C/svg%3E") 12 12,alias; }

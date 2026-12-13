@@ -222,11 +222,21 @@ export function currentSharedPencilBinding():{binding:SharedEditorBinding;docume
 // Every graph mutation path ends in requestRender (sceneVersion++), the same key the
 // renderer caches its scene picture on. Reusing the encoding keeps view, selection and
 // autosave snapshots from re-packing image bytes on the main thread.
-let encodedGraph:{graph:SceneGraph;sceneVersion:number;json:string}|null=null;
-function persistedGraph(editor:Editor):string {
-  const graph=editor.graph,sceneVersion=editor.state.sceneVersion;
-  if(encodedGraph?.graph!==graph||encodedGraph.sceneVersion!==sceneVersion)encodedGraph={graph,sceneVersion,json:serializeGraph(graph,{referencedImagesOnly:true})};
-  return encodedGraph.json;
+let encodedGraph: { graph:SceneGraph; sceneVersion:number; json:string; links:Record<string,string> } | null = null;
+function graphSnapshot(editor: Editor) {
+  const graph = editor.graph, sceneVersion = editor.state.sceneVersion;
+  if (encodedGraph?.graph !== graph || encodedGraph.sceneVersion !== sceneVersion) {
+    const json = serializeGraph(graph,{referencedImagesOnly:true});
+    // Reuse the link index during camera autosaves. Photo documents may be
+    // added or closed independently, so filter against the current registry.
+    const links: Record<string,string> = Object.create(null);
+    for (const node of graph.nodes.values()) {
+      const id = node.pluginData.find(p=>p.pluginId==="orion.xdesign" && p.key==="photoDocumentId")?.value;
+      if (id) links[node.id] = id;
+    }
+    encodedGraph = {graph,sceneVersion,json,links};
+  }
+  return encodedGraph;
 }
 export function currentPencilSnapshot():PencilDocument|null {
   const editor=usePencilWorkspace.getState().editor;
@@ -237,8 +247,10 @@ export function currentPencilSnapshot():PencilDocument|null {
     if(activeShared.stored?.revision!==snapshot.revision)activeShared.stored={revision:snapshot.revision,value:encodeSharedCheckpoint(activeShared.documentId,snapshot.checkpoint)};
     return {formatVersion:1,graph:snapshot.graph,pageId:snapshot.view.page,panX:snapshot.view.panX,panY:snapshot.view.panY,zoom:snapshot.view.zoom,photoLinks:{...photoLinks},...(roomImages.bindings.length?{roomImages:structuredClone(roomImages)}:{}),shared:activeShared.stored.value};
   }
-  photoLinks=Object.fromEntries([...editor.graph.nodes.values()].flatMap(node=>{const id=node.pluginData.find(p=>p.pluginId==="orion.xdesign"&&p.key==="photoDocumentId")?.value;return id&&useXDesign.getState().photoDocuments[id]?[[node.id,id]]:[];}));
-  return {formatVersion:1,graph:persistedGraph(editor),pageId:editor.state.currentPageId,panX:editor.state.panX,panY:editor.state.panY,zoom:editor.state.zoom,photoLinks:{...photoLinks},...(roomImages.bindings.length?{roomImages:structuredClone(roomImages)}:{})};
+  const {json,links} = graphSnapshot(editor);
+  const docs = useXDesign.getState().photoDocuments;
+  photoLinks = Object.fromEntries(Object.entries(links).filter(([,id])=>docs[id]));
+  return {formatVersion:1,graph:json,pageId:editor.state.currentPageId,panX:editor.state.panX,panY:editor.state.panY,zoom:editor.state.zoom,photoLinks:{...photoLinks},...(roomImages.bindings.length?{roomImages:structuredClone(roomImages)}:{})};
 }
 export function persistPencil() {
   const doc=currentPencilSnapshot();
@@ -264,14 +276,20 @@ export function startPencilSession(element:HTMLElement,doc:PencilDocument,onRead
   try{shared=bindShared?.(editor);}catch(error){unbindLibraries();restorePrototypeEditing();restoreSlotEditing();restoreInstanceUpdates();editor.dispose();usePencilWorkspace.setState({editor:null,error:String(error)});activeProject=null;if(activeShared?.binding.editor===editor)activeShared=null;throw error;}
   let timer:ReturnType<typeof setTimeout>|null=null;
   let changed=false;
-  const update=()=>{
-    usePencilWorkspace.setState(s=>({version:s.version+1}));
+  const scheduleSave=()=>{
     if(editor.isInteractiveEditing()) return;
     changed=true;
     if(timer)clearTimeout(timer);
     timer=setTimeout(()=>{timer=null;try{persistPencil();changed=false;}catch(error){usePencilWorkspace.setState({error:String(error)});}},250);
   };
-  const subscriptions=(["render:requested","selection:changed","page:changed","viewport:changed"] as const).map(event=>editor.onEditorEvent(event,update));
+  const update=()=>{
+    usePencilWorkspace.setState(s=>({version:s.version+1}));
+    scheduleSave();
+  };
+  const subscriptions=(["render:requested","selection:changed","page:changed"] as const).map(event=>editor.onEditorEvent(event,update));
+  // The canvas redraws itself when navigating. Save the camera without
+  // rebuilding the layer tree, inspectors and menu hierarchy on every delta.
+  subscriptions.push(editor.onEditorEvent("viewport:changed",scheduleSave));
   const unsubscribe=()=>subscriptions.forEach(stop=>stop());
   const unregister=registerPencilSnapshot(currentPencilSnapshot);
   let disposed=false;
@@ -483,15 +501,30 @@ async function exportPencilContents(format:PencilExportFormat,scale=1,targetIds?
     if(format==="FIG")return exportFigImageCompatible(graph,ck,editor.renderer??undefined,pageId);
     if(format==="SVG"||format==="PDF"||format==="PPTX"){const {bakeProceduralPaints}=await import("./proceduralExport");bakeProceduralPaints(graph,ck,true);}
     if(!ids.length)throw new Error("The canvas is empty");
-    if(format==="SVG"){const svg=io.renderNodesToSVG(graph,pageId,ids);if(!svg)throw new Error("Design export could not be rendered");return new TextEncoder().encode(svg);}
-    if(format==="PDF"){const pdf=await import("open-pencil-pdf");const bytes=await pdf.renderNodesToPDF(graph,pageId,ids,{title:editor.state.documentName});if(!bytes)throw new Error("PDF export could not be rendered");return bytes;}
+    if(format==="SVG" || format==="PDF") {
+      const {designVectorElement, svgBytes} = await import("./vectorTextExport");
+      const restore = await editor.renderer?.prepareForExport(graph,pageId,ids);
+      let svg: Element;
+      try { svg = designVectorElement(graph,pageId,ids,exportedNodes,editor.renderer); }
+      finally { restore?.(); }
+      if(format==="SVG") return svgBytes(svg);
+      const { vectorPdf } = await import("./vectorPdf");
+      return vectorPdf(svg,editor.state.documentName);
+    }
     if(format==="PPTX"){const bytes=await io.renderNodesToPPTX(graph,pageId,ids,{context:{canvasKit:ck,renderer:editor.renderer??undefined}});if(!bytes)throw new Error("PowerPoint export could not be rendered");return bytes;}
     if(!editor.renderer)throw new Error("Wait for the design canvas to load");
     if(!Number.isFinite(scale)||scale<=0||scale>8)throw new Error("Choose an export scale between 0 and 8");
     const baseBounds=io.computeContentBounds(graph,ids);if(!baseBounds)throw new Error("This raster export has no visible content");const bounds=expandRasterBounds(graph,ids,baseBounds);if(Math.ceil((bounds.maxX-bounds.minX)*scale)*Math.ceil((bounds.maxY-bounds.minY)*scale)>64_000_000)throw new Error("This raster export exceeds 64 megapixels; reduce its scale or export a selection");
     const restore=await editor.renderer.prepareForExport(graph,pageId,ids);
-    try { const {renderDesignNodes}=await import("./proceduralPaints"); const bytes=withRasterBoundsPadding(graph,pageId,ids,baseBounds,bounds,nodeIds=>renderDesignNodes(ck,editor.renderer!,graph,pageId,nodeIds,{format,scale,quality:.95}));
-    if(!bytes)throw new Error("Design export could not be rendered");return bytes; } finally { restore(); }
+    try {
+      const {renderDesignNodes} = await import("./proceduralPaints");
+      // OpenPencil takes a 0–100 quality, and divides by 100 for canvas.
+      const render = () => withRasterBoundsPadding(graph, pageId, ids, baseBounds, bounds, nodeIds =>
+        renderDesignNodes(ck, editor.renderer!, graph, pageId, nodeIds, {format, scale, quality:95}));
+      const bytes = format === "WEBP" ? await (await import("./webpFallback")).renderWebP(editor.renderer,render) : render();
+      if(!bytes)throw new Error("Design export could not be rendered");
+      return bytes;
+    } finally { restore(); }
     });
   });
 }
@@ -505,14 +538,14 @@ export async function capturePencilPreview(maxEdge:number):Promise<Uint8Array|"e
   const ck=await initializeCanvasKit();
   const {renderDesignNodes}=await import("./proceduralPaints");
   if(usePencilWorkspace.getState().editor!==editor||!editor.renderer)return null;
-  const pageId=editor.state.currentPageId,graph=deserializeGraph(persistedGraph(editor)),ids=graph.getChildren(pageId).map(n=>n.id);
+  const pageId=editor.state.currentPageId,graph=deserializeGraph(graphSnapshot(editor).json),ids=graph.getChildren(pageId).map(n=>n.id);
   const baseBounds=ids.length?io.computeContentBounds(graph,ids):null;
   if(!baseBounds)return "empty";
   const bounds=expandRasterBounds(graph,ids,baseBounds),scale=Math.min(1,maxEdge/Math.max(bounds.maxX-bounds.minX,bounds.maxY-bounds.minY));
   const restore=await editor.renderer.prepareForExport(graph,pageId,ids);
   try {
     if(usePencilWorkspace.getState().editor!==editor||!editor.renderer)return null;
-    return withRasterBoundsPadding(graph,pageId,ids,baseBounds,bounds,nodeIds=>renderDesignNodes(ck,editor.renderer!,graph,pageId,nodeIds,{format:"PNG",scale,quality:.95}))??null;
+    return withRasterBoundsPadding(graph,pageId,ids,baseBounds,bounds,nodeIds=>renderDesignNodes(ck,editor.renderer!,graph,pageId,nodeIds,{format:"PNG",scale}))??null;
   } finally { restore(); }
 }
 

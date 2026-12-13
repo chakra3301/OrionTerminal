@@ -707,6 +707,7 @@ pub fn run() {
             xdesign_photo::xdesign_photo_clipboard,
             xdesign_photo::xdesign_photo_copy_text,
             xdesign_photo::xdesign_photo_import_decision,
+            xdesign_photo::xdesign_photo_font_faces,
             xdesign_photo::xdesign_photo_command,
             xdesign_photo::xdesign_photo_partner_apply,
             xdesign_photo::xdesign_photo_source_inspect,

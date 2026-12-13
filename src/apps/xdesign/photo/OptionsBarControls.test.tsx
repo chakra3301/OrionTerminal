@@ -84,6 +84,21 @@ describe("PopupSlider", () => {
     expect(document.activeElement).toBe(chevron);
   });
 
+  it("keeps WebKit mouse focus inside a slider until Escape returns to its trigger", () => {
+    slider();
+    const trigger = byLabel("Show opacity slider")!;
+    click(trigger);
+    const range = byLabel<HTMLInputElement>("Opacity value slider")!;
+    const fallback = trigger.parentElement!;
+    act(() => { range.focus(); fallback.focus(); });
+    expect(document.activeElement).toBe(fallback);
+    expect(fallback.tabIndex).toBe(-1);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    fire(fallback, "keydown", { key: "Escape" });
+    expect(byLabel("Opacity value slider")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it("closes on outside pointerdown and commits a changed value", () => {
     const Harness = ({ commit }: { commit: (v: number) => void }) => { const [v, setV] = useState(50); return <PopupSlider label="Opacity" ariaLabel="Opacity value" value={v} min={0} max={100} change={setV} commit={commit} />; };
     const commit = vi.fn();

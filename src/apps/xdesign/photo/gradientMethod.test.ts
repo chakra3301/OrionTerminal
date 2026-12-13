@@ -49,8 +49,13 @@ describe("gradient Method", () => {
       localStorage.clear(); vi.resetModules();
       const before = await import("./gradientMethod"), stops: [number, string][] = [[0, "#ff0000"], [1, "#0000ff"]];
       const sent = before.bakeRemembered(stops, "smooth")!;
+      const first = before.bakeRemembered(stops, "stripes", [.32])!;
+      const moved = before.bakeRemembered(stops, "stripes", [.78])!;
       vi.runAllTimers(); vi.resetModules();
       const after = await import("./gradientMethod");
+      expect(after.unbaked(first, true)).toEqual({ stops, method: "stripes", midpoints: [.32] });
+      expect(after.unbaked(moved, true)).toEqual({ stops, method: "stripes", midpoints: [.78] });
+      expect(after.unbaked(moved)).toBeUndefined();
       expect(after.unbaked(sent.map(([at, color]) => [Math.fround(at), color]))).toEqual({ stops, method: "smooth" });
     } finally { vi.useRealTimers(); }
   });

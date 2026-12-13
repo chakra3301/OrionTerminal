@@ -106,6 +106,23 @@ float fxSoftLightShadow(vec2 uv, vec2 emitter, float surface) {
 float fxContactLightShadow(vec2 uv,vec2 emitter,vec2 aspect,float surface){
  float occlusion=0.;
  float reach=length((emitter-uv)*aspect);
+ if(u_renderVersion>4.5){
+  // A widening source footprint retains contact near an obstacle. Farther
+  // out, combine fine features into a soft penumbra with fewer ray samples.
+  float pixelScale=uResolution.y;
+  for(int i=1;i<=15;i++){
+   float fraction=float(i)/15.;
+   fraction*=.32+.68*fraction;
+   float distance=reach*fraction;
+   float lod=clamp(log2(2.7+distance*pixelScale*.088),0.,4.5);
+   vec4 sampleColor=textureLod(uTex,mix(uv,emitter,fraction),lod);
+   float height=dot(sampleColor.rgb,vec3(.2126,.7152,.0722))*sampleColor.a;
+   float rise=distance*mix(2.28,1.12,u_scale);
+   float contact=smoothstep(.046,.291,(height-surface-rise)*mix(.65,1.7,u_edgeSensitivity));
+   occlusion=max(occlusion,contact*exp(-distance*3.9));
+  }
+  return occlusion;
+ }
  for(int i=1;i<=26;i++){
   float fraction=pow(float(i)/26.,1.65);
   float distance=reach*fraction;
@@ -138,6 +155,15 @@ vec4 fxRevisedMain(vec2 uv) {
    occlusion+=.23*fxContactLightShadow(uv,light+spread,aspect,surface);
    occlusion+=.23*fxContactLightShadow(uv,light-spread,aspect,surface);
   }
+  if(u_renderVersion>4.5){
+   float visibility=1.-min(1.,occlusion*u_shadow*1.21);
+   float ambient=.46+u_ambient*1.10;
+   float halo=exp(-distance/(radius*5.6));
+   float source=exp(-pow(distance/(radius*1.31),2.25));
+   vec3 material=base.rgb*ambient*(1.-strength*influence*.73)*mix(1.,visibility,strength*.09);
+   float haze=strength*(.067+influence*1.06+halo*.26)*visibility;
+   return vec4(mix(material,u_color,clamp(haze,0.,.96))+u_color*source*strength*1.15,base.a);
+  }
   float visibility=1.-min(1.,occlusion*u_shadow*1.92);
   float contactShade=mix(1.,visibility,strength*.30);
   float ambient=.45+u_ambient*1.14;
@@ -166,7 +192,7 @@ vec4 fxRevisedMain(vec2 uv) {
  float haze=(falloff*.75+halo*.31)*(1.-shadow);
  vec3 lit=base.rgb*ambient+u_color*u_intensity*(base.rgb*falloff*.29*(1.-shadow)+haze+core*1.45);
  return vec4(lit,base.a);
-}`,undefined,4);
+}`,undefined,5);
     case 'lineHalftone':return nextVisualRevision(visualRevision(old,{},`
 vec4 fxVisualRevision(vec2 uv){
  vec4 base=texture(uTex,uv);vec2 p=fxRotate2(radians(u_angle))*((uv-u_position)*uSceneResolution);

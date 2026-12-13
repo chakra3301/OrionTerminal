@@ -84,8 +84,8 @@
 .xd-figma-layer.hidden-layer .xd-figma-layer-actions { opacity: 1; }
 .xd-pencil.xd-figma .xd-figma-layer-actions button { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--xd-text-2); }
 .xd-pencil.xd-figma .xd-figma-layer-actions button:hover { color: var(--xd-text); background: transparent; }
-.xd-figma-layer:not(:hover):not(.locked) .xd-figma-layer-actions button:first-child,
-.xd-figma-layer:not(:hover):not(.hidden-layer) .xd-figma-layer-actions button:last-child { visibility: hidden; }
+.xd-figma-layer:not(:hover):not(:focus-within):not(.locked) .xd-figma-layer-actions button:first-child,
+.xd-figma-layer:not(:hover):not(:focus-within):not(.hidden-layer) .xd-figma-layer-actions button:last-child { visibility: hidden; }
 .xd-figma-tools-list { display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; }
 .xd-pencil.xd-figma .xd-figma-tools-list button { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; color: var(--xd-text); }
 .xd-pencil.xd-figma .xd-figma-tools-list button:hover:not(:disabled) { background: var(--xd-hover); }
@@ -145,10 +145,60 @@
 :root[data-color-mode="light"] body .xd-pencil.xd-figma :is(.xd-figma-tool[aria-pressed=true], .xd-figma-share, .xd-figma-menu button:hover:not(:disabled), .xd-figma-menu button:focus-visible) { color: var(--t-on-accent); }
 
 @container xd-studio (max-width: 640px) {
-  .xd-figma-toolbar-mode { display: none; }
   .xd-figma-right-head .xd-editor-history { display: none; }
 }
 
 /* Figma never rings the canvas itself on focus; selection chrome shows the state. */
 .xd-pencil.xd-figma .xd-figma-canvas canvas:focus,
 .xd-pencil.xd-figma .xd-figma-canvas canvas:focus-visible { outline: none; }
+.xd-figma-canvas .xd-pencil-canvas[data-temporary-hand] canvas { cursor: grab !important; }
+.xd-figma-canvas .xd-pencil-canvas[data-panning] canvas { cursor: grabbing !important; }
+
+/* Keep all commands reachable between the two side panels. */
+.xd-figma-canvas { container: xd-canvas / inline-size; }
+.xd-figma-toolbar-tools, .xd-figma-toolbar-mode, .xd-figma-tool-group { flex: none; }
+.xd-figma-body[data-overlay=true] > .xd-editor-panel { bottom: 64px; max-width: calc(100% - 92px); }
+.xd-figma-body[data-overlay=true] > .xd-figma-left { max-width: calc(100% - 92px); }
+@container xd-canvas (max-width: 380px) {
+  .xd-pencil.xd-figma .xd-figma-tool { width: 28px; }
+  .xd-pencil.xd-figma .xd-figma-toolbar { gap: 2px; }
+  .xd-figma-toolbar-tools { gap: 0; }
+  .xd-pencil.xd-figma .xd-figma-toolbar-mode button { width: 30px; }
+  .xd-figma-toolbar-mode { padding-left: 4px; margin-left: 0; }
+  .xd-figma-tool-flyout .xd-figma-menu { left: -22px; }
+}
+@container xd-studio (max-width: 585px) {
+  .xd-figma-body:has(> .xd-figma-left:not([hidden])) .xd-figma-mini-right > :is(.xd-figma-avatar,.xd-figma-share,.xd-figma-zoom),
+  .xd-figma-body:has(> .xd-figma-right:not([hidden])) .xd-figma-mini-left strong { display: none; }
+  .xd-figma-mini-right .xd-figma-avatar { display: none; }
+}
+.xd-pencil.xd-figma .xd-figma-right { container: xd-inspector / inline-size; }
+@container xd-inspector (max-width: 246px) {
+  .xd-pencil.xd-figma .xd-figma-tabs [role=tab] { padding-inline: 5px; }
+  .xd-figma-tabs { padding-inline: 5px; gap: 0; }
+  .xd-figma-right-head { padding-inline: 8px; gap: 1px; }
+  .xd-figma-right-head .xd-figma-avatar { display: none; }
+  .xd-pencil.xd-figma .xd-figma-right .xd-editor-section { padding-inline: 10px; }
+}
+
+.xd-figma-layer { flex: none; box-sizing: border-box; }
+.xd-figma-layers { overflow-anchor: none; }
+.xd-figma-layer:not(:hover):not(:focus-within):not(.locked):not(.hidden-layer) .xd-figma-layer-actions {
+  position: absolute; right: 0; pointer-events: none;
+}
+.xd-figma-layer .xd-pencil-layer-row > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.xd-figma-layer .xd-figma-rename { flex: 1; min-width: 0; width: 0; }
+.xd-figma-layer:has(.xd-figma-rename) .xd-figma-layer-actions { display: none; }
+:root body .xd-root .xd-figma-layer.selected > .xd-pencil-layer-row.selected { background: transparent; }
+
+.xd-design-number > span[data-scrub=true] { cursor: ew-resize; touch-action: none; user-select: none; }
+.xd-design-number > span[data-scrub=true]:hover,
+.xd-design-number:focus-within > span { color: var(--ui-accent-ink); }
+.xd-figma-right .xd-design-number { min-width: 0; }
+.xd-figma-right .xd-design-number > input { width: 82px; min-width: 0; font-variant-numeric: tabular-nums; }
+.xd-figma-right .xd-pencil-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.xd-figma-right .xd-pencil-grid .xd-design-number > input { width: 100%; }
+.xd-figma-right .xd-pencil-grid .xd-design-number { margin: 5px 0; }
+.xd-figma-right .xd-editor-section > .xd-pencil-buttons { gap: 4px; margin-top: 8px; }
+.xd-pencil.xd-figma .xd-figma-right .xd-pencil-buttons button { min-height: 26px; padding-inline: 7px; }
+.xd-figma-right .xd-pencil-selection-head > input[aria-label="Layer name"] { margin-left: 0; width: 100%; }

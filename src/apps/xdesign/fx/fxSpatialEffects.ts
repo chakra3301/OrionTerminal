@@ -49,6 +49,7 @@ vec4 fxMain(vec2 uv){vec2 center=u_position+(fxPointer()-.5)*u_trackMouse*.4;vec
  refracted=(refracted+texture(uTex,clamp(refractUv+vec2(rough,0),0.,1.)).rgb+texture(uTex,clamp(refractUv-vec2(rough,0),0.,1.)).rgb)/3.;
  refracted.r=texture(uTex,clamp(refractUv+normal.xy*u_dispersion*.02,0.,1.)).r;refracted.b=texture(uTex,clamp(refractUv-normal.xy*u_dispersion*.02,0.,1.)).b;
  vec3 surface=u_color*(.18+diffuse*.65);vec3 col=u_behavior>1.5?surface:mix(refracted,surface,u_behavior>.5?.35:.12);col=mix(col,surface,u_opaqueness);col+=u_lightColor*(spec+fresnel*.5+diffuse*u_lightOpacity);col*=1.-textureValue*u_textureAmount*.15;
+ if(u_renderVersion>7.5&&u_background<.5)return vec4(col,1.);
  return vec4(mix(base.rgb,col,u_mix),u_background>.5?base.a:u_mix);}
 `;
 const shape3d:FxEffectSpec={id:'shape3d',label:'3D SDF',category:'generator',source:true,description:'Raymarched solids, SVG extrusion, refractive materials, surface texture and three-axis deformation.',params:[s('shape','Shape',SHAPES),...spatialParams()],frag:spatialBody()};

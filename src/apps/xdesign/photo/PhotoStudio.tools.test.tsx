@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ulid } from "ulid";
 import { useXDesign } from "../store";
 import { useXDProjects } from "../projectsStore";
+import { xdesignProjectChangeReason } from "../runtimeActivity";
 import { usePhotoWorkspace } from "./runtime";
 import { PhotoStudio } from "./PhotoStudio";
 import { IMAGE_SWATCHES_KEY } from "./PhotoSwatches";
@@ -38,7 +39,7 @@ const menu=async(...path:string[])=>{for(const [index,label] of path.entries())a
 const row=(label:string)=>[...container.querySelectorAll<HTMLButtonElement>("[role=menu] > button")].find(element=>element.textContent===label)!;
 const key=async(key:string,init:KeyboardEventInit={},target:Element=editor())=>{await act(async()=>target.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,key,...init})));};
 const pointer=async(type:string,init:MouseEventInit={})=>{await act(async()=>canvas().dispatchEvent(new MouseEvent(type,{bubbles:true,button:0,clientX:100,clientY:50,...init})));};
-const zoomLabel=()=>container.querySelector(".xd-photo-footer")!.textContent!.match(/(\d+)%/g)!.at(-1);
+const zoomLabel=()=>container.querySelector(".xd-photo-footer")!.textContent!.match(/(\d+(?:\.\d+)?)%/g)!.at(-1);
 const setState=async(patch:Partial<PhotoState>)=>{await act(async()=>usePhotoWorkspace.setState(current=>({state:{...current.state!,...patch}})));};
 beforeEach(async()=>{
   useViewAids.setState(state=>({flags:{...state.flags,snap:false}}));
@@ -185,16 +186,62 @@ describe("Image workspace Photoshop tools",()=>{
     await key("d",{metaKey:true});expect(command).toHaveBeenLastCalledWith("select.deselect",{});
     await key("Escape");expect(usePhotoWorkspace.getState().shapeId).not.toBeNull();expect(editor().isConnected).toBe(true);
   });
+  it("scrubs continuously, cancels without a click, and honours immediate click mode",async()=>{
+    await key("1",{metaKey:true});await key("z");
+    const scrub=container.querySelector<HTMLInputElement>('[aria-label="Scrubby Zoom"]')!;
+    expect(scrub.checked).toBe(true);
+    await pointer("pointerdown");await pointer("pointermove",{clientX:120});expect(zoomLabel()).toBe("122.02%");
+    await pointer("pointerup",{clientX:120});expect(zoomLabel()).toBe("122.02%");
+    await pointer("pointerdown");await pointer("pointercancel");await pointer("pointerup");expect(zoomLabel()).toBe("122.02%");
+    await act(async()=>scrub.click());
+    await pointer("pointerdown");expect(zoomLabel()).toBe("152.52%");
+  });
+  it("accepts decimal zoom, reverts escaped edits and clamps the display range",async()=>{
+    const edit=async(text:string,action:string)=>{
+      await click("Edit zoom percentage");
+      const field=container.querySelector<HTMLInputElement>('[aria-label="Zoom percentage"]')!;
+      await act(async()=>{
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(field,text);
+        field.dispatchEvent(new Event("input",{bubbles:true}));
+      });
+      await key(action,{},field);
+    };
+    await edit("125,5%","Enter");expect(zoomLabel()).toBe("125.5%");
+    expect(container.querySelector(".xd-ps-doctab span")!.textContent).toContain("@ 125.5%");
+    await edit("40","Escape");expect(zoomLabel()).toBe("125.5%");
+    await edit("5000","Enter");expect(zoomLabel()).toBe("1600%");
+    await edit("bad","Enter");expect(zoomLabel()).toBe("1600%");
+  });
+  it("borrows a shortcut tool while held and gives a drag time to finish",async()=>{
+    const current=()=>container.querySelector(".xd-editor-tool-button[aria-pressed=true]")!.getAttribute("aria-label");
+    const press=async(type:string,key:string,at:number)=>{
+      const event=new KeyboardEvent(type,{bubbles:true,key});
+      Object.defineProperty(event,"timeStamp",{value:at});await act(async()=>{editor().dispatchEvent(event);});
+    };
+    const brush=current();
+    await press("keydown","v",100);await press("keyup","v",199);const move=current();expect(move).not.toBe(brush);
+    await press("keydown","b",300);expect(current()).toBe(brush);await press("keyup","b",501);expect(current()).toBe(move);
+    await press("keydown","h",600);await pointer("pointerdown");await press("keyup","h",890);expect(current()).not.toBe(move);
+    await pointer("pointerup");expect(current()).toBe(move);
+    await key("b",{isComposing:true});expect(current()).toBe(move);
+  });
+  it("pans from the pasteboard with the middle button and releases on cancellation",async()=>{
+    stage().setPointerCapture=vi.fn();stage().scrollLeft=0;
+    const send=async(type:string,x:number)=>act(async()=>{stage().dispatchEvent(new MouseEvent(type,{bubbles:true,button:1,clientX:x}));});
+    await send("pointerdown",120);await send("pointermove",80);expect(stage().scrollLeft).toBe(40);
+    await send("pointercancel",80);await send("pointermove",60);expect(stage().scrollLeft).toBe(40);
+  });
   it("zooms with shortcuts, the Zoom tool and ⌘-scroll, and pans with the Hand tool or Space",async()=>{
     await key("1",{metaKey:true});expect(zoomLabel()).toBe("100%");
     await key("=",{metaKey:true});expect(zoomLabel()).toBe("125%");
     await key("-",{metaKey:true});await key("-",{metaKey:true});expect(zoomLabel()).toBe("80%");
-    await key("z");await pointer("pointerdown");expect(zoomLabel()).toBe("100%");
-    await pointer("pointerdown",{altKey:true});expect(zoomLabel()).toBe("80%");
-    await click("Zoom out mode");await pointer("pointerdown");expect(zoomLabel()).toBe("64%");await pointer("pointerdown",{altKey:true});expect(zoomLabel()).toBe("80%");await click("Zoom in mode");
+    const zoomClick=async(altKey=false)=>{await pointer("pointerdown",{altKey});await pointer("pointerup",{altKey});};
+    await key("z");await zoomClick();expect(zoomLabel()).toBe("100%");
+    await zoomClick(true);expect(zoomLabel()).toBe("80%");
+    await click("Zoom out mode");await zoomClick();expect(zoomLabel()).toBe("64%");await zoomClick(true);expect(zoomLabel()).toBe("80%");await click("Zoom in mode");
     await click("100%");expect(zoomLabel()).toBe("100%");await click("Fit Screen");await click("Fill Screen");
     await key("1",{metaKey:true});await key("-",{metaKey:true});
-    await act(async()=>stage().dispatchEvent(new WheelEvent("wheel",{bubbles:true,cancelable:true,ctrlKey:true,deltaY:-200,clientX:100,clientY:50})));expect(zoomLabel()).toBe("217%");
+    await act(async()=>stage().dispatchEvent(new WheelEvent("wheel",{bubbles:true,cancelable:true,ctrlKey:true,deltaY:-200,clientX:100,clientY:50})));expect(zoomLabel()).toBe("217.46%");
     await key("h");stage().scrollLeft=300;stage().scrollTop=200;
     await pointer("pointerdown",{clientX:100,clientY:100});await pointer("pointermove",{clientX:60,clientY:70});await pointer("pointerup",{clientX:60,clientY:70});
     expect([stage().scrollLeft,stage().scrollTop]).toEqual([340,230]);
@@ -847,6 +894,43 @@ describe("Image workspace Photoshop tools",()=>{
     await pointer("pointerdown",{clientX:100,clientY:50});await pointer("pointerup",{clientX:200,clientY:50});
     await act(async()=>usePhotoWorkspace.setState({busy:false}));await frame();expect(command).toHaveBeenCalledTimes(1);
   });
+  it("keeps each rapid stroke independent, excludes hover and refuses a changed target",async()=>{
+    let land!:()=>void;
+    await key("1",{metaKey:true});await key("b");
+    command.mockImplementationOnce(()=>new Promise(resolve=>{land=()=>resolve(undefined);}));
+    await pointer("pointerdown",{clientX:40});await pointer("pointerup",{clientX:60});
+    await act(async()=>usePhotoWorkspace.setState({busy:true,quiet:true}));
+    for(const x of [140,220,300]){
+      await pointer("pointerdown",{clientX:x});
+      await pointer("pointermove",{clientX:x+5});
+      await pointer("pointerup",{clientX:x+10});
+      await pointer("pointermove",{clientX:785});
+    }
+    expect(command.mock.calls.map(([id,params])=>[id,(params!.points as number[][]).map(([x])=>Math.round(x!))])).toEqual([
+      ["paint.stroke",[40,60]],["paint.stroke",[140,145,150]],["paint.stroke",[220,225,230]],["paint.stroke",[300,305,310]],
+    ]);
+    const guard=(command.mock.lastCall as unknown[])[2] as ()=>void;
+    expect(guard).not.toThrow();
+    await setState({activeLayer:2});expect(guard).toThrow(/paint target/i);
+    await act(async()=>{land();usePhotoWorkspace.setState({busy:false,quiet:false});});
+    expect(xdesignProjectChangeReason()).toBeNull();
+  });
+  it("discards an unfinished queued brush path on Escape, cancel or lost capture",async()=>{
+    let land!:()=>void;
+    await key("1",{metaKey:true});await key("b");
+    command.mockImplementationOnce(()=>new Promise(resolve=>{land=()=>resolve(undefined);}));
+    await pointer("pointerdown");await pointer("pointerup");
+    await act(async()=>usePhotoWorkspace.setState({busy:true,quiet:true}));
+    for(const cancel of ["Escape","pointercancel","lostpointercapture"]){
+      await pointer("pointerdown");await pointer("pointermove",{clientX:180});
+      expect(xdesignProjectChangeReason()).toMatch(/brush stroke/);
+      if(cancel==="Escape")await key(cancel);else await pointer(cancel);
+      await pointer("pointerup",{clientX:220});
+      expect(xdesignProjectChangeReason()).toBeNull();
+    }
+    await act(async()=>{land();usePhotoWorkspace.setState({busy:false,quiet:false});});
+    expect(command).toHaveBeenCalledTimes(1);
+  });
   it("resizes the brush with Control+Option-drag like Photoshop, without painting or opening the brush picker",async()=>{
     const readout=()=>container.querySelector('[role="status"].xd-photo-brush-readout')?.textContent??null;
     await key("1",{metaKey:true});await key("b");
@@ -907,6 +991,19 @@ describe("Image workspace Photoshop tools",()=>{
     await setState({hasSelection:true});await menu("Image","Adjustments","Match Color…");expect(ignore().disabled).toBe(false);await click("Cancel");
     await setState({hasSelection:true,quickMask:true});await menu("Image","Adjustments","Match Color…");expect(ignore().disabled).toBe(true);
   });
+  it("waits for edits to settle before requesting layer thumbnails and reuses the same version",async()=>{
+    native.enabled=true;native.invoke.mockResolvedValue([]);
+    const requests=()=>native.invoke.mock.calls.filter(([id])=>id==="xdesign_photo_layer_thumbnails");
+    const settle=()=>act(async()=>{await new Promise(resolve=>setTimeout(resolve,200));});
+    await click("Channels");
+    await act(async()=>usePhotoWorkspace.setState({busy:true,quiet:true}));
+    await click("Layers");await settle();
+    expect(requests()).toHaveLength(0);
+    await act(async()=>usePhotoWorkspace.setState({busy:false,quiet:false}));await settle();
+    expect(requests()).toHaveLength(1);
+    await click("Channels");await click("Layers");await settle();
+    expect(requests()).toHaveLength(1);
+  });
   it("shows native layer thumbnails while the Layers panel is open",async()=>{
     native.enabled=true;native.invoke.mockImplementation(async(name:string)=>name==="xdesign_photo_layer_thumbnails"?[{layer:1,png:"AAAA"}]:[]);
     await click("Channels");await click("Layers");
@@ -952,10 +1049,34 @@ describe("Image workspace Photoshop tools",()=>{
     await click("Toggle the Character and Paragraph panels");expect(panel()).not.toBeNull();expect(button("Toggle the Character and Paragraph panels").getAttribute("aria-pressed")).toBe("true");
     await click("Toggle the Character and Paragraph panels");expect(panel()).toBeNull();
   });
+  it("keeps formatting a new text draft separate from the previous type layer", async () => {
+    const previous = {id:2,name:"Title",kind:"Text",visible:true,opacity:1,fill:1,blend:"Normal",clipped:false,hasMask:false,
+      bounds:[300,300,100,40],text:{text:"Old",font:"Inter",sizePt:24}} as const;
+    await setState({activeLayer:2,layers:[{...previous,bounds:[300,300,100,40]}]});
+    await key("t");
+    await pointer("pointerdown",{clientX:100,clientY:200});
+    const text = container.querySelector<HTMLTextAreaElement>('[aria-label="Text on canvas"]')!;
+    const size = container.querySelector<HTMLInputElement>('[aria-label="Text size"]')!;
+    command.mockClear();
+    await act(async()=>{
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")!.set!.call(text,"New");
+      text.dispatchEvent(new Event("input",{bubbles:true}));
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value")!.set!.call(size,"36");
+      size.dispatchEvent(new Event("input",{bubbles:true}));
+    });
+    expect(command).not.toHaveBeenCalledWith("type.setStyle",expect.anything());
+    await click("Commit any current edits");
+    expect(command).toHaveBeenCalledWith("type.create",expect.objectContaining({text:"New",size:36}));
+  });
   it("types new text and edits existing text directly on the canvas",async()=>{
     const field=()=>container.querySelector<HTMLTextAreaElement>('[aria-label="Text on canvas"]');
     const type=async(value:string)=>{await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")!.set!.call(field(),value);field()!.dispatchEvent(new Event("input",{bubbles:true}));});};
-    await key("t");await pointer("pointerdown",{clientX:100,clientY:200});expect(document.activeElement).toBe(field());
+    await key("t");
+    const down=new MouseEvent("pointerdown",{bubbles:true,cancelable:true,button:0,clientX:100,clientY:200});
+    await act(async()=>canvas().dispatchEvent(down));
+    expect(down.defaultPrevented).toBe(true);expect(document.activeElement).toBe(field());
+    await act(async()=>field()!.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,key:"Enter",metaKey:true,isComposing:true})));
+    expect(document.activeElement).toBe(field());
     await type("Hello");await act(async()=>field()!.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,key:"Enter",metaKey:true})));
     expect(command).toHaveBeenLastCalledWith("type.create",{text:"Hello",font:"Arial",size:48,color:"#ff3ea5",x:100,y:200});expect(field()).toBeNull();
     await setState({layers:[...usePhotoWorkspace.getState().state!.layers,{id:2,name:"Title",kind:"Text",visible:true,opacity:1,fill:1,blend:"Normal",clipped:false,hasMask:false,bounds:[300,300,100,40],text:{text:"Old",font:"Inter",sizePt:24}}]});

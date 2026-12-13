@@ -9,7 +9,10 @@ import { useXDProjects } from "../projectsStore";
 import { usePhotoWorkspace } from "../photo/runtime";
 import { usePencilWorkspace } from "./runtime";
 import { serializeGraph } from "./document";
+import { layerRange } from "./layerWindow";
 import { PencilStudio } from "./PencilStudio";
+import { fittedCamera, workspaceBounds } from "./studioViewport";
+import { emptyInfinity } from "../infinity/model";
 import { allComments, resolveCommentAnchor } from "./comments";
 import { SharedDesign } from './sharedDesign';
 import { encodeSharedCheckpoint } from './sharedCheckpoint';
@@ -40,6 +43,111 @@ beforeEach(async () => {
 });
 afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 describe("Design workspace layout", () => {
+  it("pans and zooms without invalidating the document UI, then publishes edits", async () => {
+    const { editor, version } = usePencilWorkspace.getState();
+    await act(async () => {
+      for(let n=0; n<80; n++) editor!.pan(2,-1);
+      editor!.setZoomAroundPoint(1.5, 100, 100);
+    });
+    expect(usePencilWorkspace.getState().version).toBe(version);
+    expect(editor!.state.zoom).toBe(1.5);
+    await act(async () => editor!.select([frameId]));
+    expect(usePencilWorkspace.getState().version).toBeGreaterThan(version);
+    expect(canvas.mount).toHaveBeenCalledTimes(1);
+  });
+  it("fits hidden panels, board captions and selection within the available area", () => {
+    const editor = usePencilWorkspace.getState().editor!;
+    const boards = emptyInfinity().boards;
+    const all = workspaceBounds(editor, boards)!;
+    const chosen = workspaceBounds(editor, boards, "web")!;
+    expect(chosen.bounds).toMatchObject({x:800,y:0,width:720,height:480});
+    expect(all.bounds.width).toBeGreaterThan(chosen.bounds.width);
+    const camera = fittedCamera(all.bounds, {x:55,y:72,width:420,height:300}, all.headers);
+    const {panX,panY,zoom}=camera;
+    expect(panX+all.bounds.x*zoom).toBeGreaterThan(55);
+    expect(panX+(all.bounds.x+all.bounds.width)*zoom).toBeLessThan(475);
+    expect(panY+all.bounds.y*zoom-32).toBeGreaterThan(72);
+    expect(panY+(all.bounds.y+all.bounds.height)*zoom).toBeLessThan(372);
+  });
+  it("keeps numeric scrubbing in a single preview and restores focus on cancellation", async () => {
+    const editor = usePencilWorkspace.getState().editor!;
+    await act(async () => editor.select([rectangleId]));
+    const width = container.querySelector<HTMLInputElement>('[aria-label="Width"]')!;
+    const handle = width.parentElement!.querySelector("span")!;
+    handle.setPointerCapture=vi.fn();
+    const pointer = async (type:string,x:number) => act(async()=>{
+      const event = new MouseEvent(type,{bubbles:true,cancelable:true,clientX:x,button:0});
+      Object.defineProperty(event,"pointerId",{value:3});
+      handle.dispatchEvent(event);
+    });
+    const current=()=>editor.graph.getNode(rectangleId)!.width;
+    await pointer("pointerdown",15);await pointer("pointermove",55);
+    expect(current()).toBe(140);
+    expect(document.activeElement).toBe(width);
+    await act(async()=>{width.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));});
+    await pointer("pointerup",55);
+    expect([current(),width.value,editor.isInteractiveEditing()]).toEqual([120,"120",false]);
+    await pointer("pointerdown",10);await pointer("pointermove",32);await pointer("pointermove",40);
+    await pointer("pointerup",40);
+    expect(current()).toBe(135);
+    await click("Undo");expect(current()).toBe(120);
+    await pointer("pointerdown",10);await pointer("pointermove",32);await pointer("lostpointercapture",32);
+    expect(current()).toBe(120);
+    await click("Redo");expect(current()).toBe(135);
+  });
+  it("preserves precision on focus, rejects negatives and supports quick and fine adjustments", async()=>{
+    const editor=usePencilWorkspace.getState().editor!;
+    await act(async()=>{editor.updateNodeWithUndo(rectangleId,{width:243.125});editor.select([rectangleId]);});
+    const field=container.querySelector<HTMLInputElement>('[aria-label="Width"]')!;
+    expect(field.value).toBe("243.13");
+    await act(async()=>{field.focus();field.blur();});
+    expect(editor.graph.getNode(rectangleId)?.width).toBe(243.125);
+    await act(async()=>{field.focus();field.value="-100";field.blur();});
+    expect(field.value).toBe("243.13");
+    await act(async()=>{
+      field.focus();
+      field.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,key:"ArrowUp",shiftKey:true}));
+      field.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,key:"ArrowDown",altKey:true}));
+      field.dispatchEvent(new KeyboardEvent("keydown",{bubbles:true,key:"Enter"}));
+    });
+    expect(editor.graph.getNode(rectangleId)?.width).toBe(253.03);
+  });
+  it("finishes open pen paths and consumes point removal before document undo", async()=>{
+    const editor=usePencilWorkspace.getState().editor!;
+    const key=async(key:string,metaKey=false)=>act(async()=>{
+      container.querySelector("canvas")!.dispatchEvent(new KeyboardEvent("keydown",{key,bubbles:true,metaKey}));
+    });
+    await act(async()=>{
+      editor.updateNodeWithUndo(rectangleId,{x:42});
+      editor.setTool("PEN");
+      editor.penAddVertex(10,10);editor.penAddVertex(20,40);editor.penAddVertex(85,40);
+    });
+    await key("z",true);
+    expect(editor.graph.getNode(rectangleId)?.x).toBe(42);
+    expect(editor.state.penState?.vertices).toHaveLength(2);
+    await key("Enter");
+    expect(editor.state.penState).toBeNull();
+    expect(editor.state.activeTool).toBe("SELECT");
+    expect(editor.getSelectedNodes()[0]?.vectorNetwork?.vertices).toHaveLength(2);
+    await act(async()=>{editor.setTool("PEN");editor.penAddVertex(140,35);});
+    await key("Backspace");
+    expect(editor.state.penState).toBeNull();
+  });
+  it("keeps the layer window bounded and both ends reachable",()=>{
+    expect(layerRange(25,0,200)).toEqual({start:0,end:25});
+    expect(layerRange(500,0,320)).toEqual({start:0,end:16});
+    expect(layerRange(500,3200,320)).toEqual({start:94,end:116});
+    expect(layerRange(500,15680,320)).toEqual({start:484,end:500});
+  });
+  it("labels whole-file exports and reserves scale for raster formats",async()=>{
+    await act(async()=>usePencilWorkspace.getState().editor!.select([rectangleId]));
+    const format=container.querySelector<HTMLSelectElement>('[aria-label="Export format"]')!;
+    expect(button("Export selection")).toBeDefined();
+    expect(container.querySelector('[aria-label="Export scale"]')).not.toBeNull();
+    await act(async()=>{format.value="FIG";format.dispatchEvent(new Event("change",{bubbles:true}));});
+    expect(button("Export file")).toBeDefined();
+    expect(container.querySelector('[aria-label="Export scale"]')).toBeNull();
+  });
   it("keeps the workspace focusable so WebKit clicks on layer rows still route ⇧1/⇧2 to it", async () => {
     expect(container.querySelector(`section[aria-label="Design workspace"]`)!.getAttribute("tabindex")).toBe("-1");
   });

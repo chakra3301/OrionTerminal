@@ -62,7 +62,10 @@ beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   localStorage.removeItem(PAINT_TOOL_PREFERENCES_KEY);
-  native.enabled=false;native.invoke.mockReset();command.mockReset();command.mockImplementation(async(id,params={})=>{
+  native.enabled=false;
+  // Thumbnail requests can fire during setup, before a gesture installs its own response.
+  native.invoke.mockReset().mockResolvedValue([]);
+  command.mockReset();command.mockImplementation(async(id,params={})=>{
     if(["cloneSource.set","cloneSource.select","cloneSource.resetTransform"].includes(id)){
       const state=structuredClone(usePhotoWorkspace.getState().state?.presets?.cloneSource??emptyCloneSources()),index=Number(params.index??state.active),slot=state.sources[index]!;
       if(id==="cloneSource.set"){
@@ -604,12 +607,12 @@ describe("Image workspace layout", () => {
     await act(async()=>canvas.dispatchEvent(new MouseEvent("pointerdown",{bubbles:true,button:0,clientX:20,clientY:25})));await act(async()=>canvas.dispatchEvent(new MouseEvent("pointerdown",{bubbles:true,button:0,clientX:40,clientY:29,shiftKey:true})));const snapped=20+Math.hypot(20,4);expect(ctx.lineTo).toHaveBeenLastCalledWith(snapped,25);
     await act(async()=>canvas.dispatchEvent(new MouseEvent("pointerdown",{bubbles:true,button:0,clientX:40,clientY:45})));await click("Finish polygon selection");expect(command).toHaveBeenLastCalledWith("select.lasso",{points:[[20,25],[snapped,25],[40,45]],mode:"replace",feather:0,antiAlias:true});
   });
-  it("shows native color swatches and shares exact RGBA with feedback, painting, gradients and presets",async()=>{
+  it("uses exact RGBA for strokes and named native colors for HDR gradients and presets",async()=>{
     const foreground:[number,number,number,number]=[.123456,1.2,-.1,.75],background:[number,number,number,number]=[.2,.3,.4,.5];native.enabled=true;await act(async()=>usePhotoWorkspace.setState(s=>({state:{...s.state!,viewKey:"composite",tools:{foreground,background},presets:{gradient:{name:"Dynamic",stops:[[0,"foreground"],[1,"background"]],transparency:[]},gradients:[],styles:[],tools:[]}}})));
     expect(container.querySelector<HTMLInputElement>('[aria-label="Paint color"]')!.value).toBe("#1fff00");expect(container.querySelector<HTMLInputElement>('[aria-label="Paint background color"]')!.value).toBe("#334d66");const canvas=gestureCanvas();native.invoke.mockResolvedValue([]);vi.useFakeTimers();
     try{await act(async()=>canvas.dispatchEvent(new MouseEvent("pointerdown",{bubbles:true,button:0,clientX:20,clientY:25})));await act(async()=>vi.advanceTimersByTimeAsync(100));const preview=native.invoke.mock.calls.find(([name])=>name==="xdesign_photo_stroke_preview_pixels")![1];expect(preview.params.color).toEqual(foreground);await act(async()=>canvas.dispatchEvent(new MouseEvent("pointerup",{bubbles:true,button:0,clientX:40,clientY:45})));expect(command).toHaveBeenLastCalledWith("paint.stroke",expect.objectContaining({color:foreground}));}finally{vi.useRealTimers();}
-    await click("Tool Presets");await click("Save tool preset");expect(command).toHaveBeenLastCalledWith("tool.presets.new",expect.objectContaining({options:expect.objectContaining({foreground,background})}));await click("Properties");await chooseTool("paint.gradient");await pick("Gradient mode","classic");await drag(canvas);expect(command).toHaveBeenLastCalledWith("paint.gradient",expect.objectContaining({stops:[[0,foreground],[1,background]]}));
-    await click("Gradients");await click("New gradient fill");expect(command).toHaveBeenLastCalledWith("gradient.presets.apply",expect.objectContaining({stops:[[0,foreground],[1,background]]}));
+    await click("Tool Presets");await click("Save tool preset");expect(command).toHaveBeenLastCalledWith("tool.presets.new",expect.objectContaining({options:expect.objectContaining({foreground,background})}));await click("Properties");await chooseTool("paint.gradient");await pick("Gradient mode","classic");await drag(canvas);expect(command).toHaveBeenLastCalledWith("paint.gradient",expect.objectContaining({stops:[[0,"foreground"],[1,"background"]]}));
+    await click("Gradients");await click("New gradient fill");expect(command).toHaveBeenLastCalledWith("gradient.presets.apply",expect.objectContaining({stops:[[0,"foreground"],[1,"background"]]}));
   });
   it("sends color picks to native state and exposes swap/default buttons and guarded shortcuts",async()=>{
     await act(async()=>usePhotoWorkspace.setState(s=>({state:{...s.state!,tools:{foreground:[1,0,0,1],background:[0,1,1,1]}}})));
@@ -792,6 +795,18 @@ describe("Image workspace layout", () => {
     await act(async()=>{const placement=useXDesign.getState().applyPhotoDocument(second);usePhotoWorkspace.setState(current=>({shapeId:placement,documentId:second.id,stateVersion:second.version,state:{...current.state!,name:second.name}}));});
     return first;
   };
+  it("loads layer thumbnails while a second document is active before a stroke starts", async () => {
+    vi.useFakeTimers();
+    try {
+      native.enabled = true;
+      await otherImage();
+      const { projectId, documentId, stateVersion } = usePhotoWorkspace.getState();
+      await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+      expect(native.invoke).toHaveBeenCalledWith("xdesign_photo_layer_thumbnails", {
+        projectId, photoId: documentId, version: stateVersion, size: 56,
+      });
+    } finally { vi.useRealTimers(); }
+  });
   it.each(["paint.cloneStamp","paint.healingBrush"])("samples the image %s's source was set in, with every preview and with the commit",async(tool)=>{
     native.enabled=true;await act(async()=>usePhotoWorkspace.setState(s=>({state:{...s.state!,viewKey:"composite"}})));await chooseTool(tool);
     await act(async()=>gestureCanvas().dispatchEvent(new MouseEvent("pointerdown",{bubbles:true,button:0,altKey:true,clientX:5,clientY:7})));

@@ -18,7 +18,7 @@ import { FLUID_SIMULATION } from "./fxFluidSimulation";
 import { NOISE_FILL_BASIS_VERSION, NOISE_FILL_RENDER_VERSION } from "./fxNoiseFill";
 import { SOURCE_TRANSFORM_PARAMS, MEDIA_FIT_PARAMS } from "./fxSourceTransform";
 import {pointerParams, POINTER_GLSL} from "./fxEffectParams";
-import { GLYPH_CALIBRATION_VERSION, GLYPH_DETAIL_VERSION, GLYPH_DIRECTIONAL_VERSION, GLYPH_PRESETS, GLYPH_RENDER_VERSION, GLYPH_SPRITE_TILE, GLYPH_SPRITE_VERSION, glyphCellSize } from "./fxGlyph";
+import { GLYPH_CALIBRATION_VERSION, GLYPH_DETAIL_VERSION, GLYPH_DIRECTIONAL_VERSION, GLYPH_PATTERN_VERSION, GLYPH_PRESETS, GLYPH_RENDER_VERSION, GLYPH_SPRITE_TILE, GLYPH_SPRITE_VERSION, glyphCellSize } from "./fxGlyph";
 /**
  * FX effect registry — every available layer type, as pure data + GLSL.
  * Slices 3/4 grow this file; the compositor and inspector are generic over
@@ -463,10 +463,23 @@ const ascii: FxEffectSpec = {
     { key: "spriteRows", label: "Sprite rows", type: "number", min: 1, max: 64, step: 1, default: 1, section: "Sprite" },
     { key: "cells", label: "Columns override", type: "number", min: 0, max: 300, step: 1, default: 0, section: "Advanced" },
     { key: "boost", label: "Contrast", type: "number", min: 0.5, max: 2.5, step: 0.01, default: 1, section: "Advanced" },
-    ...pointerParams().map(param => ({ ...param, visibleWhen: { key: "renderVersion", values: [3, GLYPH_CALIBRATION_VERSION, GLYPH_SPRITE_VERSION, GLYPH_DETAIL_VERSION, GLYPH_DIRECTIONAL_VERSION, GLYPH_RENDER_VERSION] } })),
+    ...pointerParams().map(param => ({ ...param, visibleWhen: { key: "renderVersion", values: [3, GLYPH_CALIBRATION_VERSION, GLYPH_SPRITE_VERSION, GLYPH_DETAIL_VERSION, GLYPH_DIRECTIONAL_VERSION, GLYPH_PATTERN_VERSION, GLYPH_RENDER_VERSION] } })),
   ],
   frag: `
 ${POINTER_GLSL}
+// Integrate a small pixel footprint without crossing into another glyph.
+// Preserving premultiplied coverage also retains the color of thin sprites.
+vec4 glyphTap(vec2 at, vec2 index, vec2 layoutSize, float tilePixels) {
+  float border=.5/tilePixels;
+  vec4 ink=texture(uSrc,(index+clamp(at,border,1.-border))/layoutSize);
+  return vec4(ink.rgb*ink.a,ink.a);
+}
+vec4 glyphFootprint(vec2 at, vec2 radius, vec2 index, vec2 layoutSize, float tilePixels) {
+  vec2 other=radius*vec2(1.,-1.);
+  vec4 sum=glyphTap(at+radius,index,layoutSize,tilePixels)+glyphTap(at-radius,index,layoutSize,tilePixels)
+          +glyphTap(at+other,index,layoutSize,tilePixels)+glyphTap(at-other,index,layoutSize,tilePixels);
+  return vec4(sum.rgb/max(sum.a,.00001),sum.a*.25);
+}
 vec4 fxMain(vec2 uv) {
   vec4 original = texture(uTex, uv);
   bool modern = u_renderVersion > 1.5;
@@ -499,7 +512,9 @@ vec4 fxMain(vec2 uv) {
   vec2 guv = fract(g);
   float inset = modern ? 0.008 : 0.06;
   float gx = (slot + inset + guv.x * (1.0 - 2.0*inset)) / slots;
-  vec4 tile = texture(uSrc, vec2(gx, guv.y));
+  vec4 tile;
+  bool filterGlyph = u_renderVersion > 8.5;
+  vec2 radius = min(vec2(.25), fwidth(g)*.25);
   vec2 atlasSize = vec2(textureSize(uSrc, 0));
   // Procedural glyphs use a 4096×64 strip. Sprite sheets retain their rows.
   float spriteTile = ${GLYPH_SPRITE_TILE.toFixed(1)};
@@ -513,7 +528,11 @@ vec4 fxMain(vec2 uv) {
     frame = mod(frame + shift, frameCount);
     vec2 cellIndex = vec2(mod(frame, layoutSize.x), layoutSize.y - 1.0 - floor(frame / layoutSize.x));
     vec2 sampleInTile = clamp(guv, vec2(0.5 / spriteTile), vec2(1.0 - 0.5 / spriteTile));
-    tile = texture(uSrc, (cellIndex + sampleInTile) / layoutSize);
+    tile = filterGlyph ? glyphFootprint(guv, radius, cellIndex, layoutSize, spriteTile)
+                       : texture(uSrc, (cellIndex + sampleInTile) / layoutSize);
+  } else {
+    tile = filterGlyph ? glyphFootprint(guv, radius, vec2(slot, 0.), vec2(slots, 1.), atlasSize.y)
+                       : texture(uSrc, vec2(gx, guv.y));
   }
   float glyph = tile.a;
   vec3 ink = u_colorMode < 0.5 ? u_color : source.rgb;

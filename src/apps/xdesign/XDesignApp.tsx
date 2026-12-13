@@ -279,7 +279,7 @@ function XDesignWorkspace() {
   return (
     <div ref={stageRef} className="xd-root" {...transitionProps}>
       <XDesignTabs actions={<>
-        {infinity?<button className="xd-infinity-back" disabled={photoBusy||pencilBusy||infinityOverview} onClick={()=>void focusInfinity(null).catch(error=>toast.error("Could not return to Infinity",{body:String(error)}))}><ArrowLeft size={13}/>Infinity canvas</button>:<button className="xd-infinity-back" onClick={()=>{try{enableInfinity();}catch(error){toast.error(String(error));}}}><InfinityIcon size={14}/>Infinity mode</button>}
+        {!infinityOverview&&(infinity?<button className="xd-infinity-back" disabled={photoBusy||pencilBusy} onClick={()=>void focusInfinity(null).catch(error=>toast.error("Could not return to Infinity",{body:String(error)}))}><ArrowLeft size={13}/>Infinity canvas</button>:<button className="xd-infinity-back" onClick={()=>{try{enableInfinity();}catch(error){toast.error(String(error));}}}><InfinityIcon size={14}/>Infinity mode</button>)}
         {!infinityOverview&&<span className="xd-workspace-kind">{photoShapeId?<ImageIcon size={13}/>:<Frame size={13}/>} {photoShapeId?"Image":focusedBoard?.kind==="fx"?"FX":"Design"}</span>}
         {!photoShapeId&&(pencilDocument?pencilImageId:selectedImageId)&&<button className="xd-edit-image" disabled={!imageReady} onClick={() => { const id=pencilDocument?pencilImageId:selectedImageId;if(id) void (pencilDocument?editPencilImage(id):editImage(id)).catch(error => toast.error("Image could not be opened", {body:String(error)})); }} title="Edit selected image"><Paintbrush size={13}/><span>Edit image</span></button>}
         <MenuButton label="File" icon={FolderOpen} align="end" items={[

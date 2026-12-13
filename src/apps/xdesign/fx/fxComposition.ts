@@ -65,13 +65,25 @@ export function canTarget(layers: FxLayer[], effectId: string, targetId: string)
 }
 
 export function compositionPlan(layers: FxLayer[], parentId?: string): FxCompositionNode[] {
-  const children = new Map<string, FxLayer[]>();
-  for (const l of layers) {
-    if (!l.targetLayerId || !canTarget(layers, l.id, l.targetLayerId)) continue;
-    const list = children.get(l.targetLayerId) ?? [];
-    list.push(l);
-    children.set(l.targetLayerId, list);
+  // Index once. Nested groups used to rescan every layer and validate every
+  // attachment again at each level, even for a static scene.
+  const byId = new Map(layers.map(layer => [layer.id, layer]));
+  const effects = new Map<string, FxLayer[]>(), children = new Map<string | undefined, FxLayer[]>();
+  for (const layer of layers) {
+    const target = layer.targetLayerId && byId.get(layer.targetLayerId);
+    if (target && target.id !== layer.id && fxEffect(layer.effectId)?.category === "effect" &&
+        fxEffect(target.effectId)?.category !== "effect") {
+      let list = effects.get(target.id);
+      if (!list) effects.set(target.id, list = []);
+      list.push(layer);
+    } else {
+      let list = children.get(layer.parentId);
+      if (!list) children.set(layer.parentId, list = []);
+      list.push(layer);
+    }
   }
-  return layers.filter(l => l.parentId === parentId && (!l.targetLayerId || !canTarget(layers, l.id, l.targetLayerId)))
-    .map(layer => ({ layer, effects: children.get(layer.id) ?? [], children: layer.effectId === "group" ? compositionPlan(layers, layer.id) : [] }));
+  const visit = (parent?: string): FxCompositionNode[] => (children.get(parent) ?? []).map(layer => ({
+    layer, effects: effects.get(layer.id) ?? [], children: layer.effectId === "group" ? visit(layer.id) : [],
+  }));
+  return visit(parentId);
 }

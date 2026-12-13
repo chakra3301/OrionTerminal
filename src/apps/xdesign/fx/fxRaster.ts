@@ -19,7 +19,12 @@ import { ipc } from "@/lib/ipc";
 /** Cache key — re-rasterize only when something visual changed. */
 export function sourceRasterKey(layer: FxLayer, pw: number, ph: number): string {
   if (layer.effectId === "ascii") return JSON.stringify([layer.effectId, layer.params.renderVersion, layer.params.ramp, layer.params.preset, layer.params.font, layer.params.sprite, layer.params.spriteColumns, layer.params.spriteRows, pw, ph]);
-  if (layer.effectId === "fluidParallaxGlitch") return JSON.stringify([layer.effectId, layer.params.file]);
+  // Depth maps, simulation textures and distance fields are rasterized at
+  // source size. Changing a shader slider must not decode the same file again.
+  if (["fluidParallaxGlitch", "custom", "depthParallax", "bulge3d", "particleEmission", "particleFormation", "clothPhysics", "blobTracking"].includes(layer.effectId))
+    return layer.effectId + ":" + String(layer.params.file ?? "");
+  if (["beam", "aurora", "shape3d", "strip3d", "sdf2d"].includes(layer.effectId))
+    return layer.effectId + ":" + String(layer.params.svg ?? "");
   return JSON.stringify([layer.effectId, layer.params, pw, ph]);
 }
 
@@ -158,7 +163,7 @@ export async function rasterizeSource(
     return buildGlyphAtlas(ramp, num(layer.params.font, 0), slots, classicHighlights, version >= GLYPH_CALIBRATION_VERSION);
   }
   const parallaxWake = layer.effectId === "fluidParallaxGlitch";
-  if (parallaxWake || ["custom", "depthParallax", "bulge3d", "particleEmission", "particleFormation", "clothPhysics"].includes(layer.effectId)) {
+  if (parallaxWake || ["custom", "depthParallax", "bulge3d", "particleEmission", "particleFormation", "clothPhysics", "blobTracking"].includes(layer.effectId)) {
     const file = str(layer.params.file, "");
     if (!file && !parallaxWake) return null;
     const depth = document.createElement("canvas");
@@ -192,7 +197,7 @@ export async function rasterizeSource(
     fxSourcePainter.paint(ctx,layer,pw,ph,img,img.naturalWidth,img.naturalHeight,rect);fxRasterRects.set(canvas,rect);return canvas;
   }
   if(layer.effectId==="srcText"){
-    const family=String(layer.params.fontFamily||["Space Grotesk","JetBrains Mono","system-ui"][Math.round(num(layer.params.font,0))]||"Space Grotesk");
+    const family = fxSourcePainter.fontFamily(layer.params);
     await document.fonts?.load(`${layer.params.italic?'italic ':''}${num(layer.params.weight,600)} ${num(layer.params.size,.14)*canvas.height}px "${family}"`).catch(()=>[]);
   }
   if(layer.effectId==="srcShape"||layer.effectId==="srcText"){const rect=fxSourcePainter.bounds(ctx,layer,pw,ph);const ratio=Math.min(1,4096/Math.max(pw*rect[2],ph*rect[3]));canvas.width=Math.max(1,Math.round(pw*rect[2]*ratio));canvas.height=Math.max(1,Math.round(ph*rect[3]*ratio));fxSourcePainter.paint(ctx,layer,pw,ph,undefined,0,0,rect);fxRasterRects.set(canvas,rect);return canvas;}

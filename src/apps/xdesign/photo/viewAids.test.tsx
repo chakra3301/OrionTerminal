@@ -107,6 +107,57 @@ describe("moving guides", () => {
     await fire(hit()!, "pointerup", { clientX: 105, clientY: 300 });
     expect(guides()).toEqual([]);
   });
+  it("preserves the grab offset and rolls a cancelled drag back instead of deleting the guide", async () => {
+    seed(); await mount(true);
+    await fire(hit()!, "pointerdown", { clientX: 230, clientY: 300 });
+    await fire(hit()!, "pointermove", { clientX: 330, clientY: 300 });
+    expect(guides()[0]!.pos).toBe(200);
+    await fire(hit()!, "pointercancel");
+    expect(guides()[0]!.pos).toBe(100);
+    await fire(hit()!, "pointerdown", { clientX: 228, clientY: 300 });
+    await fire(hit()!, "pointermove", { clientX: 314, clientY: 300 });
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+    await fire(hit()!, "pointerup", { clientX: 314, clientY: 300 });
+    expect(guides()[0]!.pos).toBe(100);
+  });
+  it("reveals a newly drawn guide and drops only that new guide on cancelled ruler drags", async () => {
+    seed(); useViewAids.getState().setFlags({ rulers: true, guides: false });
+    await mount(true);
+    await fire(topRuler(), "pointerdown", { clientX: 300, clientY: 58 });
+    await fire(topRuler(), "pointermove", { clientX: 300, clientY: 187 });
+    expect(guides()).toHaveLength(2);
+    expect(useViewAids.getState().flags.guides).toBe(true);
+    await fire(topRuler(), "pointercancel");
+    expect(guides()).toEqual([{ id: 1, axis: "v", pos: 100 }]);
+  });
+  it("selects several guides, keeps the set on right click, and clears only the selected ones", async () => {
+    seed();
+    useViewAids.getState().newGuide("doc", "h", 60);
+    useViewAids.getState().newGuide("doc", "v", 180);
+    await mount(true);
+    const choose = (id: number) => container.querySelector('[data-guide="' + id + '"]')!;
+    await fire(choose(1), "pointerdown", { clientX: 228, clientY: 300 });
+    await fire(choose(1), "pointerup", { clientX: 228, clientY: 300 });
+    await fire(choose(2), "pointerdown", { altKey: true, shiftKey: true, clientX: 241, clientY: 138 });
+    await fire(choose(1), "contextmenu", { button: 2, clientX: 228, clientY: 300 });
+    expect(guides().filter(g => g.selected).map(g => g.id)).toEqual([1, 2]);
+    const clear = [...container.querySelectorAll<HTMLButtonElement>('[role=menu] button')].find(el => el.textContent === "Clear Selected Guides")!;
+    await act(async () => clear.click());
+    expect(guides()).toEqual([{ id: 3, axis: "v", pos: 180 }]);
+  });
+  it("nudges a focused guide and handles Delete before it can reach layer shortcuts", async () => {
+    seed(); await mount(true);
+    const bubble = vi.fn();
+    container.parentElement!.addEventListener("keydown", bubble);
+    try {
+      const key = (key: string) => act(async () => { hit()!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key })); });
+      await key("ArrowRight");
+      expect(guides()[0]?.pos).toBe(101);
+      await key("Delete");
+      expect(guides()).toEqual([]);
+      expect(bubble).not.toHaveBeenCalled();
+    } finally { container.parentElement!.removeEventListener("keydown", bubble); }
+  });
   it("hides guides and the hit strips when Extras or Guides is off", async () => {
     seed(); await mount(true);
     await act(async () => useViewAids.getState().setFlags({ extras: false }));
@@ -131,6 +182,33 @@ describe("guide dialogs", () => {
     await submit();
     expect(guides()).toEqual([{ id: 1, axis: "h", pos: 150 }]);
     expect(useViewAids.getState().dialog).toBeNull();
+  });
+  it("edits a selected guide in place and protects other documents", async () => {
+    const state = useViewAids.getState();
+    const id = state.newGuide("doc", "v", 420);
+    state.newGuide("other", "h", 123);
+    state.selectGuide("doc", id);
+    await act(async () => { state.setDialog({ edit: "doc" }); root.render(<GuideDialogs docId="doc" width={800} height={600}/>); });
+    expect(field("Position").value).toBe("420");
+    await act(async () => field("Horizontal").click());
+    await type("Position", "90.5");
+    await act(async () => { field("Guide color").value = "#ff00ff"; field("Guide color").dispatchEvent(new Event("change", { bubbles: true })); });
+    await submit();
+    expect(guides()).toEqual([{ id, axis: "h", pos: 90.5, selected: true, color: "#ff00ff" }]);
+    expect(useViewAids.getState().documents.other?.[0]?.pos).toBe(123);
+  });
+  it("keeps mixed orientations and colors on a group edit, including when locked", async () => {
+    const state = useViewAids.getState();
+    state.selectGuide("doc", state.newGuide("doc", "v", 750, "#ff00ff"));
+    state.selectGuide("doc", state.newGuide("doc", "h", 120), true);
+    const before = guides();
+    await act(async () => { state.setDialog({ edit: "doc" }); root.render(<GuideDialogs docId="doc" width={800} height={600}/>); });
+    expect(field("Position")).toBeNull();
+    expect(field("Guide color").value).toBe("mixed");
+    await act(async () => field("Horizontal").click());
+    expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+    await act(async () => { state.setFlags({ lockGuides: true }); state.editSelectedGuides("doc", { color: "#333333" }); state.clearSelectedGuides("doc"); });
+    expect(guides()).toEqual(before);
   });
   it("New Guide refuses a position outside the document", async () => {
     await open("new");

@@ -35,3 +35,14 @@ it("replaces the whole live result for Patch and the erasers, and clears it with
   calls.length=0;surface.paint([],true);expect(calls).toEqual(["clear","image"]);
   calls.length=0;await surface.show(image);expect(calls).toEqual(["clear","image"]);
 });
+
+it("paints the entire source at its native resolution even when the element is zoomed out", async () => {
+  const { image, canvas, surface } = setup();
+  image.width = 20;
+  image.height = 15;
+  const draw = vi.fn();
+  vi.mocked(canvas.getContext).mockReturnValue({ drawImage: draw } as never);
+  surface.attach(canvas);
+  await surface.show(image);
+  expect(draw).toHaveBeenCalledWith(image, 0, 0, 40, 30);
+});
