@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="landing/consumer/assets/orion-studio.jpg" width="760" alt="Orion Studio" />
+<img src="docs/assets/orion-studio-banner.jpg" width="760" alt="Orion Studio" />
 
 # Orion Studio
 
