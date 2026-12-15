@@ -2,7 +2,7 @@
 
 [Architecture overview](README.md) · [System design](system-design.md) · [Repository map](../repo-map.md)
 
-> **December 14 baseline.** Steps 1–3 shipped in 0.2.0 Beta 1. See [current search and indexing](system-design.md#search-and-indexing). The measurements and estimates below describe the earlier checkout.
+> **December 14 baseline.** Steps 1–3 shipped in 0.2.0 Beta 2. See [current search and indexing](system-design.md#search-and-indexing). The measurements and estimates below describe the earlier checkout.
 
 **Start with one database lookup, then make Spotlight show text matches sooner.** Reserve the first Rust change for a file index update that must succeed or fail as a unit. Keep the React shell, editor integrations, TypeScript workflow logic and Rust host.
 

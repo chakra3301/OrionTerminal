@@ -10,7 +10,7 @@ Orion, Archives 47 and XDesign can each run in a separate Mac app. To keep a bri
 
 For the three Studio apps, use an Apple Silicon Mac with Xcode Command Line Tools, Node.js 22.13 or newer, npm and stable Rust. Check the [macOS prerequisites for Tauri](https://tauri.app/start/prerequisites/). Each recipe starts in a fresh directory. Run the web build once to generate the frontend and license files before starting the native development app. Stop the development server before packaging.
 
-These instructions use the development sources for each app. The Studio 0.2.0 Beta 1 tag covers the integrated desktop. There are no standalone installers attached to that tag.
+These instructions use the development sources for each app. The Studio 0.2.0 Beta 2 tag covers the integrated desktop. There are no standalone installers attached to that tag.
 
 ## Orion
 

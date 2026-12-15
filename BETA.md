@@ -1,13 +1,13 @@
-# Orion Studio · Beta 1 guide
+# Orion Studio · Beta 2 guide
 
-[Build from source](README.md#getting-started) · [Release notes](docs/releases/v0.2.0-beta.1.md) · [Backups and recovery](#database-backups-and-recovery-copies) · [Report a bug](#reporting-bugs)
+[Build from source](README.md#getting-started) · [Release notes](docs/releases/v0.2.0-beta.2.md) · [Backups and recovery](#database-backups-and-recovery-copies) · [Report a bug](#reporting-bugs)
 
-**[Download Orion Studio 0.2.0 Beta 1](https://github.com/chakra3301/OrionTerminal/releases/download/v0.2.0-beta.1/Orion-Studio_aarch64.dmg)** for macOS on Apple Silicon. The disk image contains the integrated desktop.
+**[Download Orion Studio 0.2.0 Beta 2](https://github.com/chakra3301/OrionTerminal/releases/download/v0.2.0-beta.2/Orion-Studio_aarch64.dmg)** for macOS on Apple Silicon. The disk image contains the integrated desktop.
 
 ## Install
 
 1. **Back up important work.** If you used Orion Terminal or a previous Studio build, quit it first. Studio uses the same bundle identifier and data directory.
-2. [Download the DMG](https://github.com/chakra3301/OrionTerminal/releases/download/v0.2.0-beta.1/Orion-Studio_aarch64.dmg) and [checksums](https://github.com/chakra3301/OrionTerminal/releases/download/v0.2.0-beta.1/SHA256SUMS.txt). Compare the SHA-256 digest before opening the image. Drag **Orion Studio** into **Applications** and eject the image. You can also [build the tagged source](README.md#build-the-beta).
+2. [Download the DMG](https://github.com/chakra3301/OrionTerminal/releases/download/v0.2.0-beta.2/Orion-Studio_aarch64.dmg) and [checksums](https://github.com/chakra3301/OrionTerminal/releases/download/v0.2.0-beta.2/SHA256SUMS.txt). Compare the SHA-256 digest before opening the image. Drag **Orion Studio** into **Applications** and eject the image. You can also [build the tagged source](README.md#build-the-beta).
 3. Open **Orion Studio**. The beta uses ad hoc signing and lacks Apple notarization. Only approve a build you trust. If macOS blocks launch, use the app-specific **Open Anyway** option in **System Settings → Privacy & Security** where available. If approval fails, stop and record the warning. Leave Gatekeeper and quarantine protections in place.
 4. In **Welcome**, enter a display name and choose a [companion](docs/companions.md). **Simple setup** offers the same choices in a form. Upgrading an existing profile may skip Welcome.
 
@@ -40,7 +40,7 @@ For code intelligence in Orion, see [optional language server setup](docs/setup-
 
 ## Known issues and limits
 
-Read the [beta limits](docs/releases/v0.2.0-beta.1.md#beta-limits) before using live data or audio devices. Save a separate copy of each DAW project. SQLite snapshots do not contain the DAW session library.
+Read the [beta limits](docs/releases/v0.2.0-beta.2.md#beta-limits) before using live data or audio devices. Save a separate copy of each DAW project. SQLite snapshots do not contain the DAW session library.
 
 Intel Macs, Windows and Linux are unverified. Advanced FX, shader and video export, website reconstruction and some provider combinations remain experimental. XDesign multiplayer is outside this beta.
 

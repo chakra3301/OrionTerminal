@@ -13,9 +13,9 @@
 
 </div>
 
-> **[Download Orion Studio 0.2.0 Beta 1 for Apple Silicon](https://github.com/chakra3301/OrionTerminal/releases/download/v0.2.0-beta.1/Orion-Studio_aarch64.dmg)**
+> **[Download Orion Studio 0.2.0 Beta 2 for Apple Silicon](https://github.com/chakra3301/OrionTerminal/releases/download/v0.2.0-beta.2/Orion-Studio_aarch64.dmg)**
 >
-> Ad hoc signed, without Apple notarization. Back up your work before upgrading. [Read the release notes and verify the download](docs/releases/v0.2.0-beta.1.md).
+> Ad hoc signed, without Apple notarization. Back up your work before upgrading. [Read the release notes and verify the download](docs/releases/v0.2.0-beta.2.md).
 
 ## Inside Studio
 
@@ -52,7 +52,7 @@ Use a Mac with Apple Silicon, Xcode Command Line Tools, [Node.js](https://nodejs
 ### Build the beta
 
 ```sh
-git clone --depth 1 --branch v0.2.0-beta.1 https://github.com/chakra3301/OrionTerminal.git
+git clone --depth 1 --branch v0.2.0-beta.2 https://github.com/chakra3301/OrionTerminal.git
 cd OrionTerminal
 npm ci
 npm run doctor -- --strict
