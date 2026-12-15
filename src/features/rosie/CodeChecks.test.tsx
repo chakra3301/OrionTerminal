@@ -73,8 +73,13 @@ it.each(["changed","missing","unsaved"])("propagates %s output from the open res
   await act(async () => {
     root.render(<><TaskHeader message={message} /><RecentTaskStatus task={recent!} /></>);
   });
-  await act(async () => { await vi.waitFor(() => expect(m.outputs).toHaveBeenCalledOnce()); });
-  expect(host.textContent?.match(/Needs review/g)).toHaveLength(2);
+  // The file check and the revision digest finish independently. Flush React
+  // between polls so both the open task and Recent observe the completed review.
+  await vi.waitFor(async () => {
+    await act(async () => {});
+    expect(host.textContent?.match(/Needs review/g)).toHaveLength(2);
+  });
+  expect(m.outputs).toHaveBeenCalledOnce();
   expect(host.textContent).not.toContain("passed");
 });
 
