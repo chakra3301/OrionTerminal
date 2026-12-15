@@ -31,6 +31,7 @@ design/  docs/                  Design source, guides and engineering notes
 | Task | Start here | Follow through |
 | --- | --- | --- |
 | Native startup and target selection | [main.rs](../src-tauri/src/main.rs) → [lib.rs](../src-tauri/src/lib.rs) | [build.rs](../src-tauri/build.rs), [Vite modes](../vite.config.ts), [Tauri configuration](../src-tauri/tauri.conf.json) · [packaging tests](../scripts/packaging-contract.test.mjs) |
+| Mac release signing and notarization | [Release guide](releases/mac-signing.md) → [signing script](../scripts/notarize-macos.mjs) | [Entitlements](../src-tauri/DeveloperID.entitlements) · [signing tests](../scripts/notarize-macos.test.mjs) · [tag workflow](../.github/workflows/release.yml) |
 | Launch, lock, Welcome | [main.tsx](../src/main.tsx) → [App.tsx](../src/app/App.tsx) | [Boot](../src/shell/boot/), [auth](../src/features/auth/), [Welcome](../src/features/welcome/) |
 | Missing app or dock icon | [builtinApps.ts](../src/plugins/builtinApps.ts) | [First launch](../src/lib/firstLaunchDefaults.ts) → [pluginManagerStore](../src/store/pluginManagerStore.ts) → [appRegistry](../src/plugins/appRegistry.ts) → [Dock](../src/shell/Dock.tsx) |
 | Focus, placement, fullscreen | [useShell](../src/shell/store/useShell.ts) | [Shell](../src/shell/Shell.tsx) → [WindowFrame](../src/shell/WindowFrame.tsx). Session restore lives in `App.tsx`. |

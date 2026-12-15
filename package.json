@@ -9,6 +9,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "release:mac": "node scripts/notarize-macos.mjs",
     "orion:web": "vite --mode orion",
     "orion:build-web": "vite build --mode orion",
     "orion:dev": "ORION_APP_TARGET=orion tauri dev --features tauri/macos-private-api --config src-tauri/tauri.orion.conf.json --config src-tauri/tauri.orion.dev.conf.json -- --locked",

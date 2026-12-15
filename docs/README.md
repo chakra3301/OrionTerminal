@@ -29,6 +29,7 @@
 - [Plugin SDK](plugin-sdk/getting-started.md) walks through installing the [Hello Orion example](../examples/plugins/hello-orion.orion-plugin). See [plugin appearance](plugin-sdk/appearance.md) for theming.
 - [Design guidelines](../design/DESIGN.md) and [tokens](../design/tokens.json) describe the desktop UI.
 - The [distribution guide](setup-and-verification.md#distribution-license-materials) explains how to refresh the bundled notices when dependencies change.
+- [Sign and notarize a Mac release](releases/mac-signing.md) covers Developer ID, Keychain setup and Gatekeeper checks.
 - [Security reporting](../SECURITY.md) explains how to share a sensitive finding privately.
 
 ## Versions

@@ -15,6 +15,10 @@ dist-orion
 *.local
 
 # Secrets & local runtime data
+*.p8
+*.p12
+*.certSigningRequest
+*.keychain-db
 .env
 .env.*
 *.db

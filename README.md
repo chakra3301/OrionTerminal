@@ -60,6 +60,8 @@ NODE_OPTIONS=--max-old-space-size=4096 npm run tauri build
 
 Open `src-tauri/target/release/bundle/macos/Orion Studio.app`. The disk image is in the adjacent `dmg/` directory. Personal builds use ad hoc signing and lack notarization. See the [installation guide](BETA.md#install) for macOS prompts and upgrade precautions.
 
+Release maintainers can [sign and notarize a Mac download](docs/releases/mac-signing.md) with a local Developer ID identity.
+
 ### First session
 
 1. Enter a display name in **Welcome** and choose a [companion](docs/companions.md). **Simple setup** skips the 3D introduction.
