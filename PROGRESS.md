@@ -1,3 +1,9 @@
+## 2026-12-14 — Commit the search and indexing update
+
+Branch `validation/alpha-2026-09-14`. Three commits cover the single-item archive hash lookup, progressive Spotlight results with stable selection, and atomic code-index replacement. The installed Studio app found keyword and semantic matches in a disposable profile. A forced failure preserved all 20 previous code entries, and restart rebuilt all 20.
+
+The isolated changes passed TypeScript, 102 focused frontend tests and five native tests each for Studio and standalone Orion. No open search questions remain. Track the XDesign Window menu focus failure separately. It reproduced on both the unchanged parent `619e813` and the proposed changes. Other pending work remains uncommitted.
+
 ## 2026-12-09 — Give Rosie’s inline orbs the Dock hover warp
 
 Branch `validation/alpha-2026-09-14`. Rosie’s inline orbs use the Dock particle spring to bend around the pointer and settle on exit. The effect responds to hover and honors Reduce Motion. Ego Browser verified the warp, release, still frame under Reduce Motion, and dragging Rosie’s panel by the header orb. TypeScript and 52 focused tests passed.

@@ -13,6 +13,8 @@ mod process_group;
 mod cli_engine;
 mod cli_auth;
 mod codex_subscription;
+#[cfg(not(xdesign_app))]
+mod code_index;
 pub mod db_backup;
 mod draft_recovery;
 mod quit_guard;
@@ -479,6 +481,7 @@ pub fn run() {
             quit_guard::app_quit_decide,
             fs_ops::read_dir_tree,
             fs_ops::read_file,
+            code_index::replace_code_chunks,
             fs_ops::theme_read_markdown,
             intake::intake_discover,
             intake::intake_inspect,

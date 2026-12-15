@@ -1,9 +1,21 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { InferenceClient } from "./inferenceClient";
 import {
   cosineSimilarity,
+  embedBatch,
   serializeVector,
   deserializeVector,
 } from "@/lib/embeddings";
+
+it("rejects surplus worker vectors instead of silently truncating the batch", async () => {
+  const buffer = new Float32Array(384).buffer;
+  const request = vi.spyOn(InferenceClient.prototype, "request").mockResolvedValue([buffer, buffer]);
+  try {
+    expect(await embedBatch(["one chunk"])).toEqual([null]);
+  } finally {
+    request.mockRestore();
+  }
+});
 
 describe("cosineSimilarity", () => {
   it("is 1 for identical normalized vectors", () => {

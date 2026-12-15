@@ -4,8 +4,8 @@ import {
   listCodeFileHashes,
   listCodeChunks,
   replaceCodeChunks,
-  deleteCodeFile,
   getCodeFileHash,
+  type CodeIndexChange,
 } from "@/lib/db";
 import {
   embed,
@@ -32,6 +32,7 @@ const CODE_EXT = new Set([
 ]);
 const MAX_FILE_CHARS = 200_000;
 const EMBED_BATCH = 8;
+const EMBEDDING_DIMENSIONS = 384;
 const MIN_SCORE = 0.25;
 
 type IndexState = {
@@ -58,20 +59,31 @@ function extOf(name: string): string {
   return dot === -1 ? "" : name.slice(dot + 1).toLowerCase();
 }
 
-function collectCodeFiles(tree: TreeNode): string[] {
+function collectCodeFiles(tree: TreeNode, root: string): string[] {
   const out: string[] = [];
   const walk = (n: TreeNode) => {
     for (const c of n.children ?? []) {
       if (c.is_dir) walk(c);
-      else if (CODE_EXT.has(extOf(c.name))) out.push(c.path);
+      else if (CODE_EXT.has(extOf(c.name))) {
+        const path = relPath(root, c.path);
+        if (path) out.push(path);
+      }
     }
   };
   walk(tree);
   return out;
 }
 
-function relPath(root: string, abs: string): string {
-  return abs.startsWith(root) ? abs.slice(root.length).replace(/^\//, "") : abs;
+function rootPrefix(root: string): string {
+  return root.replaceAll("\\", "/").replace(/\/+$/, "") + "/";
+}
+
+function relPath(root: string, abs: string): string | null {
+  const prefix = rootPrefix(root);
+  const normalized = abs.replaceAll("\\", "/");
+  if (!normalized.startsWith(prefix)) return null;
+  const path = normalized.slice(prefix.length);
+  return path.split("/").some(part => !part || part === "." || part === "..") ? null : path;
 }
 
 // In-memory vectors for search — rebuilt lazily after any index write.
@@ -80,57 +92,110 @@ let searchCache: {
   rows: Array<{ path: string; startLine: number; endLine: number; vector: Float32Array }>;
 } | null = null;
 
-function invalidateSearchCache(): void {
-  searchCache = null;
+let cacheRevision = 0;
+
+function invalidateSearchCache(projectId?: string): void {
+  cacheRevision++;
+  if (!projectId || searchCache?.projectId === projectId) searchCache = null;
 }
 
-/** Index (or re-index) one file. Returns true if rows changed. */
-async function indexOneFile(
-  projectId: string,
-  root: string,
-  absPath: string,
-  knownHash: string | null,
-): Promise<boolean> {
-  const rel = relPath(root, absPath);
-  let content: string;
-  try {
-    content = await ipc.readFile(absPath);
-  } catch {
-    await deleteCodeFile(projectId, rel);
-    return true;
+type IndexFile = { projectId: string; root: string; path: string };
+type FileJob = { timer?: ReturnType<typeof setTimeout> };
+const jobs = new Map<string, FileJob>();
+const writes = new Map<string, ReturnType<typeof replaceCodeChunks>>();
+
+function finishSweepIfSettled(): void {
+  const { state, done, total } = useCodebaseIndex.getState();
+  if (state === "indexing" && done === total && jobs.size === 0) {
+    useCodebaseIndex.setState({ state: "ready" });
   }
-  if (content.length > MAX_FILE_CHARS || looksMinified(content)) {
-    if (knownHash !== null) {
-      await deleteCodeFile(projectId, rel);
-      return true;
-    }
-    return false;
+}
+
+async function prepareChange(
+  { projectId, path }: IndexFile,
+  absolute: string,
+  expectedHash: string | null,
+  removed: boolean,
+  current: () => boolean,
+): Promise<CodeIndexChange | null> {
+  const content = removed ? "" : await ipc.readFile(absolute);
+  if (!current()) return null;
+  const skipped = content.length > MAX_FILE_CHARS || looksMinified(content);
+  if (removed || skipped || !content.trim()) {
+    if (expectedHash === null) return null;
+    return {
+      projectId, path, expectedHash, hash: null, expectedCount: 0, chunks: [],
+      kind: removed ? "removed" : skipped ? "skipped" : "empty",
+    };
   }
   const hash = await hashText(content);
-  if (hash === knownHash) return false;
+  if (!current() || hash === expectedHash) return null;
 
   const chunks = chunkCode(content);
-  const rows: Array<{ idx: number; startLine: number; endLine: number; vector: Uint8Array }> = [];
+  const rows: CodeIndexChange["chunks"] = [];
   for (let i = 0; i < chunks.length; i += EMBED_BATCH) {
     const batch = chunks.slice(i, i + EMBED_BATCH);
-    const vectors = await embedBatch(batch.map((c) => chunkEmbedText(rel, c)));
-    batch.forEach((c, j) => {
-      const v = vectors[j];
-      if (v) {
-        rows.push({
-          idx: c.idx,
-          startLine: c.startLine,
-          endLine: c.endLine,
-          vector: serializeVector(v),
-        });
+    const vectors = await embedBatch(batch.map((c) => chunkEmbedText(path, c)));
+    if (!current()) return null;
+    if (vectors.length !== batch.length) throw new Error("Incomplete code embedding batch");
+    for (const [j, chunk] of batch.entries()) {
+      const vector = vectors[j];
+      if (!(vector instanceof Float32Array) || vector.length !== EMBEDDING_DIMENSIONS || !vector.every(Number.isFinite)) {
+        throw new Error("Invalid code embedding");
       }
-    });
+      const { idx, startLine, endLine } = chunk;
+      rows.push({ idx, startLine, endLine, vector: serializeVector(vector) });
+    }
   }
-  await replaceCodeChunks(projectId, rel, hash, rows);
-  return true;
+  return { projectId, path, expectedHash, hash, kind: "replace", expectedCount: chunks.length, chunks: rows };
 }
 
-let running = false;
+async function indexOneFile(
+  file: IndexFile,
+  knownHash: string | null | undefined,
+  removed: boolean,
+  job: FileJob = {},
+): Promise<boolean> {
+  const { projectId, root, path } = file;
+  const absolute = rootPrefix(root) + path;
+  const current = () => jobs.get(absolute) === job;
+  if (jobs.has(absolute) && !current()) return false;
+  jobs.set(absolute, job);
+  try {
+    // A dispatched transaction cannot be cancelled. Even a save reverting to
+    // the original text must compare against its outcome, not an old snapshot.
+    const pending = writes.get(absolute);
+    if (pending) {
+      await pending.catch(() => undefined);
+      knownHash = undefined;
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (!current()) return false;
+      const expectedHash = knownHash === undefined ? await getCodeFileHash(projectId, path) : knownHash;
+      if (!current()) return false;
+      const request = await prepareChange(file, absolute, expectedHash, removed, current);
+      if (!request || !current()) return false;
+      const write = replaceCodeChunks(request);
+      writes.set(absolute, write);
+      try {
+        const outcome = await write;
+        if (outcome === "committed") {
+          invalidateSearchCache(projectId);
+          return current();
+        }
+        if (outcome === "unchanged") return false;
+        knownHash = undefined;
+      } finally {
+        writes.delete(absolute);
+      }
+    }
+    throw new Error("Code index changed during retry");
+  } finally {
+    if (current()) jobs.delete(absolute);
+  }
+}
+
+let runningGeneration: number | null = null;
 let queued: { projectId: string; root: string } | null = null;
 let generation = 0;
 let kickTimer: ReturnType<typeof setTimeout> | null = null;
@@ -140,7 +205,7 @@ let stopProjectSubscription: (() => void) | null = null;
  * Serial on purpose — inference runs in the worker, so this never janks
  * the UI; serializing just keeps memory flat. */
 export async function indexCodebase(projectId: string, root: string): Promise<void> {
-  if (running) {
+  if (runningGeneration === generation) {
     queued = { projectId, root };
     return;
   }
@@ -149,44 +214,42 @@ export async function indexCodebase(projectId: string, root: string): Promise<vo
     "codebase-index",
     "Wait for Orion's codebase index to finish before disabling the plugin.",
   );
-  running = true;
+  runningGeneration = runGeneration;
   try {
     const tree = await ipc.readDirTree(root, 10);
     if (runGeneration !== generation) return;
-    const files = collectCodeFiles(tree);
+    const files = collectCodeFiles(tree, root);
     const stored = await listCodeFileHashes(projectId);
-    const current = new Set(files.map((f) => relPath(root, f)));
+    if (runGeneration !== generation) return;
+    const current = new Set(files);
+    const missing = [...stored.keys()].filter(path => !current.has(path));
 
-    for (const [path] of stored) {
-      if (runGeneration !== generation) return;
-      if (!current.has(path)) {
-        await deleteCodeFile(projectId, path);
-        invalidateSearchCache();
-      }
-    }
-
-    useCodebaseIndex.setState({ state: "indexing", total: files.length, done: 0 });
+    useCodebaseIndex.setState({ state: "indexing", total: files.length + missing.length, done: 0 });
     let changed = 0;
-    for (const abs of files) {
+    let failed = false;
+    for (const path of [...missing, ...files]) {
       if (runGeneration !== generation) return;
-      const rel = relPath(root, abs);
       try {
-        if (await indexOneFile(projectId, root, abs, stored.get(rel) ?? null)) {
+        if (await indexOneFile({ projectId, root, path }, stored.get(path) ?? null, !current.has(path))) {
           changed++;
-          invalidateSearchCache();
         }
       } catch (e) {
-        log.warn("code index failed for", rel, e);
+        failed = true;
+        log.warn("code file index failed", e);
       }
-      useCodebaseIndex.setState((s) => ({ ...s, done: s.done + 1 }));
+      if (runGeneration !== generation) return;
+      useCodebaseIndex.setState((s) => ({ done: s.done + 1 }));
     }
-    useCodebaseIndex.setState((s) => ({ ...s, state: "ready" }));
-    if (changed > 0) log.info(`codebase index: ${changed} file(s) re-embedded`);
+    if (runGeneration !== generation) return;
+    if (failed) useCodebaseIndex.setState({ state: "idle" });
+    else finishSweepIfSettled();
+    if (changed > 0) log.info(`codebase index: ${changed} file(s) updated`);
   } catch (e) {
+    if (runGeneration !== generation) return;
     log.warn("codebase index failed", e);
-    useCodebaseIndex.setState((s) => ({ ...s, state: "ready" }));
+    useCodebaseIndex.setState({ state: "idle", total: 0, done: 0 });
   } finally {
-    running = false;
+    if (runningGeneration === runGeneration) runningGeneration = null;
     endActivity();
     if (queued && runGeneration === generation) {
       const next = queued;
@@ -209,7 +272,10 @@ export function startCodebaseIndexing(): () => void {
   if (stopProjectSubscription) return stopProjectSubscription;
   scheduleProjectIndex(useProjectStore.getState().active);
   const unsubscribe = useProjectStore.subscribe((state, previous) => {
-    if (state.active?.id !== previous.active?.id) scheduleProjectIndex(state.active);
+    if (state.active?.id !== previous.active?.id || state.active?.root_path !== previous.active?.root_path) {
+      stopCodebaseIndexing();
+      scheduleProjectIndex(state.active);
+    }
   });
   let disposed = false;
   stopProjectSubscription = () => {
@@ -227,49 +293,43 @@ export function stopCodebaseIndexing(): void {
   queued = null;
   if (kickTimer) clearTimeout(kickTimer);
   kickTimer = null;
-  for (const timer of saveTimers.values()) clearTimeout(timer);
-  saveTimers.clear();
+  for (const { timer } of jobs.values()) if (timer) clearTimeout(timer);
+  jobs.clear();
   invalidateSearchCache();
   useCodebaseIndex.setState({ state: "idle", total: 0, done: 0 });
 }
 
 // ── Single-file reindex on save ───────────────────────────────────────────
 
-const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
-
 export function scheduleCodeFileReindex(absPath: string): void {
   const project = useProjectStore.getState().active;
-  if (!project || !absPath.startsWith(project.root_path)) return;
-  if (!CODE_EXT.has(extOf(absPath))) return;
-  const prev = saveTimers.get(absPath);
-  if (prev) clearTimeout(prev);
-  saveTimers.set(
-    absPath,
-    setTimeout(() => {
-      saveTimers.delete(absPath);
-      const runGeneration = generation;
-      const endActivity = beginOrionActivity(
-        `code-reindex:${absPath}`,
-        "Wait for Orion's saved file to finish indexing before disabling the plugin.",
-      );
-      void (async () => {
-        try {
-          const rel = relPath(project.root_path, absPath);
-          const known = await getCodeFileHash(project.id, rel);
-          if (
-            runGeneration === generation &&
-            (await indexOneFile(project.id, project.root_path, absPath, known))
-          ) {
-            invalidateSearchCache();
-          }
-        } catch (e) {
-          log.warn("code reindex on save failed", e);
-        } finally {
-          endActivity();
-        }
-      })();
-    }, 1500),
-  );
+  if (!project || !CODE_EXT.has(extOf(absPath))) return;
+  const root = project.root_path;
+  const path = relPath(root, absPath);
+  if (!path) return;
+  const absolute = rootPrefix(root) + path;
+  const previous = jobs.get(absolute);
+  if (previous?.timer) clearTimeout(previous.timer);
+  const runGeneration = generation;
+  const job: FileJob = {};
+  jobs.set(absolute, job);
+  job.timer = setTimeout(() => {
+    if (jobs.get(absolute) !== job) return;
+    const endActivity = beginOrionActivity(
+      `code-reindex:${absolute}`,
+      "Wait for Orion's saved file to finish indexing before disabling the plugin.",
+    );
+    void indexOneFile({ projectId: project.id, root, path }, undefined, false, job)
+      .catch(e => {
+        if (runGeneration !== generation || jobs.has(absolute)) return;
+        useCodebaseIndex.setState({ state: "idle" });
+        log.warn("code reindex on save failed", e);
+      })
+      .finally(() => {
+        endActivity();
+        if (runGeneration === generation) finishSweepIfSettled();
+      });
+  }, 1500);
 }
 
 // ── Semantic search ───────────────────────────────────────────────────────
@@ -279,10 +339,16 @@ export async function searchCodebase(
   projectId: string,
   k = 4,
 ): Promise<CodeHit[]> {
+  const runGeneration = generation;
   const qv = await embed(query);
-  if (!qv) return [];
-  if (!searchCache || searchCache.projectId !== projectId) {
+  if (!qv || runGeneration !== generation) return [];
+  // A concurrent commit can finish between the SQLite snapshot and its IPC
+  // response. Re-read once without caching an obsolete snapshot.
+  for (let attempt = 0; attempt < 2 && searchCache?.projectId !== projectId; attempt++) {
+    const revision = cacheRevision;
     const rows = await listCodeChunks(projectId);
+    if (runGeneration !== generation) return [];
+    if (revision !== cacheRevision) continue;
     searchCache = {
       projectId,
       rows: rows.map((r) => ({
@@ -293,6 +359,7 @@ export async function searchCodebase(
       })),
     };
   }
+  if (searchCache?.projectId !== projectId) return [];
   return searchCache.rows
     .map((r) => ({
       path: r.path,

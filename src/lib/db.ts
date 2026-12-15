@@ -1155,42 +1155,29 @@ export async function listCodeChunks(
   });
 }
 
-/** Replace every chunk row for a file in one pass (delete + insert). */
-export async function replaceCodeChunks(
-  projectId: string,
-  path: string,
-  hash: string,
+export type CodeIndexChange = {
+  projectId: string;
+  path: string;
+  expectedHash: string | null;
+  expectedCount: number;
   chunks: Array<{
     idx: number;
     startLine: number;
     endLine: number;
     vector: Uint8Array;
-  }>,
-): Promise<void> {
-  const db = await getDb();
-  await db.execute(
-    "DELETE FROM code_embeddings WHERE project_id = $1 AND path = $2",
-    [projectId, path],
-  );
-  const now = Date.now();
-  for (const c of chunks) {
-    await db.execute(
-      `INSERT INTO code_embeddings(project_id, path, chunk_idx, start_line, end_line, hash, vector, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [projectId, path, c.idx, c.startLine, c.endLine, hash, encodeVectorBytes(c.vector), now],
-    );
-  }
-}
+  }>;
+} & (
+  | { kind: "replace"; hash: string }
+  | { kind: "empty" | "skipped" | "removed"; hash: null; expectedHash: string; expectedCount: 0 }
+);
 
-export async function deleteCodeFile(
-  projectId: string,
-  path: string,
-): Promise<void> {
-  const db = await getDb();
-  await db.execute(
-    "DELETE FROM code_embeddings WHERE project_id = $1 AND path = $2",
-    [projectId, path],
-  );
+export function replaceCodeChunks(request: CodeIndexChange): Promise<"committed" | "conflict" | "unchanged"> {
+  return invoke("replace_code_chunks", {
+    request: {
+      ...request,
+      chunks: request.chunks.map(chunk => ({ ...chunk, vector: encodeVectorBytes(chunk.vector) })),
+    },
+  });
 }
 
 // ── Agent-edit checkpoints (migration 0019) ───────────────────────────────
