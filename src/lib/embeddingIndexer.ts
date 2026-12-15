@@ -3,6 +3,7 @@ import {
   listAllChats,
   listAssets,
   listAllAssetTags,
+  getEmbeddingHash,
   listEmbeddingHashes,
   upsertEmbedding,
   deleteEmbedding,
@@ -145,8 +146,9 @@ export async function reindexEntity(
   if (!trimmed) return;
   try {
     const hash = await hashText(trimmed);
-    const hashes = await listEmbeddingHashes();
-    if (hashes.get(`${kind}:${id}`) === hash) return;
+    if (!archivesEmbeddingEnabled) return;
+    const previous = await getEmbeddingHash(kind, id);
+    if (!archivesEmbeddingEnabled || previous === hash) return;
     const vec = await embed(trimmed);
     if (!vec || !archivesEmbeddingEnabled) return;
     await upsertEmbedding(kind, id, serializeVector(vec), hash);

@@ -1039,6 +1039,15 @@ type EmbeddingHashRow = {
   text_hash: string;
 };
 
+export async function getEmbeddingHash(kind: EmbeddingKind, id: string): Promise<string | null> {
+  const db = await getDb();
+  const rows = await db.select<{ text_hash: string }[]>(
+    "SELECT text_hash FROM embeddings WHERE entity_kind = $1 AND entity_id = $2",
+    [kind, id],
+  );
+  return rows[0]?.text_hash ?? null;
+}
+
 /** Map of "kind:id" → text_hash, used by the indexer to decide whether to
  * re-embed an entity (skipped if its current text hash matches the stored
  * one). One bulk read at boot is cheap and avoids per-entity lookups. */
