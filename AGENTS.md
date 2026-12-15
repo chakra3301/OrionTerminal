@@ -2,16 +2,22 @@
 
 <!-- CLAUDE.md in this repo is a symlink to this file. Edit AGENTS.md only. -->
 
+**Start with the [repository map](docs/repo-map.md).** Search one task with `grep -i 'autosave' docs/repo-map.md` and follow the linked files. Use the [architecture overview](docs/architecture/README.md) for runtime boundaries and the [system design](docs/architecture/system-design.md) for data flow, failures and recovery.
+
 Read [PLAN.md](PLAN.md) for the rebuild plan and [design/](design/DESIGN.md) for design decisions. Session logs stay local. Use Git history for changes shared across checkouts.
 
 ## Summary
 
-**Orion Studio** is a JARVIS-style personal workstation: one desktop OS shell hosting three deeply-integrated apps with a selectable AI embedded inside each as a context-specific collaborator.
+**Orion Studio** is a Mac desktop with in-canvas windows, a dock, Spotlight (⌘K) and Rosie. Five apps are enabled on fresh profiles.
 
-- Shell: wallpaper, menubar, dock, in-canvas windows, Spotlight (⌘K)
-- App 1 — **Archives 47**: personal Notion (notes, journal, mood boards, media). Green accent.
-- App 2 — **Orion**: AI-first code editor (file tree, Monaco, live preview, terminal, inline Claude edits). Cyan accent.
-- App 3 — **XDesign**: design studio UI shell (Figma + PS + Illustrator + Unicorn.studio hybrid). Magenta accent.
+- **Archives 47** manages notes, journal entries, media, mood boards and the Brain graph.
+- **Orion** edits code with Monaco, preview, terminal, Git and AI assistance.
+- **XDesign** combines Design, Photo, websites and FX on the Infinity canvas.
+
+- **Orion DAW** handles audio, MIDI, sequencing and mixing.
+- **Orion Browser** hosts personal and Rosie tabs in native webviews.
+
+Incubator is optional. Command Center and Hermes are present in source but absent from the [built-in registry](src/plugins/builtinApps.ts). See [first-launch defaults](src/lib/firstLaunchDefaults.ts).
 
 "Orion Studio" is the product. "Orion" is the editor app inside it. **Never reuse `OrionTerminal` as a component name.**
 
@@ -55,7 +61,7 @@ Node **22.13+**.
 
 ## Locked architectural decisions
 
-1. **In-canvas windowing**, not Tauri native multi-window. One OS window; apps render as React components positioned absolutely inside an HTML canvas.
+1. **In-canvas windowing.** Keep one native window. React positions app windows inside the desktop webview.
 2. **Hard cutover on aesthetics.** All surfaces move to new design tokens in one pass — no half-old / half-new state for more than a day.
 3. **Unified Spotlight**, replacing the standalone `cmdk` palette. Same command registry underneath. `>` prefix = commands only; otherwise fuzzy match across apps, notes, files, recent chats, commands.
 4. **Reference fidelity is the default.** When the user says “just like” a supplied reference, match its visuals, actual brand marks, motion, behavior and visibility rules—not an approximation—unless explicitly told otherwise. Provider trackers show only providers enabled and connected/configured in Orion; idle is not disconnected.
@@ -63,38 +69,10 @@ Node **22.13+**.
 
 ## Architecture map
 
-```
-src/shell/                 wallpaper, menubar, dock, windowframe, spotlight, useShell, useDraggable
-src/apps/orion/            Orion editor — file tree, tabs, editor, preview, terminal, statusbar, claude config
-src/apps/archives/         Archives stub (sidebar + main placeholder + ClaudeChat)
-src/apps/xdesign/          XDesign stub (no Claude rail in Phase A)
-src/components/ClaudeChat  reusable, props-driven chat panel — three instances
-src/styles/tokens.css      design tokens (new canon)
-src/commands/              global command registry (still global, unchanged shape)
-```
-
-Stores:
-
-- `useShell` — windows[], maxZ, focusedWindowId, spotlightOpen
-- `useClaude` — conversations keyed by appId
-- `useArchives`, `useOrion`, `useXDesign` — per-app state (Phase A may keep them minimal)
-- `useCommands` — existing registry singleton, untouched
-
-Window state shape:
-
-```ts
-type WindowState = {
-  id: string;                          // ULID
-  app: 'archives' | 'orion' | 'xdesign';
-  x: number; y: number;
-  w: number; h: number;
-  z: number;
-  focused: boolean;
-  minimized: boolean;
-  maximized: boolean;
-  preMaximize?: { x: number; y: number; w: number; h: number };
-};
-```
+- [Desktop startup](src/app/App.tsx) hydrates enabled apps before restoring [windows and focus](src/shell/store/useShell.ts). [Built-in descriptors](src/plugins/builtinApps.ts) connect apps to the dock and commands.
+- [Editor code](src/apps/) shares [features](src/features/), [components](src/components/) and [stores](src/store/). Check the [build target](docs/architecture/README.md#build-targets) before changing a standalone app.
+- Trace SQLite via [db.ts](src/lib/db.ts). For native commands search the literal name in [ipc.ts](src/lib/ipc.ts), feature code and [lib.rs](src-tauri/src/lib.rs). Events reach [EventBridge](src/app/EventBridge.tsx) or feature listeners.
+- Trace shared AI through [dispatchSend](src/features/agents/dispatchSend.ts). [Routing and grants](docs/architecture/system-design.md#shared-ai-turns) vary by surface.
 
 ## Conventions
 

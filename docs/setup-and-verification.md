@@ -2,7 +2,7 @@
 
 ## Development setup
 
-For a packaged app, follow [Build Alpha v1](../README.md#build-alpha-v1). To run the current checkout on an Apple Silicon Mac, install Node.js **22.13+**, npm, stable Rust, Xcode Command Line Tools and the [Tauri 2 prerequisites](https://tauri.app/start/prerequisites/).
+For a packaged app, follow [Build the beta](../README.md#build-the-beta). To run the current checkout on an Apple Silicon Mac, install Node.js **22.13+**, npm, stable Rust, Xcode Command Line Tools and the [Tauri 2 prerequisites](https://tauri.app/start/prerequisites/).
 
 ```sh
 npm ci
@@ -37,7 +37,7 @@ Open **Control Panel → Providers**. Install the desired provider's CLI using i
 
 The Cursor SDK connector has been retired. Chats are preserved. If an app or custom agent previously used Cursor, select a supported model in its AI picker before continuing.
 
-Restricted tool runs require a reviewed CLI version. Alpha v1 accepts Codex **0.154.x** and **0.163.x**, Codex **0.169.0** for FX Assist and tool-free turns, and Gemini **0.47.x**. Unsupported versions fail before model launch. See [the dated live evidence](aaa-rebuild/2026-09-12-subscription-live.md) for the earlier subscription checks.
+Restricted tool runs require a reviewed CLI version. Studio accepts Codex **0.154.x** and **0.163.x**, Codex **0.169.0** for FX Assist and tool-free turns, and Gemini **0.47.x**. Fresh tool-free turns also support Codex **0.177.3** and, on macOS, Gemini **0.61.0**. See [CLI version checks](../src-tauri/src/cli_engine/mod.rs). Unsupported versions fail before model launch. See [the dated live evidence](aaa-rebuild/2026-09-12-subscription-live.md) for the earlier subscription checks.
 
 ## Disconnect and account switching
 
@@ -97,7 +97,7 @@ Use a scratch workspace and disposable projects; back up real notes first. Launc
 - [ ] Orion: TypeScript/Python/Rust diagnostics; concurrent/permission-preserving saves; terminal resize and clean shutdown; inline edit and Tab completion on a configured key.
 - [ ] Archives: create/edit/reopen notes and databases; Learn generation, invalid-answer handling, Tutor stop; RepoLens; Brain/search; PDF/media export.
 - [ ] XDesign: design/FX/model round-trips across project tabs and restart; blocked switching during generation/import; shader tools; model reference remains unchanged after comparison captures; audio/video/image export.
-- [ ] Hermes and Command: verify their separate credentials, lifecycle, cancel, and error behavior; do not assume global Default AI controls them.
+- [ ] When working on the unregistered Hermes and Command apps, verify their separate credentials, lifecycle, cancel, and error behavior; do not assume global Default AI controls them.
 - [ ] Packaged WebView/CSP, file imports, downloads, credential-origin binding, and hostile content checks from the existing security audit.
 
 Passing automated tests does **not** close these boxes.

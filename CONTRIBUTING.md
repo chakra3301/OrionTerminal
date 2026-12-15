@@ -28,6 +28,8 @@ The web build generates license files required by the native bundle. Repeat it a
 
 ## Code map
 
+The [repository map](docs/repo-map.md) links tasks to the files and tests that cover them. Read the [architecture overview](docs/architecture/README.md) for runtime and build boundaries or the [system design breakdown](docs/architecture/system-design.md) to trace a save, AI turn or recovery.
+
 | Area | Where to start |
 | --- | --- |
 | Startup and desktop | [App entry](src/app/App.tsx) · [Windows, dock and Spotlight](src/shell/) |

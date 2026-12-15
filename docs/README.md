@@ -1,6 +1,6 @@
 # Orion Studio documentation
 
-[Studio overview](../README.md) · [Build Alpha v1](../README.md#getting-started) · [Report a problem](https://github.com/chakra3301/OrionTerminal/issues/new/choose)
+[Studio overview](../README.md) · [Build the beta](../README.md#getting-started) · [Report a problem](https://github.com/chakra3301/OrionTerminal/issues/new/choose)
 
 ## Using Studio
 
@@ -17,6 +17,12 @@
 
 ## Development
 
+| I want to… | Guide |
+| --- | --- |
+| Find the files and tests for a task | [Repository map](repo-map.md) |
+| Understand how the desktop, apps and native host fit together | [Architecture overview](architecture/README.md) |
+| Trace a save, search, AI turn, plugin request or recovery | [System design](architecture/system-design.md) |
+
 - [Development previews](../previews) run under the Vite server. For example, open `/previews/fx-preview.html` while running `npm run dev`.
 - [Contributing and code map](../CONTRIBUTING.md) covers local setup, focused tests and pull requests.
 - [Verification](setup-and-verification.md#repeatable-gates) explains the automated checks. The [desktop checklist](setup-and-verification.md#desktop-smoke-test--still-required) covers work that needs a real Mac.
@@ -31,10 +37,9 @@ Use the source tag to reproduce a particular version. Older GitHub releases are 
 
 | Milestone | Source | Scope |
 | --- | --- | --- |
+| Beta 1 · December 2026 | [`v0.2.0-beta.1`](https://github.com/chakra3301/OrionTerminal/tree/v0.2.0-beta.1) | [Mac download and release notes](releases/v0.2.0-beta.1.md) · WindowX, Browser, DAW, search and agent updates |
 | Alpha v1 · November 2026 | [`v0.1.0-alpha.v1`](https://github.com/chakra3301/OrionTerminal/tree/v0.1.0-alpha.v1) | [Integrated Studio checkpoint](releases/v0.1.0-alpha.v1.md) with Welcome, Atlas, Infinity and Rosie |
 | Alpha 2 · November 2026 | [`v0.1.0-alpha.2`](https://github.com/chakra3301/OrionTerminal/tree/v0.1.0-alpha.2) | [Orion Studio rename and editor updates](releases/v0.1.0-alpha.2.md) |
 | Alpha 1 · September 2026 | [`v0.1.0-alpha.1`](https://github.com/chakra3301/OrionTerminal/tree/v0.1.0-alpha.1) | [First public Orion Terminal alpha](releases/v0.1.0-alpha.1.md) |
-
-The [development branch](https://github.com/chakra3301/OrionTerminal/compare/v0.1.0-alpha.v1...validation/alpha-2026-09-14) also contains Orion Browser, the WindowX layout and Rosie's interactive orb. Those changes came after the Alpha v1 tag.
 
 Dated [architecture notes](architecture/), [audits](aaa-rebuild/) and [planning documents](superpowers/) describe the specific builds under review at the time. Check the corresponding version before following older instructions.

@@ -4,7 +4,7 @@
 
 # Orion Studio
 
-**An open-source Mac workspace for notes, code and design.**
+**An open-source Mac workspace for notes, code, design, music and browsing.**
 
 [Website](https://orionterminal.app) · [Standalone apps](#standalone-apps) · [Build from source](#getting-started) · [User guide](BETA.md) · [Documentation](docs/README.md) · [Contribute](CONTRIBUTING.md)
 
@@ -13,9 +13,9 @@
 
 </div>
 
-> **Alpha v1 · Apple Silicon Macs**
+> **[Download Orion Studio 0.2.0 Beta 1 for Apple Silicon](https://github.com/chakra3301/OrionTerminal/releases/download/v0.2.0-beta.1/Orion-Studio_aarch64.dmg)**
 >
-> [`v0.1.0-alpha.v1`](https://github.com/chakra3301/OrionTerminal/tree/v0.1.0-alpha.v1) is a source checkpoint. Build it using the steps below. GitHub has no installer attached for this version. See [what was tested](docs/releases/v0.1.0-alpha.v1.md) before using it with important work.
+> Ad hoc signed, without Apple notarization. Back up your work before upgrading. [Read the release notes and verify the download](docs/releases/v0.2.0-beta.1.md).
 
 ## Inside Studio
 
@@ -26,10 +26,12 @@ Keep a reference board open while editing a project, or switch to a full-screen 
 | **[Archives 47](src/apps/archives)** | Link notes, keep a journal, explore connections in Brain and collect images or 3D models on mood boards. |
 | **[Orion](src/apps/orion)** | Open a project folder, edit code in Monaco, preview a site and run commands in the integrated terminal. Review Git changes and connect optional language servers. |
 | **[XDesign](src/apps/xdesign)** | Arrange designs on the Infinity canvas, edit photos, draw in Pencil and open linked FX scenes to refine motion. |
+| **[Orion DAW](src/apps/daw)** | Build patterns, arrange clips, edit MIDI notes and mix audio. |
+| **[Orion Browser](src/apps/browser)** | Keep personal tabs and Rosie’s web research in separate spaces. |
 
 **Rosie** keeps conversations and tasks across sessions and can work with a shared wiki in Archives. Choose Claude, ChatGPT/Codex, Gemini or a configured API or local model in **Control Panel → Providers**. You can set a default and override it per tool. [Provider support varies](docs/setup-and-verification.md#capability-matrix). Inline edits and Tab completion require an Anthropic API key.
 
-**Development preview.** The [December development branch](https://github.com/chakra3301/OrionTerminal/tree/validation/alpha-2026-09-14) adds the WindowX app rail, a browser with separate tabs for you and Rosie, and a draggable Rosie panel. These changes came after the Alpha v1 source tag.
+**WindowX** puts the app rail and a movable Rosie panel alongside your work. Switch layouts in Control Panel to use the windowed desktop.
 
 ## Standalone apps
 
@@ -47,10 +49,10 @@ Use any of the three Studio editors on its own. **EMP** is a separate companion 
 
 Use a Mac with Apple Silicon, Xcode Command Line Tools, [Node.js](https://nodejs.org/) 22.13 or newer, npm and [stable Rust](https://rustup.rs/). Check the [Tauri 2 prerequisites](https://tauri.app/start/prerequisites/) for macOS.
 
-### Build Alpha v1
+### Build the beta
 
 ```sh
-git clone --depth 1 --branch v0.1.0-alpha.v1 https://github.com/chakra3301/OrionTerminal.git
+git clone --depth 1 --branch v0.2.0-beta.1 https://github.com/chakra3301/OrionTerminal.git
 cd OrionTerminal
 npm ci
 npm run doctor -- --strict
@@ -71,6 +73,8 @@ Studio stores workspace data locally. The database and its backups are unencrypt
 
 Start from a [working branch of `main`](CONTRIBUTING.md#local-development) for contributions. The desktop uses Tauri 2, Rust, React 19, TypeScript, Vite and SQLite.
 
+[Repository map](docs/repo-map.md) · [Architecture overview](docs/architecture/README.md) · [System design](docs/architecture/system-design.md)
+
 | Task | Command |
 | --- | --- |
 | Check prerequisites and optional connectors | `npm run doctor` |
@@ -78,7 +82,7 @@ Start from a [working branch of `main`](CONTRIBUTING.md#local-development) for c
 | Run the desktop in development mode | `npm run tauri dev` |
 | Check types, run frontend and bridge tests, build and run Rust library tests | `npm run verify` |
 
-[Code map](CONTRIBUTING.md#code-map) · [Build a plugin](docs/plugin-sdk/getting-started.md) · [Plugin SDK](https://github.com/chakra3301/OrionStudio-SDK) · [Test and recovery guides](docs/README.md#development) · [Version history](docs/README.md#versions)
+[Build a plugin](docs/plugin-sdk/getting-started.md) · [Plugin SDK](https://github.com/chakra3301/OrionStudio-SDK) · [Test and recovery guides](docs/README.md#development) · [Version history](docs/README.md#versions)
 
 ## Help and contributions
 
