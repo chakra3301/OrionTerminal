@@ -126,15 +126,19 @@ pub fn daw_midi_clock_watch(
     session: u32,
     endpoint: u32,
     unique: i32,
-    receiver: Option<Channel<(u32, f64, f64)>>,
+    webview: tauri::Webview,
+    receiver: Option<tauri::ipc::JavaScriptChannelId>,
 ) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
+        // A stop request sends null. Deserialize the optional ID first, then bind
+        // an active listener to the webview that requested it.
+        let receiver = receiver.map(|id| id.channel_on(webview));
         mac::watch(session, endpoint, unique, receiver)
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (session, endpoint, unique, receiver);
+        let _ = (session, endpoint, unique, webview, receiver);
         Err("Native CoreMIDI is available on macOS only.".into())
     }
 }
