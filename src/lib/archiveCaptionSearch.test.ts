@@ -18,6 +18,14 @@ describe("shared caption freshness", () => {
     await expect(searchArchive("quasar")).rejects.toThrow("Native freshness check unavailable");
     expect(m.select).not.toHaveBeenCalled();
   });
+  it("skips the SQL read when Spotlight cancels during caption validation", async () => {
+    const controller = new AbortController();
+    const pending = searchArchive("quasar", 12, undefined, controller.signal);
+    expect(m.invoke).toHaveBeenCalledOnce();
+    controller.abort();
+    expect(await pending).toEqual([]);
+    expect(m.select).not.toHaveBeenCalled();
+  });
   it("invalidates other mounted index displays after native stale-cache pruning", async () => {
     m.invoke.mockResolvedValueOnce(true); const before = useArchiveSearchRevision.getState().revision;
     await searchArchive("quasar"); expect(useArchiveSearchRevision.getState().revision).toBeGreaterThan(before);

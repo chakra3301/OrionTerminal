@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Fuse from "fuse.js";
 import { Search, Sparkles, Archive as ArchiveIcon, Folder, Clock, FileText, AppWindow, ChevronRight } from "lucide-react";
 import { useShell } from "@/shell/store/useShell";
@@ -8,7 +8,7 @@ import { useProjectStore } from "@/store/projectStore";
 import { useWorkspace } from "@/components/workspace/workspaceStore";
 import { ipc, type TreeNode } from "@/lib/ipc";
 import { type SearchHit, recentActivity, type ActivityEntry } from "@/lib/db";
-import { searchHybrid } from "@/lib/searchHybrid";
+import { isArchiveHitVisible, searchHybrid } from "@/lib/searchHybrid";
 import { routeToSearchHit } from "@/apps/archives/searchNav";
 import { usePluginManager } from "@/store/pluginManagerStore";
 import { BUILTIN_APP_PLUGIN_IDS } from "@/plugins/builtinApps";
@@ -73,12 +73,14 @@ function useCommandSnapshot(): Command[] {
   );
 }
 
-export function Spotlight() {
+export const Spotlight = memo(function Spotlight() {
   const open = useShell((s) => s.spotlightOpen);
+  return open ? <OpenSpotlight /> : null;
+});
+
+function OpenSpotlight() {
   const close = useShell((s) => s.closeSpotlight);
   const openApp = useShell((s) => s.openApp);
-  const focusedId = useShell((s) => s.focusedWindowId);
-  const windows = useShell((s) => s.windows);
   const appDescriptors = useAppDescriptors();
   const orionEnabled = appDescriptors.some((descriptor) => descriptor.id === "orion");
   const archivesEnabled = usePluginManager(
@@ -94,13 +96,12 @@ export function Spotlight() {
   // Pull recents whenever the palette opens so the list is fresh (cheap —
   // single sqlite query). loadRecents itself is a no-op if it races.
   useEffect(() => {
-    if (open && orionEnabled) void loadRecents();
-  }, [open, orionEnabled, loadRecents]);
+    if (orionEnabled) void loadRecents();
+  }, [orionEnabled, loadRecents]);
 
   // Cross-app activity feed (the shared terminal memory). Pulled on open so
   // "what was I just doing" is one ⌘K away.
   useEffect(() => {
-    if (!open) return;
     let cancelled = false;
     recentActivity({ limit: 16 })
       .then((rows) => {
@@ -113,7 +114,7 @@ export function Spotlight() {
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, []);
 
   const allCommands = useCommandSnapshot();
   const commands = useMemo(
@@ -122,23 +123,19 @@ export function Spotlight() {
   );
 
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState(0);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [files, setFiles] = useState<string[]>([]);
-  const [archiveHits, setArchiveHits] = useState<SearchHit[]>([]);
+  const [archiveHits, setArchiveHits] = useState<SearchHit[] | null>(null);
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsId = useId();
 
   useEffect(() => {
-    if (open) {
-      setQuery("");
-      setSelected(0);
-      requestAnimationFrame(() => inputRef.current?.focus());
-    }
-  }, [open]);
+    const frame = requestAnimationFrame(() => inputRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   useEffect(() => {
-    if (!open) return;
     let cancelled = false;
     if (!orionEnabled || !project) {
       setFiles([]);
@@ -156,35 +153,34 @@ export function Spotlight() {
     return () => {
       cancelled = true;
     };
-  }, [open, orionEnabled, project]);
+  }, [orionEnabled, project]);
 
   const isCommandsOnly = query.startsWith(">");
   const trimmedQuery = isCommandsOnly ? query.slice(1).trim() : query.trim();
 
-  // Live FTS5 against the Archives index (notes/projects/journal/chats/
-  // assets) on every keystroke, debounced lightly. Skipped in commands-only
-  // mode so `>` is unambiguously the command channel.
-  useEffect(() => {
-    if (!open || !archivesEnabled || isCommandsOnly || !trimmedQuery) {
-      setArchiveHits([]);
+  const archiveQuery = archivesEnabled && !isCommandsOnly ? query : "";
+  useLayoutEffect(() => {
+    if (!archiveQuery.trim()) {
+      setArchiveHits(null);
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const publish = (hits: SearchHit[]) => {
+      if (!signal.aborted) setArchiveHits(hits);
+    };
     const t = setTimeout(() => {
-      searchHybrid(trimmedQuery, 12)
-        .then((rows) => {
-          if (!cancelled) setArchiveHits(rows);
-        })
+      searchHybrid(archiveQuery, 12, { onKeywords: publish, signal })
+        .then(publish)
         .catch((e) => {
-          log.warn("spotlight archive search failed", e);
-          if (!cancelled) setArchiveHits([]);
+          if (!signal.aborted) log.warn("spotlight archive search failed", e);
         });
     }, 120);
     return () => {
-      cancelled = true;
+      controller.abort();
       clearTimeout(t);
     };
-  }, [open, archivesEnabled, isCommandsOnly, trimmedQuery]);
+  }, [archiveQuery]);
 
   const entries: SpotlightEntry[] = useMemo(() => {
     const apps: SpotlightEntry[] = appDescriptors.map((descriptor) => ({
@@ -237,22 +233,6 @@ export function Spotlight() {
         }))
       : [];
 
-    const archiveEntries: SpotlightEntry[] = (archivesEnabled ? archiveHits : [])
-      .filter((hit) => hit.chatOrigin !== "xdesign" || appRegistry.has("xdesign"))
-      .filter((hit) => hit.chatOrigin !== "orion" || orionEnabled)
-      .map((h) => ({
-      kind: "archive",
-      id: `archive:${h.entityType}:${h.entityId}`,
-      label: h.title,
-      hint: h.snippet
-        ? h.snippet.replace(/[〔〕]/g, "")
-        : kindHintForHit(h),
-      run: () => {
-        close();
-        void routeToSearchHit(h);
-      },
-    }));
-
     const activityEntries: SpotlightEntry[] = activity
       .filter((entry) => appRegistry.has(entry.source))
       .map((a) => ({
@@ -299,7 +279,6 @@ export function Spotlight() {
     return [
       ...apps,
       ...projectEntries,
-      ...archiveEntries,
       ...activityEntries,
       ...cmds,
       ...fileEntries,
@@ -314,17 +293,15 @@ export function Spotlight() {
     close,
     switchToProject,
     isCommandsOnly,
-    archiveHits,
     activity,
     appDescriptors,
-    archivesEnabled,
     orionEnabled,
   ]);
 
   const fuse = useMemo(
     () =>
       new Fuse(
-        entries.filter((e) => e.kind !== "archive"),
+        entries,
         {
           keys: [
             { name: "label", weight: 0.7 },
@@ -337,7 +314,7 @@ export function Spotlight() {
     [entries],
   );
 
-  const visible: SpotlightEntry[] = useMemo(() => {
+  const localResults: SpotlightEntry[] = useMemo(() => {
     if (!trimmedQuery) {
       if (isCommandsOnly) return entries.slice(0, 20);
       // Default: 3 apps + recent projects + a few high-value commands + a
@@ -351,16 +328,21 @@ export function Spotlight() {
       const fileSlice = entries.filter((e) => e.kind === "file").slice(0, 6);
       return [...apps, ...recent, ...projects, ...cmds, ...fileSlice];
     }
-    // Archive hits keep their FTS-rank ordering (already scored on the DB
-    // side); we mix them with Fuse-ranked everything-else.
-    const archives = entries.filter((e) => e.kind === "archive");
-    const fuseHits = fuse.search(trimmedQuery, { limit: 14 }).map((r) => r.item);
-    return [...archives, ...fuseHits];
+    return fuse.search(trimmedQuery, { limit: 14 }).map((r) => r.item);
   }, [entries, trimmedQuery, isCommandsOnly, fuse]);
 
-  useEffect(() => {
-    setSelected(0);
-  }, [trimmedQuery, isCommandsOnly]);
+  const archiveEntries: SpotlightEntry[] = (archiveQuery && archiveHits ? archiveHits : [])
+    .filter(isArchiveHitVisible)
+    .map((h) => ({
+      kind: "archive",
+      id: `archive:${h.entityType}:${h.entityId}`,
+      label: h.title,
+      hint: h.snippet ? h.snippet.replace(/[〔〕]/g, "") : kindHintForHit(h),
+      run: () => {
+        close();
+        void routeToSearchHit(h);
+      },
+    }));
 
   const sectionFor = (e: SpotlightEntry): string => {
     switch (e.kind) {
@@ -384,7 +366,7 @@ export function Spotlight() {
   };
 
   const sections: Array<{ label: string; items: SpotlightEntry[] }> = [];
-  for (const e of visible) {
+  for (const e of [...archiveEntries, ...localResults]) {
     const s = sectionFor(e);
     const section = sections.find((x) => x.label === s);
     if (section) section.items.push(e);
@@ -392,24 +374,16 @@ export function Spotlight() {
   }
   const ordered = sections.flatMap((x) => x.items);
   const hasResults = ordered.length > 0;
-  const activeIndex = Math.min(selected, ordered.length - 1);
+  const activeIndex = Math.max(0, ordered.findIndex(entry => entry.id === selectedId));
   const activeEntry = ordered[activeIndex];
   const optionId = (entry: SpotlightEntry) => `${resultsId}-${encodeURIComponent(entry.id)}`;
   const activeOptionId = activeEntry ? optionId(activeEntry) : undefined;
 
   useEffect(() => {
-    if (open && activeOptionId) {
+    if (activeOptionId) {
       document.getElementById(activeOptionId)?.scrollIntoView({ block: "nearest" });
     }
-  }, [open, activeOptionId]);
-
-  if (!open) return null;
-
-  const flatIndex = (sectionIdx: number, itemIdx: number): number => {
-    let n = 0;
-    for (let i = 0; i < sectionIdx; i++) n += sections[i]!.items.length;
-    return n + itemIdx;
-  };
+  }, [activeOptionId, activeIndex]);
 
   const handleKey = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
@@ -422,7 +396,7 @@ export function Spotlight() {
       e.preventDefault();
       const step = e.key === "ArrowDown" ? 1 : -1;
       const lastIndex = ordered.length - 1;
-      setSelected((s) => Math.max(0, Math.min(Math.min(s, lastIndex) + step, lastIndex)));
+      setSelectedId(ordered[Math.max(0, Math.min(activeIndex + step, lastIndex))]!.id);
       return;
     }
     if (e.key === "Enter") {
@@ -430,9 +404,6 @@ export function Spotlight() {
       activeEntry?.run();
     }
   };
-
-  void focusedId;
-  void windows;
 
   return (
     <div
@@ -456,7 +427,11 @@ export function Spotlight() {
             name="spotlight-search"
             autoComplete="off"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setArchiveHits(null);
+              setSelectedId(null);
+              setQuery(e.target.value);
+            }}
             onKeyDown={handleKey}
             placeholder={
               isCommandsOnly
@@ -473,9 +448,8 @@ export function Spotlight() {
               {sections.map((section, sIdx) => (
                 <div key={section.label} role="group" aria-labelledby={`${resultsId}-group-${sIdx}`}>
                   <div id={`${resultsId}-group-${sIdx}`} className="ot-spotlight-section">{section.label}</div>
-                  {section.items.map((entry, iIdx) => {
-                    const idx = flatIndex(sIdx, iIdx);
-                    const selectedNow = idx === activeIndex;
+                  {section.items.map((entry) => {
+                    const selectedNow = entry === activeEntry;
                     return (
                       <div
                         key={entry.id}
@@ -483,7 +457,7 @@ export function Spotlight() {
                         role="option"
                         aria-selected={selectedNow}
                         className={`ot-spotlight-item${selectedNow ? " selected" : ""}`}
-                        onMouseMove={() => setSelected(idx)}
+                        onMouseMove={() => setSelectedId(entry.id)}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => entry.run()}
                       >

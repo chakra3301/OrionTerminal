@@ -965,16 +965,19 @@ export async function searchArchive(
   query: string,
   limit = 20,
   type?: "note" | "asset",
+  signal?: AbortSignal,
 ): Promise<SearchHit[]> {
   const cleaned = query.replace(/["*()]/g, " ").trim();
-  if (!cleaned) return [];
+  if (!cleaned || signal?.aborted) return [];
   const ftsQuery = cleaned
     .split(/\s+/)
     .filter(Boolean)
     .map((t) => t + "*")
     .join(" ");
   if (type === undefined && await invoke<boolean>("media_download_refresh_caption_matches", { query: ftsQuery })) useArchiveSearchRevision.getState().changed();
+  if (signal?.aborted) return [];
   const db = await getDb();
+  if (signal?.aborted) return [];
   const rows = await db.select<SearchRow[]>(
     `SELECT s.entity_id  AS entity_id,
             s.entity_type AS entity_type,
