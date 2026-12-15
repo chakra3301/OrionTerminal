@@ -990,7 +990,7 @@ export function AboutSection() {
       </p>
       <dl className="ot-settings-meta">
         <dt>Version</dt>
-        <dd>Alpha v1 · {APP_VERSION}</dd>
+        <dd>Beta · {APP_VERSION}</dd>
         <dt>Bundle</dt>
         <dd>com.lucaorion.orion-terminal</dd>
         <dt>Data dir</dt>

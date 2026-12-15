@@ -1,7 +1,7 @@
 [package]
 license = "Apache-2.0"
 name = "orion-terminal"
-version = "0.1.0-alpha.v1"
+version = "0.2.0-beta.1"
 description = "Orion Studio — personal workstation"
 authors = ["Luca Orion"]
 edition = "2021"

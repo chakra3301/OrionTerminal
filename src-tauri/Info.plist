@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleShortVersionString</key>
-  <string>0.1.0</string>
+  <string>0.2.0</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Orion Studio uses the microphone when you record audio in Orion DAW or dictate a message to R.O.S.I.E.</string>
 </dict>
