@@ -76,7 +76,20 @@ pub(super) fn working_dir(project_root: Option<&str>) -> String {
 }
 
 /// MCP secrets travel through the child environment, never command arguments.
-pub fn prepare(
+fn restrict_codex_177(args: &mut Vec<String>) {
+    // Only fresh requests with no grants enter here. Keep the V8 dispatcher
+    // required by Astra, without any local servers, browser or shell tools.
+    restrict_args(args, &[], true);
+    let mut extra = vec!["--ignore-rules".into(), "--ephemeral".into()];
+    for feature in ["browser_use", "browser_use_external", "computer_use", "hooks", "in_app_browser",
+        "skill_mcp_dependency_install", "memories", "shell_snapshot_v2", "unified_exec",
+        "mcp_shared_repl_cwd", "workspace_dependencies"] {
+        extra.extend(["--disable".into(), feature.into()]);
+    }
+    args.splice(1..1, extra);
+}
+
+pub(super) fn prepare(
     app: &AppHandle,
     prompt: &str,
     project_root: Option<&str>,
@@ -86,7 +99,7 @@ pub fn prepare(
     allowed_tools: Option<&[String]>,
     ui_run_id: Option<&str>,
     scoped_fx: bool,
-    strict_toolless: bool,
+    tool_free: Option<super::ToolFreeProfile>,
 ) -> Result<SpawnSpec, String> {
     crate::mcp_grants::orion_only(allowed_tools)?;
     if !scoped_fx && allowed_tools.is_some() && session_id.is_some_and(|id| !id.is_empty()) {
@@ -98,11 +111,15 @@ pub fn prepare(
     let cwd = working_dir(project_root);
 
     let mut args = codex_args(model, &cwd, session_id);
-    if let Some(tools) = allowed_tools { restrict_args(&mut args, tools, scoped_fx || strict_toolless); }
-    let server = crate::mcp_config::scoped_server(app, allowed_tools, ui_run_id)?;
-    let overrides = mcp_overrides(&server);
-    args.splice(1..1, overrides);
-    let envs = server.env;
+    let envs = if tool_free == Some(super::ToolFreeProfile::Codex177) {
+        restrict_codex_177(&mut args);
+        Vec::new()
+    } else {
+        if let Some(tools) = allowed_tools { restrict_args(&mut args, tools, scoped_fx || tool_free.is_some()); }
+        let server = crate::mcp_config::scoped_server(app, allowed_tools, ui_run_id)?;
+        args.splice(1..1, mcp_overrides(&server));
+        server.env
+    };
 
     // Persona: Codex has no append-system-prompt flag; prepend instructions.
     let full_prompt = if system_append.trim().is_empty() {
@@ -122,6 +139,7 @@ pub fn prepare(
         cwd,
         stdin_data: Some(format!("{full_prompt}\n")),
         _configs: vec![],
+        _gemini_home: None,
     })
 }
 
@@ -141,6 +159,24 @@ fn mcp_overrides(server: &crate::cli_engine::config::OrionServer) -> Vec<String>
 #[cfg(test)]
 mod codex_args_tests {
     use super::{codex_args, restrict_args};
+
+    #[test]
+    fn astra_can_receive_a_picture_without_tool_or_session_access() {
+        let mut args = codex_args("gpt-6.3-astra", "/fixture", None);
+        super::restrict_codex_177(&mut args);
+        let at = args.len() - 1;
+        args.splice(at..at, ["--image".into(), "preview.png".into(), "--".into()]);
+        for pair in [["-s", "read-only"], ["-m", "gpt-6.3-astra"], ["--image", "preview.png"],
+            ["--enable", "code_mode_host"], ["--disable", "shell_tool"], ["--disable", "unified_exec"],
+            ["--disable", "browser_use"], ["--disable", "computer_use"], ["--disable", "hooks"]] {
+            assert!(args.windows(2).any(|w| w == pair));
+        }
+        for arg in ["--ignore-user-config", "--ignore-rules", "--ephemeral",
+            "approval_policy=\"never\"", "web_search=\"disabled\"", "sandbox_mode=\"read-only\""] {
+            assert!(args.iter().any(|a| a == arg));
+        }
+        assert!(!args.iter().any(|a| a == "resume" || a == "workspace-write" || a.starts_with("mcp_servers.")));
+    }
 
     #[test]
     fn restricted_turns_disable_native_execution_and_cloud_capabilities() {

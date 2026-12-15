@@ -224,6 +224,26 @@ mod schema_tests {
     }
 
     #[test]
+    fn only_read_schemas_advertise_symbols_and_ranges_and_can_dispatch_them() {
+        for prefix in ["orion_", "orion_code_"] {
+            let read = format!("{prefix}read_file");
+            let paths = format!("{prefix}search_files");
+            let granted = filter_tool_definitions(crate::mcp_server::tool_definitions(), &[paths]);
+            assert_eq!(granted.len(), 1);
+            assert!(granted[0].parameters["properties"].get("symbol").is_none());
+            let call = crate::runtime::provider::ToolCall {
+                id: "a".into(), name: read.clone(), arguments: r#"{"symbol":"Example"}"#.into(), gemini: None,
+            };
+            assert!(crate::runtime::policy::authorized_args(&call, &granted).is_err());
+            let readers = filter_tool_definitions(crate::mcp_server::tool_definitions(), &[read]);
+            assert_eq!(readers.len(), 1);
+            for field in ["symbol","startLine","byteOffset","revision"] {
+                assert!(readers[0].parameters["properties"].get(field).is_some());
+            }
+        }
+    }
+
+    #[test]
     fn mcp_orion_means_all() {
         let all = filter_tool_definitions(
             crate::mcp_server::tool_definitions(),

@@ -212,6 +212,7 @@ pub async fn claude_send(
     checkpoint_turn_id: Option<String>,
     cli_recovery: Option<crate::runtime::journal::CliRecoveryRequest>,
     expected_account: Option<String>,
+    workflow: Option<crate::runtime::workflow::Workflow>,
 ) -> Result<(), String> {
     use crate::runtime::journal::{CliProgress, ConnectorCheckpoint, RecoveryConnector, CONTINUE};
 
@@ -353,11 +354,14 @@ pub async fn claude_send(
             &app, &chat_id, checkpoint_turn_id, "the previous Claude run", project_root.as_deref(),
         )?;
     }
-    let (mut child, mut process_group) = crate::process_group::spawn(&mut cmd).map_err(|e| {
-        format!(
-            "failed to spawn `claude` — is the CLI installed and on PATH? ({})",
-            e
-        )
+    let budget = crate::runtime::workflow::Budget::open(&app, workflow)?;
+    let (mut child, mut process_group) = budget.dispatch(|_| {
+        crate::process_group::spawn(&mut cmd).map_err(|e| {
+            format!(
+                "failed to spawn `claude` — is the CLI installed and on PATH? ({})",
+                e
+            )
+        })
     })?;
 
     let mut progress = binding.and_then(|binding| {

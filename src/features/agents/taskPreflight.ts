@@ -1,3 +1,4 @@
+import type { WorkflowRef } from "./workflowBudget";
 import { invoke } from "@tauri-apps/api/core";
 import { useModelPrefs, type ModelSurface } from "@/store/modelPrefsStore";
 import { useProvidersStore } from "@/store/providersStore";
@@ -7,7 +8,7 @@ import { owningProvider, parseModelValue } from "./modelSelection";
 import { resolveSendFromStores } from "./resolveSend";
 
 export type TaskBinding = { signature: string; label: string; images: boolean; nativeAccount?: string };
-export type TaskCheck = (() => void) & Pick<TaskBinding, "nativeAccount">;
+export type TaskCheck = (() => void) & Pick<TaskBinding, "nativeAccount"> & { workflow?: WorkflowRef };
 
 export async function subscriptionFingerprint(kind: string, projectRoot?: string): Promise<string | undefined> {
   if (kind !== "claude" && kind !== "anthropic" && kind !== "codex_cli" && kind !== "gemini_cli") return;

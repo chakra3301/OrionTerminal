@@ -1,3 +1,4 @@
+import { dispatchError, type WorkflowRef } from "./workflowBudget";
 import { ipc } from "@/lib/ipc";
 import { beginUiRun, currentUiRun, revokeUiRun } from "./uiActionRuns";
 import { beginProviderUsage } from "@/store/providerUsageStore";
@@ -139,7 +140,7 @@ export type DispatchSendArgs = {
   memory?: MemoryQuery;
   /** The user’s original foreground message, before attachments and app context. */
   learnFrom?: string;
-  onReady?: ((receipts: SkillReceipt[]) => void) & Pick<TaskCheck, "nativeAccount">;
+  onReady?: ((receipts: SkillReceipt[]) => void) & Pick<TaskCheck, "nativeAccount" | "workflow">;
   checkpoint?: () => Promise<string>;
   recoveryScope?: string | null;
   cliCanvasRecovery?: boolean;
@@ -185,7 +186,7 @@ export type ResolvedDispatchOpts = {
   freshPreamble?: string;
   memory?: MemoryQuery;
   learnFrom?: string;
-  onReady?: ((receipts: SkillReceipt[]) => void) & Pick<TaskCheck, "nativeAccount">;
+  onReady?: ((receipts: SkillReceipt[]) => void) & Pick<TaskCheck, "nativeAccount" | "workflow">;
   checkpoint?: () => Promise<string>;
   recoveryScope?: string | null;
   cliCanvasRecovery?: boolean;
@@ -291,9 +292,11 @@ export async function dispatchResolved(
     const cliRecovery = fxCli || r.allowedTools === null && (canvasCli || (cliWorkspace || cliChat) && !opts.imagePath)
       ? { scope: cliRecoveryScope(identity, opts.freshPreamble ?? "", canvasCli || fxCli ? opts.recoveryScope! : undefined) }
       : undefined;
-    const checkpointArgs: [string?, { scope: string }?, string?] = opts.onReady?.nativeAccount
+    const workflow = opts.onReady?.workflow;
+    const checkpointArgs: [string?, { scope: string }?, string?, WorkflowRef?] = opts.onReady?.nativeAccount
       ? [checkpointTurnId, cliRecovery, opts.onReady.nativeAccount]
       : checkpointTurnId ? cliRecovery ? [checkpointTurnId, cliRecovery] : [checkpointTurnId] : [];
+    if (workflow) checkpointArgs[3] = workflow;
     if (route === "claude") {
       return await ipc.claudeSend(
         chatId,
@@ -321,6 +324,10 @@ export async function dispatchResolved(
         ...checkpointArgs,
       );
     }
+    const nativeArgs: [string?, string?, string?, WorkflowRef?] = checkpointTurnId !== undefined
+      ? [undefined, checkpointTurnId, opts.recoveryScope === null ? undefined : recoveryContext(opts.freshPreamble ?? "", opts.recoveryScope)]
+      : opts.reviewedProviderIdentity === undefined ? [] : [opts.reviewedProviderIdentity];
+    if (workflow) nativeArgs[3] = workflow;
     return await ipc.runtimeSend(
       chatId,
       route.id,
@@ -330,12 +337,11 @@ export async function dispatchResolved(
         ? historyWithPrompt(history, prompt)
         : historyWithPrompt(compactConversation(history, opts.learnFrom ?? prompt), prompt),
       mapToRuntimeTools(r.allowedTools),
-      ...(checkpointTurnId !== undefined ? [undefined, checkpointTurnId,
-        opts.recoveryScope === null ? undefined : recoveryContext(opts.freshPreamble ?? "", opts.recoveryScope)] as const
-        : opts.reviewedProviderIdentity === undefined ? [] : [opts.reviewedProviderIdentity] as const),
+      ...nativeArgs,
     );
   } catch (error) {
     if (pendingStarts.get(chatId) === ticket) forgetDispatch(chatId);
+    if (opts.onReady?.workflow) throw dispatchError(error, opts.onReady.workflow);
     throw error;
   } finally {
     endUsage();
@@ -535,7 +541,7 @@ export async function dispatchAgentTurn(
         ...hooks.nextHistory(),
         { role: "user", content: prompt },
       ];
-      void dispatchResolved(args.chatId, action, prompt, history, { ...opts, learnFrom: undefined, onReady: undefined }).catch((error) => {
+      void dispatchResolved(args.chatId, action, prompt, history, { ...opts, learnFrom: undefined, onReady: opts.onReady?.workflow ? opts.onReady : undefined }).catch((error) => {
         clearTwoPass(args.chatId);
         forgetDispatch(args.chatId);
         void emit("claude:exit", { chatId: args.chatId, code: null, error: String(error) })

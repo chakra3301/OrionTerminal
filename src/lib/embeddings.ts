@@ -45,6 +45,7 @@ export async function embedBatch(
   if (texts.length === 0) return [];
   try {
     const bufs = await call({ op: "embed", texts });
+    if (bufs.length !== texts.length) return texts.map(() => null);
     return texts.map((_, i) => (bufs[i] ? new Float32Array(bufs[i]!) : null));
   } catch (err) {
     log.warn("embedBatch failed", err);

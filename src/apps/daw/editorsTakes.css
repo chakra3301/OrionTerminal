@@ -1,0 +1,33 @@
+.daw .daw-editor {
+  & .daw-comp {
+    flex: none; display: flex; gap: 6px; white-space: nowrap; padding: 4px 6px; align-items: center;
+    overflow: auto hidden; min-height: 31px; color: #e9eef3; font-size: 10.5px; scrollbar-width: none;
+    background: linear-gradient(#52626f,#465562); border-top: 1px solid #25303b; box-shadow: inset 0 1px #fff2;
+  }
+  & .daw-comp > * { flex: none; }
+  & .daw-comp > span { color: #bfd1db; margin-right: auto; flex: 1; min-width: 0; text-overflow: ellipsis; overflow: hidden; }
+  & .daw-comp > svg { color: #ffd88d; }
+  & .daw-comp select { max-width: 125px; background: #34454f; color: #dbe9f2; height: 22px; margin: 0; }
+  & .daw-comp :is(label,.dw-tool) { display: inline-flex; gap: 4px; align-items: center; }
+  & .daw-comp .dw-tool {
+    border: 1px solid #293945; color: #e1ecef; border-radius: 3px; height: 22px; padding: 2px 5px;
+    background: linear-gradient(#667986,#53636f); box-shadow: inset 0 1px #fff2;
+  }
+  & .daw-comp .dw-tool:hover { background: #718894; }
+  & .daw-comp .dw-tool.on { color: #aef3b3; background: #31433e; }
+  & .daw-ed-title button.daw-take-badge {
+    width: auto; background: #334452b0; color: #ebf0f7; padding: 0 3px; margin: 0 3px 0 0;
+    font-size: 9px; line-height: 13px; border-radius: 2px;
+  }
+  & .daw-ed-title button.daw-take-badge.print { color: #ccffc5; background: #253e35c0; }
+  & .daw-take-use {
+    position: absolute; top: 15px; bottom: 0; background: #91ffb12b; border-bottom: 3px solid #8be99d;
+    pointer-events: none;
+  }
+  & .daw-ed-clip.muted.take { opacity: .67; filter: saturate(.75); }
+  & .tool-comp .daw-ed-clip.muted.take { opacity: .95; filter: none; }
+  & .tool-comp .daw-ed-clip.take :is(i,b), & .tool-comp .daw-ed-clip.take { cursor: crosshair; }
+  & .tool-comp .daw-ed-clip.take:hover { border-color: #cbffbd; filter: brightness(1.2); }
+  & .tool-comp .daw-ed-clip.take .daw-ed-title button { pointer-events: none; }
+  & .tool-comp .daw-ed-marquee { background: #9beba144; border: 1px solid #abf2ac; }
+}

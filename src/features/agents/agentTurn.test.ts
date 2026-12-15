@@ -85,3 +85,16 @@ describe("shared agent turn lifecycle", () => {
     expect(mocks.send.mock.calls[0]![0].history[1].content).toBe("original answer");
   });
 });
+
+it("keeps a terminal partial receipt distinct from a successful connector exit and earlier prose", async () => {
+  mocks.send.mockImplementation(async () => {
+    const event = (event: unknown) => mocks.listeners.get("claude:event")?.({ payload: { chatId: args.chatId, event } });
+    event({ type: "assistant", message: { content: [{ type: "text", text: "Done." }] } });
+    event({ type: "result", partial: true, saved_answer: "Partial result. test failed (exit 1)." });
+    exit();
+  });
+  await expect(runAgentTurn(args, { requireResult: true })).rejects.toMatchObject({
+    name: "PartialRun", message: "Partial result. test failed (exit 1).",
+  });
+  expect(mocks.send).toHaveBeenCalledOnce();
+});

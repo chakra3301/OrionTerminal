@@ -42,6 +42,7 @@ export function stepParticle(
   point: { x: number; y: number; z: number }, mouse: Pointer | null, velocity: Pointer, radius: number,
 ): number {
   let ox = state.ox[i]!, oy = state.oy[i]!, vx = state.vx[i]!, vy = state.vy[i]!, near = 0;
+  if (!mouse && !ox && !oy && !vx && !vy) return 0;
   const reach = radius * 0.7;
   if (mouse) {
     const dx = point.x + ox - mouse.x, dy = point.y + oy - mouse.y, d2 = dx * dx + dy * dy;

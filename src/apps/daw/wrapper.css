@@ -1,0 +1,23 @@
+.daw .dw-dialog:has(.dw-wrapper) {width:min(486px,95%)}
+.daw .dw-dialog-body:has(.dw-wrapper) {padding:10px 12px}
+.daw .dw-wrapper .dw-row {gap:7px}
+.daw .dw-wrapper .dw-row > svg {color:#a9bac6}
+.daw .dw-wrapper .dw-tool {display:flex;align-items:center;gap:5px;padding:3px 8px;font-size:11px}
+.daw .dw-wrapper-bar {display:flex;align-items:center;gap:4px;margin:5px 0;font-size:11px}
+.daw .dw-wrapper-bar output {margin-left:auto;margin-right:4px;color:#c3d1d8}
+.daw .dw-wrapper-list {overflow:auto;max-height:min(45vh,366px);min-height:126px;box-shadow:var(--dw-groove);padding:2px;border-radius:3px;background:#293337}
+.daw .dw-wrapper-list p {padding:8px}
+.daw .dw-wrapper-target {display:grid;grid-template-columns:minmax(70px,1fr) minmax(44px,32%) 75px;align-items:center;height:28px}
+.daw .dw-wrapper-target:nth-child(2n) {background:#323e43}
+.daw .dw-wrapper-target:focus-within,.daw .dw-wrapper-target:hover {background:#46565f}
+.daw .dw-wrapper-target button {display:flex;align-items:center;justify-content:flex-start;gap:6px;padding:0 6px;height:100%;font-size:11px;text-align:left}
+.daw .dw-wrapper-target button span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.daw .dw-wrapper-target button b {flex:none;width:21px;height:16px;background:#21292c;box-shadow:var(--dw-groove);border-radius:3px;text-align:center;font-size:10px}
+.daw .dw-wrapper-target button[aria-pressed=true] {color:#dcffa9}
+.daw .dw-wrapper-target button[aria-pressed=true] b {background:#b1d477;color:#24303a}
+.daw .dw-wrapper-target input[type=range] {appearance:auto;accent-color:#b0ca7d;width:100%;min-width:0;height:14px}
+.daw .dw-wrapper-target button:last-child {justify-content:flex-end;gap:2px;font-size:10px;color:#b9cbd2;font-variant-numeric:tabular-nums}
+.daw .dw-wrapper-target button:last-child:hover {color:#fff}
+.daw .dw-wrapper small {display:block;padding-top:6px;color:#c5d2d7}
+.daw .dw-wrapper .dw-actions {margin-top:8px;flex-wrap:wrap}
+.daw .dw-wrapper .dw-actions .dw-wrapper-link:enabled {color:#fcd58f}

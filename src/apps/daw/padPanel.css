@@ -1,0 +1,70 @@
+.daw .dw-pad{display:flex;flex:1;flex-direction:column;min-width:300px;min-height:300px;gap:5px;color:#dbe3ea;font-size:11px;user-select:none;touch-action:none}
+.daw .dw-pad .dw-tool,.daw .dw-pad button:not(.dw-knob){justify-content:center;align-items:center}
+.daw .dw-pad-screen{min-height:140px;display:flex;flex:1;flex-direction:column;box-shadow:var(--dw-groove);overflow:hidden;border-radius:2px;background:#313b49}
+.daw .dw-pad-field{position:relative;flex:1;touch-action:none;cursor:crosshair;overflow:hidden;margin:2px;
+  background-image:linear-gradient(90deg,#becddd22 1px,transparent 1px),linear-gradient(#becddd22 1px,transparent 1px);
+  background-color:#50596e;background-size:calc(100% / 12) calc(100% / 12);
+  box-shadow:inset -1px -1px #becddd22}
+.daw .dw-pad-field>*{position:absolute;pointer-events:none}
+.daw .dw-pad-field[data-grid="No grid"],.daw .dw-pad-field[data-grid="Flat"]{background-image:none}
+.daw .dw-pad-field[data-grid="Simpler grid"]{background-size:25% 25%}
+.daw .dw-pad-field>em{font-size:26px;bottom:4%;left:4%;color:#ffffff38;text-transform:uppercase;font-weight:750;letter-spacing:-1.2px}
+.daw .dw-pad-field>svg{width:100%;height:100%;stroke:#cbe2f930;fill:none}
+.daw .dw-pad-goal,.daw .dw-pad-head,.daw .dw-pad-head i{position:absolute;border-radius:50%;transform:translate(-50%,-50%);width:10px;height:10px;background:#f4f7ffc4}
+.daw .dw-pad-goal{width:9px;height:9px;background:#ffffff75;border:1px solid #ffffff9e}
+.daw .dw-pad-head{width:36px;height:36px;border:3px solid #fff7;background:none}
+.daw .dw-pad-head::before,.daw .dw-pad-head::after{content:"";position:absolute;background:#ffffff69;left:50%;top:-1200px;height:2400px;width:1px}
+.daw .dw-pad-head::after{top:50%;left:-1600px;width:3200px;height:1px}
+.daw .dw-pad-head i{top:50%;left:50%}
+.daw .xyz .dw-pad-head{width:calc(12px + var(--depth) * 24px);height:calc(12px + var(--depth) * 24px);border:2px solid #ffcf6a}
+.daw .xyz .dw-pad-head::before,.daw .xyz .dw-pad-head::after{display:none}
+.daw .xyz .dw-pad-head i{background:#ffcf6a;width:7px;height:7px}
+.daw .xyz .dw-pad-field{background:
+ linear-gradient(45deg,#0f263b46,transparent 64%),
+ repeating-conic-gradient(#d2eaff09 0 25%,#1926360c 0 50%) 0 0/40% 50%,
+ linear-gradient(hsl(calc(1.41 * var(--tint)) 14% 49%),hsl(calc(1.41 * var(--tint)) 20% 32%))}
+.daw .dw-pad-levels,.daw .dw-pad-levels>div,.daw .dw-pad-links,.daw .dw-pad-tabs,.daw .dw-pad-strip,.daw .dw-pad-joy>div,
+.daw .dw-pad-ranges,.daw .dw-pad-color,.daw .dw-pad-range{display:flex;align-items:center;gap:5px}
+.daw .dw-pad-levels{margin:2px 6px 4px;gap:10px}
+.daw .dw-pad-levels>div{color:#ffdc52;font-size:10px;flex:1}
+.daw .dw-pad-levels>div:nth-child(2){color:#ccff7b}
+.daw .dw-pad-levels>div:nth-child(3){color:#cce3f1}
+.daw .dw-pad-levels i,.daw .dw-pad-range input{border-radius:2px;box-shadow:var(--dw-groove);flex:1;min-width:0;height:8px;
+ background:linear-gradient(90deg,currentColor var(--level,50%),#253744 var(--level,50%))}
+.daw .dw-pad-links{flex:none;gap:3px;flex-wrap:wrap}
+.daw .dw-pad-links>span{flex:1}
+.daw .dw-pad .dw-pad-links button,.daw .dw-pad .dw-pad-joy button:not(.dw-light){
+  min-width:24px;height:22px;background:linear-gradient(#4f5e68,#45525b);color:#e0e8eb;border-radius:3px;
+  display:inline-flex;gap:3px;padding:0 5px;box-shadow:0 1px 2px #19232977,inset 0 1px #c7deed29}
+.daw .dw-pad .dw-pad-links button:hover,.daw .dw-pad .dw-pad-joy button:not(.dw-light):hover{filter:brightness(1.2)}
+.daw .dw-pad .dw-pad-links button[aria-pressed=true]{background:#26333a;box-shadow:var(--dw-groove);color:#ffd96e}
+.daw .dw-pad .dw-pad-links button.linked{background:#375049;color:#c9f996}
+.daw .dw-pad-tabs{gap:1px;flex:1}
+.daw .dw-pad-tabs>button{flex:1}
+.daw .dw-pad .dw-pad-links select{height:22px;width:110px}
+.daw .dw-pad-strip{background:linear-gradient(90deg,#536061,#7e8a88,#536061);border-radius:2px;box-shadow:var(--dw-lip);flex:none;justify-content:space-evenly;padding:7px 4px 5px}
+.daw .dw-pad-strip.dark{background:linear-gradient(90deg,#343e43,#465152,#343e43)}
+.daw .dw-pad-knob,.daw .dw-pad-brand,.daw .dw-pad-joy{align-items:center;display:flex;flex-direction:column;gap:4px;text-transform:uppercase;font-size:10px;color:#f7fdff;min-width:48px}
+.daw .dw-pad-joy>div{gap:4px}
+.daw .dw-pad .dw-pad-joy select{max-width:58px;height:21px}
+.daw .dw-pad-brand{font-size:14px}
+.daw .dw-pad-knob .dw-knob{background:radial-gradient(ellipse at 30% 30%,white 40%,#c2cacf);box-shadow:0 0 0 1px #2229,0 2px 4px #0f171aa1}
+.daw .dw-pad-knob .dw-knob>span::before{background:#b32729;width:2px;height:44%;margin-top:1px}
+.daw .dark .dw-pad-knob .dw-knob{background:linear-gradient(85deg,#aab0b2,#fcfdfd 47%,#afb6bc)}
+.daw .dw-pad-knob>div{position:relative;background:#2e393d;border-radius:4px}
+.daw .dw-pad-knob>div>.dw-knob{opacity:0}
+.daw .dw-pad-knob>div:focus-within{outline:1px solid #ffc362}
+.daw .dw-pad-knob svg{position:absolute;width:100%;height:100%;top:0;left:0;pointer-events:none;stroke:#bdedb8;stroke-width:2px;fill:none}
+.daw .dw-pad-ranges{padding:7px 5px;gap:12px;min-height:34px;border-top:1px solid #2b3941}
+.daw .dw-pad-range{flex:1;min-width:0;white-space:nowrap;font-size:10px;text-transform:uppercase}
+.daw .dw-pad-range input{appearance:none;-webkit-appearance:none;cursor:ew-resize;width:0;margin:0;padding:0;color:#d7e7ec;height:10px}
+.daw .dw-pad-range input::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:2px;height:10px;background:#fff}
+.daw .dw-pad-color{min-width:67px;text-transform:uppercase;font-size:10px}
+.daw .xyz .dw-wave-map{background:#445965;border-radius:2px;color:#d3e6ee;min-height:194px}
+.daw .xyz .dw-wave-grid{background-color:#445965}
+.daw .xyz .dw-wave-tools span,.daw .xyz .dw-wave-tools output:last-child{display:none}
+.daw .xyz .dw-wave-tools{gap:4px}
+
+.daw .dw-pad .dw-pad-exit{align-self:flex-end;min-height:26px;padding:3px 10px;border-radius:3px;background:#35404a;color:#b8c8d3}
+.daw .dw-pad.square .dw-pad-screen{container-type:size}
+.daw .dw-pad.square .dw-pad-field{flex:none;align-self:center;margin:auto;width:min(100cqw - 4px,100cqh - 24px);aspect-ratio:1}

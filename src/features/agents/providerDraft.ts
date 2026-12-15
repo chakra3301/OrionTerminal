@@ -13,6 +13,7 @@ export type ProviderPreset = {
 
 export const OPENAI_GPT_MODELS = [
   { id: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
+  { id: "gpt-6.3-astra", label: "GPT-6.3 Astra" },
   { id: "gpt-6.2-astra", label: "GPT-6.2 Astra" },
   { id: "gpt-6.1-terra", label: "GPT-6.1 Terra" },
   { id: "gpt-6.1-sol", label: "GPT-6.1 Sol" },
@@ -96,7 +97,10 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     kind: "openai_compat",
     baseUrl: "https://openrouter.ai/api/v1",
     exampleModel: "openai/gpt-6.2-sol",
-    modelIds: ["openai/gpt-6.2-sol", "openai/gpt-6.2-astra", "anthropic/claude-fable-5.2", "google/gemini-4-hydrogen"],
+    modelIds: [
+      "openai/gpt-6.2-sol", "openai/gpt-6.3-astra", "openai/gpt-6.2-astra",
+      "anthropic/claude-fable-5.2", "google/gemini-4-hydrogen", "google/gemini-4-neon",
+    ],
   },
   {
     label: "Ollama (local)",

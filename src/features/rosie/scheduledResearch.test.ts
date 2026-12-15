@@ -100,6 +100,24 @@ describe("scheduled Archives research", () => {
     expect(await listScheduledResearch("other")).toEqual([]);
   });
 
+  it("retains an exhausted scheduled workflow as partial after restart without another launch", async () => {
+    const { PartialRun } = await import("@/features/agents/workflowBudget");
+    const code = { kind: "orion", task: { id: "code", target: { projectId: "project" } } };
+    fixture.prepareWork.mockResolvedValueOnce(code);
+    await scheduleResearch("code", "rosie", "Edit project", initialTime, { kind: "orion", request: { project: "Project", brief: "Edit project" } });
+    fixture.runWork.mockImplementationOnce(async (_id, _chatId, _work, _signal, _check, save) => {
+      await save({ ...code, task: { ...code.task, state: "partial" }, report: "Review saved files" });
+      throw new PartialRun("Review saved files");
+    });
+    const stop = start();
+    await vi.advanceTimersByTimeAsync(0);
+    stop();
+    start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await read()).toMatchObject({ state: "partial", answer: "Review saved files" });
+    expect(fixture.runWork).toHaveBeenCalledOnce();
+  });
+
   it("runs independent apps concurrently but serializes edits to the same project", async () => {
     const code = { kind: "orion", task: { target: { projectId: "code-project" } } };
     const fx = { kind: "fx", task: { target: { projectId: "fx-project" } } };

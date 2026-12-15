@@ -1,3 +1,7 @@
+pub(crate) mod workflow;
+mod context_bytes;
+mod final_report;
+mod failure_guard;
 pub mod gemini;
 pub(crate) mod catalog;
 pub(crate) mod journal;
@@ -19,8 +23,10 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 use tokio::sync::Notify;
 
+use failure_guard::FailureGuard;
 use journal::{Journal, Step};
-use provider::{ChatRequest, Msg, StreamItem, TokenUsage};
+use provider::{Msg, StreamItem, TokenUsage};
+use workflow::{Budget, Workflow};
 
 const MAX_ROUNDS: usize = 24;
 
@@ -209,24 +215,28 @@ struct Request {
     ui_run_id: Option<String>,
     config: policy::RuntimeConfig,
     tools: Vec<tools::ToolDef>,
+    workflow: Option<Workflow>,
 }
 
 impl Request {
     fn load(
         app: &AppHandle, provider_id: String, model: String, system: String,
-        ui_run_id: Option<String>, allowed_tools: &[String],
+        ui_run_id: Option<String>, allowed_tools: &[String], workflow: Option<Workflow>,
     ) -> Result<Self, String> {
         crate::ui_bridge::validate_run_id(ui_run_id.as_deref())?;
         let config = policy::load(app, &provider_id, &model)?;
         let tools = tools::filter_tools(allowed_tools);
-        Ok(Self { provider_id, model, system, ui_run_id, config, tools })
+        Ok(Self { provider_id, model, system, ui_run_id, config, tools, workflow })
     }
 
     fn binding(&self, preamble: &str) -> String {
-        let identity = serde_json::json!([
+        let mut identity = serde_json::json!([
             &self.provider_id, &self.model, &self.config.kind, &self.config.endpoint,
             &self.config.key_ref, &self.system, preamble, &self.tools,
         ]);
+        if let Some(workflow) = &self.workflow {
+            identity = serde_json::json!([identity, workflow]);
+        }
         format!("{:x}", Sha256::digest(identity.to_string().as_bytes()))
     }
 }
@@ -243,14 +253,15 @@ pub async fn runtime_send(
     ui_run_id: Option<String>,
     checkpoint_turn_id: Option<String>,
     recovery_preamble: Option<String>,
+    workflow: Option<Workflow>,
 ) -> Result<(), String> {
-    let request = Request::load(&app, provider_id, model, system, ui_run_id, &allowed_tools)?;
+    let request = Request::load(&app, provider_id, model, system, ui_run_id, &allowed_tools, workflow)?;
     let run = RunGuard::start(&chat_id)?;
     let journal = checkpoint_turn_id.map(|turn| {
         let binding = recovery_preamble.as_deref().map(|preamble| request.binding(preamble));
         Journal::open(&app, &chat_id, turn, binding)
     }).transpose()?;
-    drive(app, chat_id, request, run, journal, Step::Model { round: 0 }, history, String::new()).await
+    drive(app, chat_id, request, run, journal, Step::Model { round: 0 }, history, String::new(), FailureGuard::default()).await
 }
 
 #[tauri::command]
@@ -264,11 +275,12 @@ pub async fn runtime_send_reviewed(
     allowed_tools: Vec<String>,
     ui_run_id: Option<String>,
     reviewed_provider_identity: String,
+    workflow: Option<Workflow>,
 ) -> Result<(), String> {
-    let request = Request::load(&app, provider_id, model, system, ui_run_id, &allowed_tools)?;
+    let request = Request::load(&app, provider_id, model, system, ui_run_id, &allowed_tools, workflow)?;
     policy::verify_reviewed_identity(&request.config, &request.provider_id, &request.model, &reviewed_provider_identity, &allowed_tools)?;
     let run = RunGuard::start(&chat_id)?;
-    drive(app, chat_id, request, run, None, Step::Model { round: 0 }, history, String::new()).await
+    drive(app, chat_id, request, run, None, Step::Model { round: 0 }, history, String::new(), FailureGuard::default()).await
 }
 
 #[tauri::command]
@@ -284,31 +296,43 @@ pub async fn runtime_resume(
     allowed_tools: Vec<String>,
     ui_run_id: Option<String>,
     recovery_preamble: String,
+    workflow: Option<Workflow>,
 ) -> Result<(), String> {
-    let request = Request::load(&app, provider_id, model, system, ui_run_id, &allowed_tools)?;
+    let request = Request::load(&app, provider_id, model, system, ui_run_id, &allowed_tools, workflow)?;
     let run = RunGuard::start(&chat_id)?;
     let journal = Journal::connect(&app, &chat_id, turn_id, Some(request.binding(&recovery_preamble)))?;
     let saved = journal.resume(project_id.as_deref(), project_root.as_deref())?;
-    drive(app, chat_id, request, run, Some(journal), saved.step, saved.history, saved.answer).await
+    drive(app, chat_id, request, run, Some(journal), saved.step, saved.history, saved.answer, saved.guard).await
 }
 
 async fn drive(
     app: AppHandle, chat_id: String, request: Request, run: RunGuard, journal: Option<Journal>,
-    step: Step, mut working: Vec<Msg>, mut answer: String,
+    step: Step, mut working: Vec<Msg>, mut answer: String, mut guard: FailureGuard,
 ) -> Result<(), String> {
-    let Request { provider_id, model, system, ui_run_id, config, tools } = request;
+    let Request { provider_id, model, system, ui_run_id, config, tools, workflow } = request;
     let cancel = run.signal.clone();
     let receipt_id = journal.as_ref().map(|journal| journal.turn_id().to_owned());
     let journal = journal.map(Mutex::new);
-    let save = |step, history: &[Msg], answer: &str, finished_tool| -> Result<(), String> {
-        if let Some(journal) = &journal { journal.lock().save_step(step, history, answer, finished_tool)?; }
-        Ok(())
+    let save = |step, history: &[Msg], answer: &str, finished_tool, guard: &FailureGuard| -> Result<Option<usize>, String> {
+        if let Some(journal) = &journal { return journal.lock().save_progress(step, history, answer, finished_tool, guard); }
+        Ok(None)
     };
     let mut usage = ReportedUsage::default();
+    let mut partial = None;
+    let mut handoff = None;
     let run_id = receipt_id.clone().or_else(|| ui_run_id.clone()).unwrap_or_else(|| ulid::Ulid::new().to_string());
     // Authentication can fail or be interrupted before making the first request.
     let outcome: Result<(), String> = async {
-        save(step, &working, &answer, false)?;
+        save(step, &working, &answer, false, &guard)?;
+        let budget = Budget::open(&app, workflow)?;
+        if guard.stopped() && matches!(step, Step::Model { .. }) {
+            partial = Some(failure_guard::STOP);
+            return Ok(());
+        }
+        if budget.remaining()? == Some(0) && matches!(step, Step::Model { .. }) {
+            partial = Some(workflow::EXHAUSTED);
+            return Ok(());
+        }
         let provider_kind = config.kind.as_str();
         let key = provider_credential(provider_kind, &config.key_ref).await?;
         let prov = provider::for_endpoint(provider_kind, &config.endpoint);
@@ -333,43 +357,61 @@ async fn drive(
                     emit_assistant_round(&app, &chat_id, &msg_id, tool_use_blocks(&working[batch].content, &calls));
                     for (call, result) in calls.iter().zip(&working[batch + 1..]) {
                         let display = crate::fx_tool_output::decode(&call.name, &result.content);
-                        emit_event(&app, &chat_id, tool_result_event(&msg_id, &call.id, &display.text, result.content.starts_with("error: ") || display.is_error));
+                        emit_event(&app, &chat_id, tool_result_event(&msg_id, &call.id, &display.text, result.content.starts_with("error: ") || display.is_error || failure_guard::failed_check(&call.name, &result.content).is_some()));
                     }
                     break 'step (calls, next);
                 }
-                let steering = if round > 0 {
+                let remaining = budget.remaining()?;
+                let wrap = final_report::reason(round, remaining, !tools.is_empty());
+                if remaining == Some(0) {
+                    partial = wrap;
+                    return Ok(());
+                }
+                let steering = if round > 0 || wrap.is_some() {
                     let mut inbox = cancel.steering.lock();
                     let steering = inbox.as_mut().map(std::mem::take).unwrap_or_default();
-                    if round + 1 == MAX_ROUNDS { *inbox = None; }
+                    if wrap.is_some() { *inbox = None; }
                     steering
                 } else {
                     Vec::new()
                 };
+                if !steering.is_empty() { guard.reset(); }
                 working.extend(steering.iter().cloned().map(|content| Msg {
                     role: "user".into(), content, tool_calls: None, tool_call_id: None, name: None,
                     response_output: Vec::new(),
                 }));
-                save(Step::Model { round }, &working, &answer, false)?;
+                let snapshot = save(Step::Model { round }, &working, &answer, false, &guard)?;
                 for text in steering {
                     emit_event(&app, &chat_id, serde_json::json!({ "type": "steering", "text": text }));
                 }
-                let req = ChatRequest {
-                    model: model.clone(),
-                    system: system.clone(),
-                    messages: working.clone(),
-                    tools: tools.clone(),
-                };
+                let req = final_report::request(&model, &system, &working, &tools, wrap);
                 let body = prov.body(&req);
                 let mut response_output = Vec::new();
 
-                let mut rb = client.post(url).json(&body);
+                let encoded = serde_json::to_vec(&body).map_err(|_| "Could not encode model request")?;
+                let measurement = context_bytes::measure(&body, encoded.len(), round, snapshot);
+                drop(body);
+                drop(req);
+                let mut rb = client.post(url).body(encoded);
                 for (k, v) in prov.headers(&key) {
                     rb = rb.header(k, v);
                 }
+                let wire = rb.build().map_err(|e| e.without_url().to_string())?;
+                let dispatch = budget.dispatch(|available| {
+                    if !run.active() { return Err("Cancelled before dispatch".into()); }
+                    if available != remaining { return Err("The workflow allowance changed. Reopen the saved step.".into()); }
+                    Ok(client.execute(wire))
+                });
+                if !run.active() { break 'rounds; }
+                let response = dispatch?;
+                partial = wrap;
+                emit_event(&app, &chat_id, serde_json::json!({
+                    "type":"usage", "usage_run_id":ui_run_id, "context_bytes":measurement,
+                }));
                 let response = tokio::select! {
                     biased;
                     _ = cancel.notify.notified() => { break 'rounds; }
-                    response = rb.send() => response,
+                    response = response => response,
                 };
                 let resp = match response {
                     Ok(r) => r,
@@ -417,6 +459,7 @@ async fn drive(
                                             match item {
                                                 StreamItem::TextDelta(t) => {
                                                     acc.push_str(&t);
+                                                    if wrap.is_some() { continue; }
                                                     emit_assistant_round(
                                                         &app, &chat_id, &msg_id,
                                                         serde_json::json!([{ "type": "text", "text": acc }]),
@@ -464,6 +507,20 @@ async fn drive(
                     return Err("The provider stream ended before the response was complete".into());
                 }
 
+                if wrap.is_some() {
+                    if acc_tools.is_empty() {
+                        handoff = Some(acc);
+                    } else {
+                        let calls = acc_tools.finish();
+                        emit_assistant_round(&app, &chat_id, &msg_id, tool_use_blocks("", &calls));
+                        for call in calls {
+                            let skipped = failure_guard::ToolReply::skipped(&call, final_report::NO_TOOLS);
+                            emit_event(&app, &chat_id, tool_result_event(&msg_id, &call.id, &skipped.message.content, true));
+                            working.push(skipped.message);
+                        }
+                    }
+                    return Ok(());
+                }
                 if !acc.trim().is_empty() {
                     answer.clone_from(&acc);
                 }
@@ -471,7 +528,7 @@ async fn drive(
                     let mut inbox = cancel.steering.lock();
                     if round + 1 < MAX_ROUNDS && inbox.as_ref().is_some_and(|items| !items.is_empty()) {
                         working.push(Msg { role: "assistant".into(), content: acc, tool_calls: None, tool_call_id: None, name: None, response_output });
-                        save(Step::Model { round: round + 1 }, &working, &answer, false)?;
+                        save(Step::Model { round: round + 1 }, &working, &answer, false, &guard)?;
                         continue 'rounds;
                     }
                     *inbox = None;
@@ -488,7 +545,7 @@ async fn drive(
                     response_output,
                 });
 
-                save(Step::Tools { round, next: 0 }, &working, &answer, false)?;
+                save(Step::Tools { round, next: 0 }, &working, &answer, false, &guard)?;
                 emit_assistant_round(&app, &chat_id, &msg_id, tool_use_blocks(&acc, &calls));
                 (calls, 0)
             };
@@ -496,72 +553,54 @@ async fn drive(
             for (index, c) in calls.iter().enumerate().skip(start) {
                 if !run.active() { break 'rounds; }
                 let next = Step::after_tool(round, index, calls.len());
-                if cancel.steering.lock().as_ref().is_some_and(|items| !items.is_empty()) {
-                    let content = "Skipped after the user updated the instructions.";
-                    working.push(Msg {
-                        role: "tool".into(), content: content.into(), tool_calls: None,
-                        tool_call_id: Some(c.id.clone()), name: Some(c.name.clone()),
-                        response_output: Vec::new(),
-                    });
-                    save(next, &working, &answer, false)?;
-                    emit_event(&app, &chat_id, tool_result_event(&msg_id, &c.id, content, true));
-                    continue;
-                }
-                let project_root = if let Some(journal) = &journal {
-                    let journal = journal.lock();
-                    journal.before_tool(&c.name)?;
-                    journal.project_root().map(str::to_owned)
-                } else {
-                    None
-                };
-                let call = c.clone();
-                let granted = tools.clone();
-                let snapshot = config.clone();
-                let (tool_app, tool_provider, tool_model) = (app.clone(), provider_id.clone(), model.clone());
-                let signal = cancel.clone();
-                let tool_ui_run = ui_run_id.clone();
-                let dispatched = tokio::task::spawn_blocking(move || {
-                    if signal.cancelled.load(Ordering::Acquire) { return Err("Turn cancelled".into()); }
-                    if policy::load(&tool_app, &tool_provider, &tool_model)? != snapshot {
-                        return Err("Provider configuration changed; tool execution denied".into());
-                    }
-                    crate::ui_bridge::with_sync_run(tool_ui_run, || {
-                        crate::mcp_server::with_project_root(project_root, || {
-                            policy::dispatch_authorized(&call, &granted, crate::mcp_server::dispatch_tool)
+                let steering = cancel.steering.lock().as_ref().is_some_and(|items| !items.is_empty());
+                let project = journal.as_ref().and_then(|j| j.lock().project_root().map(str::to_owned));
+                // A delegated task has its own bound root even when another project is open.
+                // Use it for retry fingerprints only. Its tools still go through the UI bridge.
+                let delegated = c.name.starts_with("orion_code_").then(|| crate::rosie_code::active_root(&chat_id)).flatten();
+                let result = guard.execute(c, &tools, delegated.as_deref().or(project.as_deref()), steering, |args| async {
+                    if let Some(journal) = &journal { journal.lock().before_tool(&c.name)?; }
+                    let name = c.name.clone();
+                    let snapshot = config.clone();
+                    let (tool_app, tool_provider, tool_model) = (app.clone(), provider_id.clone(), model.clone());
+                    let signal = cancel.clone();
+                    let tool_ui_run = ui_run_id.clone();
+                    let project_root = project.clone();
+                    tokio::task::spawn_blocking(move || {
+                        if signal.cancelled.load(Ordering::Acquire) { return Err("Turn cancelled".into()); }
+                        if policy::load(&tool_app, &tool_provider, &tool_model)? != snapshot {
+                            return Err("Provider configuration changed; tool execution denied".into());
+                        }
+                        crate::ui_bridge::with_sync_run(tool_ui_run, || {
+                            crate::mcp_server::with_project_root(project_root, || {
+                                crate::mcp_server::dispatch_tool(&name, &args)
+                            })
                         })
-                    })
-                })
-                .await
-                .map_err(|error| format!("The tool stopped without a recorded outcome: {error}"))?;
-
-                if journal.is_some() && dispatched.as_ref().is_err_and(|error| matches!(error.as_str(),
-                    "The canvas edit could not be confirmed on disk." | "The FX tool outcome could not be confirmed on disk." |
-                    "ui action timed out (is the target app open?)")) {
-                    return Err("The tool stopped without a confirmed outcome. Review the workspace before continuing.".into());
-                }
-                let (content, is_error) = match dispatched {
-                    Ok(text) => (text, false),
-                    Err(msg) => (format!("error: {}", msg), true),
-                };
-                let display = crate::fx_tool_output::decode(&c.name, &content);
-                let event = tool_result_event(&msg_id, &c.id, &display.text, is_error || display.is_error);
-                working.push(Msg {
-                    role: "tool".into(),
-                    content,
-                    tool_calls: None,
-                    tool_call_id: Some(c.id.clone()),
-                    name: Some(c.name.clone()),
-                    response_output: Vec::new(),
-                });
-                save(next, &working, &answer, true)?;
+                    }).await.map_err(|error| format!("The tool stopped without a recorded outcome: {error}"))
+                }).await?;
+                let display = crate::fx_tool_output::decode(&c.name, &result.message.content);
+                let event = tool_result_event(&msg_id, &c.id, &display.text, result.failed || display.is_error);
+                working.push(result.message);
+                save(next, &working, &answer, result.dispatched, &guard)?;
                 emit_event(&app, &chat_id, event);
             }
+            if guard.stopped() && !cancel.steering.lock().as_ref().is_some_and(|items| !items.is_empty()) {
+                partial = Some(failure_guard::STOP);
+                return Ok(());
+            }
         }
-        if run.active() { Err("The agent reached its tool round limit. Review progress and continue in chat.".into()) } else { Ok(()) }
+        partial = Some(final_report::ROUND_LIMIT);
+        Ok(())
     }.await;
     let stopped = !run.active();
+    // A failed reporting stream must not turn completed edits into a retryable job.
+    let outcome = if let Some(reason) = partial.filter(|_| !stopped) {
+        let why = if outcome.is_err() { format!("{reason} The final provider report was unavailable.") } else { reason.to_owned() };
+        answer = final_report::partial(&working, &why, handoff.as_deref());
+        Ok(())
+    } else { outcome };
     let state = if stopped { "cancelled" } else if outcome.is_err() { "failed" } else { "completed" };
-    let checkpoint = journal.as_ref().map(|journal| journal.lock().finish(state, &answer)).transpose();
+    let checkpoint = journal.as_ref().map(|journal| journal.lock().finish_outcome(state, &answer, partial.is_some() && !stopped)).transpose();
     drop(journal);
     drop(run);
     if let Err(error) = outcome.and(checkpoint.map(|_| ())) {
@@ -573,6 +612,10 @@ async fn drive(
         return Ok(());
     }
 
+    if partial.is_some() {
+        emit_assistant_round(&app, &chat_id, &format!("rt-{run_id}-report"),
+            serde_json::json!([{ "type":"text", "text":answer }]));
+    }
     let totals = usage.totals();
     let cost = if usage.seen {
         pricing::estimate_cost(&config.kind, &model, totals.input_tokens, totals.output_tokens)
@@ -588,7 +631,8 @@ async fn drive(
             "usage_run_id": ui_run_id,
             "usage": usage.seen.then_some(totals),
             "checkpoint_turn_id": receipt_id,
-            "saved_answer": receipt_id.as_ref().map(|_| &answer),
+            "partial": partial.is_some(),
+            "saved_answer": (receipt_id.is_some() || partial.is_some()).then_some(&answer),
             "session_id": serde_json::Value::Null
         }),
     );

@@ -208,31 +208,50 @@ export async function autoCodebaseContext(
   projectId: string,
   projectRoot: string,
   k = 3,
+  isCurrent: () => boolean = () => true,
 ): Promise<ResolvedContext[]> {
   if (query.trim().length < 12) return [];
-  const { searchCodebase } = await import("./codebaseIndexer");
+  const [{ searchCodebase, scheduleCodeFileReindex }, { hashText }] = await Promise.all([
+    import("./codebaseIndexer"),
+    import("@/lib/embeddings"),
+  ]);
+  if (!isCurrent()) return [];
   const hits = (await searchCodebase(query, projectId, k)).filter(
     (h) => h.score >= 0.32,
   );
   const out: ResolvedContext[] = [];
+  // Line numbers belong to the revision that produced the vector. Reuse a
+  // single disk snapshot for all hits in this request, even during a save.
+  const files = new Map<string, { hash: string; lines: string[] } | null>();
   for (const h of hits) {
-    try {
-      const content = await ipc.readFile(`${projectRoot}/${h.path}`);
-      const slice = content
-        .split("\n")
-        .slice(h.startLine - 1, h.endLine)
-        .join("\n");
-      out.push({
-        id: ulid(),
-        kind: "code",
-        label: `${h.path}:${h.startLine}-${h.endLine}`,
-        detail: `${projectRoot}/${h.path}`,
-        content: slice,
-        truncated: false,
-      });
-    } catch {
-      /* file vanished since indexing — skip */
+    if (!isCurrent()) return [];
+    if (h.path.includes("\\") || h.path.split("/").some(part => !part || part === "." || part === "..")) continue;
+    const path = `${projectRoot.replace(/\/+$/, "")}/${h.path}`;
+    if (!files.has(path)) {
+      try {
+        const text = await ipc.readFile(path);
+        files.set(path, { hash: await hashText(text), lines: text.split("\n") });
+      } catch {
+        files.set(path, null);
+      }
     }
+    if (!isCurrent()) return [];
+    const file = files.get(path);
+    if (!file) continue;
+    if (file.hash !== h.hash) {
+      scheduleCodeFileReindex(path, { projectId, root: projectRoot });
+      continue;
+    }
+    if (!Number.isSafeInteger(h.startLine) || !Number.isSafeInteger(h.endLine)
+      || h.startLine < 1 || h.endLine < h.startLine || h.endLine > file.lines.length) continue;
+    out.push({
+      id: ulid(),
+      kind: "code",
+      label: `${h.path}:${h.startLine}-${h.endLine}`,
+      detail: path,
+      content: file.lines.slice(h.startLine - 1, h.endLine).join("\n"),
+      truncated: false,
+    });
   }
   return out;
 }

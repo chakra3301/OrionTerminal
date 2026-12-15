@@ -96,18 +96,18 @@ pub(super) fn verify_reviewed_identity(config: &RuntimeConfig, provider_id: &str
     Ok(())
 }
 
-pub(super) fn dispatch_authorized(
+pub(super) fn authorized_args(
     call: &ToolCall,
     granted: &[ToolDef],
-    dispatch: impl FnOnce(&str, &Value) -> Result<String, String>,
-) -> Result<String, String> {
+) -> Result<Value, (super::failure_guard::Category, &'static str)> {
+    use super::failure_guard::Category::{Arguments, Denied};
     if !granted.iter().any(|t| t.name == call.name) {
-        return Err("Tool is not authorized for this turn".into());
+        return Err((Denied, "Tool is not authorized for this turn"));
     }
-    if call.arguments.len() > 524_288 { return Err("Tool arguments exceed the size limit".into()); }
-    let args: Value = serde_json::from_str(&call.arguments).map_err(|_| "Tool arguments must be valid JSON")?;
-    if !args.is_object() { return Err("Tool arguments must be a JSON object".into()); }
-    dispatch(&call.name, &args)
+    if call.arguments.len() > 524_288 { return Err((Arguments, "Tool arguments exceed the size limit")); }
+    let args: Value = serde_json::from_str(&call.arguments).map_err(|_| (Arguments, "Tool arguments must be valid JSON"))?;
+    if !args.is_object() { return Err((Arguments, "Tool arguments must be a JSON object")); }
+    Ok(args)
 }
 
 #[cfg(test)]
@@ -183,10 +183,10 @@ mod tests {
         let tool = ToolDef { name: "orion_read_file".into(), description: String::new(), parameters: serde_json::json!({}) };
         for (name, arguments) in [("orion_write_file", "{}"), ("mcp__orion", "{}"), ("orion_read_file", "[]"), ("orion_read_file", "not-json")] {
             let call = ToolCall { id: "test".into(), name: name.into(), arguments: arguments.into(), gemini: None };
-            assert!(dispatch_authorized(&call, &[tool.clone()], |_, _| panic!("unauthorized dispatch")).is_err());
+            assert!(authorized_args(&call, &[tool.clone()]).is_err());
         }
         let call = ToolCall { id: "test".into(), name: "orion_read_file".into(), arguments: "{}".into(), gemini: None };
-        assert!(dispatch_authorized(&call, &[], |_, _| panic!("tool-less dispatch")).is_err());
-        assert_eq!(dispatch_authorized(&call, &[tool], |name, _| Ok(name.into())).unwrap(), "orion_read_file");
+        assert!(authorized_args(&call, &[]).is_err());
+        assert_eq!(authorized_args(&call, &[tool]).unwrap(), serde_json::json!({}));
     }
 }

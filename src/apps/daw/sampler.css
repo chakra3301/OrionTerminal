@@ -1,0 +1,64 @@
+.daw .dw-sampler-body .dw-sample-display { flex-basis: 78px; }
+.daw .dw-sampler-body:has(> .dw-osc) { padding: 4px; gap: 4px; }
+.daw .dw-keys button.root { background: linear-gradient(#729cbf, #bddfff); box-shadow: inset 0 -3px #5fa6d8; }
+.daw .dw-keys button.root.black { background: linear-gradient(#214069,#4084bf); }
+.daw .dw-keys button.root:active { background: var(--dw-amber); }
+.daw .dw-sp-strip {
+  display: flex; align-items: center; justify-content: space-evenly; gap: 5px; flex: none; min-height: 55px;
+  padding: 5px; background: linear-gradient(#58656f,#526069); border-radius: 4px;
+  box-shadow: var(--dw-lip); font-size: 10px; color: #dfe8ef;
+}
+.daw .dw-sp-strip label, .daw .dw-sp-col { display: flex; align-items: center; flex-direction: column; flex: none; gap: 4px; }
+.daw .dw-sp-strip label { min-width: 36px; }
+.daw .dw-sp-strip .dw-knob { border-width: 2px; }
+.daw .dw-sp-strip select, .daw .dw-sp-strip input {
+  background: #354149; box-shadow: var(--dw-groove); border-radius: 3px; padding: 1px 3px;
+  width: 76px; font-size: 10px; height: 19px; color: #e5ecf2;
+}
+.daw .dw-sp-strip input, .daw .dw-sp-strip output { color: var(--dw-amber); text-align: center; font-variant-numeric: tabular-nums; }
+.daw .dw-sp-strip input { width: 58px; padding: 0; }
+.daw .dw-sp-strip .dw-tool { padding: 0 7px; background-color: #455059; }
+.daw .dw-sp-env { flex: 1 0 83px; padding: 6px; gap: 10px; }
+.daw .dw-sp-col { gap: 3px; }
+.daw .dw-sp-curve {
+  align-self: stretch; flex: 1; min-width: 44px; border-radius: 3px; overflow: hidden; font-size: 9px; color: #aec3cf;
+  display: flex; flex-flow: column; box-shadow: var(--dw-groove); background: #303e47;
+}
+.daw .dw-sp-curve > span { padding: 4px 5px 0; }
+.daw .dw-sp-curve svg {
+  width: 100%; height: 0; flex: 1; stroke: #b8f786; stroke-width: 1.6; fill: none;
+  background: repeating-linear-gradient(to right,#80a1af20 0 1px,transparent 1px 12.5%);
+}
+.daw .dw-sp-curve.lfo svg { stroke: #70d1e5; }
+.daw .dw-sp-curve path { vector-effect: non-scaling-stroke; }
+.daw .dw-sp-text { display: flex; flex: 1; flex-flow: column; gap: 5px; padding: 3px 6px; }
+.daw .dw-sp-text > span { color: #c6d3da; font-size: 10px; line-height: 1.3; }
+.daw .dw-sp-font { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 10.5px; }
+.daw .dw-sp-font > div {
+  width: 100%; position: relative; flex: 1; min-height: 60px; border-radius: 3px; background: #29353f; overflow: hidden;
+}
+.daw .dw-sp-font button {
+  position: absolute; background: #75afcb52; border: 1px solid #202a34; border-top-color: #9bdded;
+}
+.daw .dw-sp-font button:nth-child(even) { background: #83c6aa59; border-top-color: #abe385; }
+.daw .dw-sp-font button:hover { background: #ffbc5598; }
+@container frame (max-width: 415px) {
+  .daw .dw-sp-strip { gap: 2px; padding: 4px; }
+  .daw .dw-sp-strip select { width: 70px; }
+  .daw .dw-sp-strip label { min-width: 31px; }
+  .daw .dw-sp-strip input { width: 52px; }
+  .daw .dw-sp-text { padding: 2px; }
+  .daw .dw-sampler-flags .dw-tool { padding: 0 3px; font-size: 10px; }
+}
+.daw .dw-sp-pre {
+  flex:1;display:flex;flex-flow:column;gap:6px;font-size:10px;color:#dfe8ef;
+}
+.daw .dw-sp-pre .dw-row:first-child .dw-tool:last-child { margin-left:0; }
+.daw .dw-sp-pre .dw-sp-process {
+  display:grid;grid-template-columns:repeat(5,1fr);gap:7px 1px;padding:6px 3px;
+}
+.daw .dw-sp-pre .dw-sp-process label {gap:3px}
+.daw .dw-sp-pre .dw-sp-process output {font-size:9px}
+.daw .dw-sp-pre .dw-sample-display {flex-basis:44px;min-height:40px}
+.daw .dw-sp-pre .dw-sample-display>svg {inset:0;color:#99c3d5}
+.daw .dw-sp-pre select {font-size:10px;color:#e0eef7;background:#35414c;border-radius:3px;padding:2px}

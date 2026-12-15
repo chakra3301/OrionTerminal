@@ -48,7 +48,7 @@ import { ipc } from "@/lib/ipc";
 import { toast } from "@/store/toastStore";
 import { log } from "@/lib/log";
 import { trackXDesignActivity } from "@/apps/xdesign/runtimeActivity";
-import { useAssistantDrag, type AssistantPosition } from "./useAssistantDrag";
+import { useAssistantDrag, type AssistantPosition } from "@/lib/useAssistantDrag";
 import { WindowOcclusionContext } from "@/shell/WindowOcclusionContext";
 
 const VIEWPORTS: { id: ArtifactViewport; icon: typeof Monitor; w: number | null; label: string }[] = [

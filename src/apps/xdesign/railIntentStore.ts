@@ -1,27 +1,12 @@
 import { create } from "zustand";
 
-/** A request the side tool rail / project-start picker can fire at Design
- * Partner without being coupled to its internal React state. "open" just
- * surfaces the rail; the rest arm a tool flow or run a direct action. */
-export type RailIntentMode =
-  | "open"
-  | "generate"
-  | "variations"
-  | "webpage"
-  | "deck"
-  | "motion"
-  | "illustrate"
-  | "image"
-  | "critique"
-  | "applyBrand"
-  | "extractBrand";
+// Project starters provide context for a bare brief. They never lock the composer.
+export type RailIntentMode = "open" | "webpage" | "deck" | "motion" | "image";
 
 type RailIntentState = {
-  /** Bumps on every request so repeated same-mode clicks re-fire the effect. */
   seq: number;
   mode: RailIntentMode | null;
   request: (mode: RailIntentMode) => void;
-  /** Called by the rail once it has handled the pending intent. */
   consume: () => void;
 };
 

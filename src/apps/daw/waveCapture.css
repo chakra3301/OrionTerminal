@@ -1,0 +1,38 @@
+.daw .dw-edison {
+  width: min(630px,calc(100% - 24px));
+  max-height: calc(100% - 20px);
+  overflow: auto;
+  color: #dce3e8;
+  background: #48515a;
+  box-shadow: inset 0 1px #748493,0 10px 40px #10151b99;
+  border: 1px solid #1a232b;
+  border-radius: 5px;
+  color-scheme: dark;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  & header,& footer,& .dw-edison-bar,& .dw-edison-peaks {display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:6px 8px}
+  & header {border-bottom:1px solid #2d3740;background:linear-gradient(#586571,#434d57);height:28px;padding:2px 6px}
+  & header span {color:#c8d2d7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+  & button,& select {display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;font:inherit;color:inherit;
+    height:24px;max-width:100%;padding:0 7px;border-radius:3px;border:1px solid #29333c;box-shadow:inset 0 1px #65727d;background:linear-gradient(#515e69,#3d4853)}
+  & select {background:#303a43;box-shadow:inset 0 1px 3px #191e24}
+  & button:hover {background:#627382}
+  & button:disabled,& select:disabled {opacity:.5}
+  & button[aria-pressed="true"] {background:#27313b;color:#b4e49c;box-shadow:inset 0 1px 3px #1119}
+  & button[aria-label="Record mixer output"] svg {color:#f68a7a}
+  & button[aria-label="Record mixer output"][aria-pressed="true"] {color:#fff;background:#a64e44;opacity:1}
+  & label {display:inline-flex;align-items:center;gap:5px}
+  & input {accent-color:#a8cc94}
+  & output {margin-left:auto;color:#b5e4d6;background:#1c2a31;border:1px solid #10161c;border-radius:4px;font:bold 15px monospace;padding:4px 8px;letter-spacing:.02em}
+  & .dw-edison-signal {position:relative;display:grid;place-items:center;overflow:hidden;margin:0 8px;height:clamp(110px,20vh,175px);border:1px solid #141d25;background-color:#192730;
+    background-image:linear-gradient(#2c3f49 1px,transparent 1px),linear-gradient(90deg,#2c3f49 1px,transparent 1px);background-size:10% 25%}
+  & canvas {position:absolute;width:100%;height:100%;inset:0}
+  & .dw-edison-signal span {position:relative;background:#192730;color:#a8bbc4;padding:6px}
+  & .dw-edison-signal label {position:absolute;top:4px;left:5px;color:#b5e4d6;background:#192730a0;padding:2px}
+  & meter {flex:1;min-width:70px;height:10px}
+  & .dw-edison-peaks {padding-bottom:0;color:#c0d8cc}
+  & footer {border-top:1px solid #333e48;background:#414c55}
+  & footer select {flex:1;min-width:110px}
+  & p {margin:0;background:#303a43;padding:7px 10px;color:#bccbd4}
+  & p[role="alert"] {color:#ffbcac}
+}

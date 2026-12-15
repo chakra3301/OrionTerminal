@@ -1,0 +1,82 @@
+.daw .dw-remote {
+  width:min(750px,97%); height:min(646px,96%); display:flex; flex-direction:column; overflow:hidden;
+  background:#41505a; border:1px solid #202d36; border-radius:5px; box-shadow:0 12px 35px #0d141c8a;
+  color:#e5edf0; font-size:11px; line-height:1.35; container-type:inline-size;
+  & .dw-cap { flex:none; }
+  & :is(button,select,input[name]) { min-width:0; max-width:100%; color:#e3edf1; background:#34434e; border:1px solid #23303a; border-radius:3px; padding:0 7px; height:24px; font:inherit; }
+  & button { box-shadow:inset 0 1px #ffffff1a; display:inline-flex; justify-content:center; align-items:center; gap:4px; white-space:nowrap; }
+  & :is(button,select):hover:enabled { background:#526773; }
+  & button[aria-pressed=true] { color:#ffcb77; background:#263540; box-shadow:inset 0 1px 3px #17202987; }
+  & button:disabled { opacity:.45; }
+  & .dw-cap > button { width:20px; height:20px; padding:0; background:transparent; border:none; box-shadow:none; }
+  & label { display:flex; gap:4px; align-items:center; }
+  & input { accent-color:#a4dfa5; }
+  & .dw-remote-head, & .dw-remote-section, & nav, & form { display:flex; align-items:center; gap:4px; }
+  & .dw-remote-head { flex-wrap:wrap; padding:8px; background:#4e5d67; }
+  & .dw-remote-head > select, & form, & input[name] { flex:1; min-width:78px; }
+  & nav { padding:0 8px; background:#4e5d67; overflow-x:auto; flex:none; scrollbar-width:thin; }
+  & nav button { border-radius:3px 3px 0 0; flex:1 0 auto; border-bottom:none; }
+  & nav button[aria-pressed=true] { background:#2f3d47; color:#b4e8bf; box-shadow:inset 0 2px #a2dfa3; }
+  & main { flex:1; min-height:0; background:#2f3d47; padding:6px 8px; overflow:auto; scrollbar-width:thin; }
+  & p { color:#b8c9d3; margin:3px 2px 7px; line-height:1.5; }
+  & .dw-remote-section { flex-wrap:wrap; padding:2px 0 4px; }
+  & .dw-remote-section > :last-child { margin-left:auto; }
+  & :is(.dw-remote-row,.dw-remote-project) {
+    display:grid; align-items:center; grid-template-columns:minmax(142px,1.65fr) minmax(122px,1.35fr) 118px 42px 72px 25px;
+    min-height:32px; gap:5px; padding:2px 5px; border-bottom:1px solid #29343d; background:#455560;
+    &:nth-child(even){background:#3b4a54;}
+    & > span, & > b, & span b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    & > span:first-child { display:flex; align-items:center; gap:5px; }
+    & span i { display:grid; place-items:center; height:21px; flex:0 0 22px; color:#ecf2f3; background:var(--track,#34414b); font-style:normal; border-radius:2px; }
+    & span.shadow { color:#ffcd80; }
+    & small { color:#becbd2; font-size:10px; }
+    & button, & select { height:22px; padding:0 3px; }
+    &.scanning { background:#645743; box-shadow:inset 2px 0 #ffc472; }
+    &.scanning button[aria-pressed=true] { color:#ffe5a4; }
+  }
+  & .dw-remote-level { height:5px; border-radius:1px; overflow:hidden; background:#293640; }
+  & .dw-remote-level i { display:block; height:100%; background:#a7dcab; }
+  & .dw-remote-project { grid-template-columns:1fr 130px 28px; }
+  & footer { padding:6px 8px 8px; border-top:1px solid #202c34; }
+  & footer small { display:block; font-size:10px; color:#d6e4ea; }
+  & output { display:flex; align-items:center; gap:5px; background:#263642; color:#a3daaa; padding:3px 7px; margin-right:6px; font-variant-numeric:tabular-nums; }
+  & footer button { color:#b9e9c4; min-width:72px; }
+  @container (max-width:590px) {
+    & nav { gap:2px; padding:0 4px; }
+    & nav button { padding:0 4px; font-size:10px; }
+    & nav button svg { display:none; }
+    & .dw-remote-row { grid-template-columns:minmax(122px,1fr) minmax(98px,1fr) 82px 56px 22px; font-size:10.5px; gap:3px; }
+    & .dw-remote-level { display:none; }
+  }
+  @container (max-width:425px) {
+    & nav { flex-wrap:wrap; }
+    & .dw-remote-row { grid-template-columns:1fr minmax(80px,.9fr) 56px 22px; }
+    & .dw-remote-row :is(small,select) { grid-row:2; grid-column:1/3; }
+    & .dw-remote-row small { display:none; }
+  }
+}
+.daw .dw-clock-readout {
+  color:#b6c7d1; margin:8px 0; padding:8px; border-radius:3px; border:1px solid #1c2830; background:#26343e;
+  font-variant-numeric:tabular-nums;
+  & > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; align-items:center; }
+  & b { color:#bfe5ce; padding-left:4px; }
+  & > svg { margin:7px 0; width:100%; height:118px; display:block; border:1px solid #18252e; background:#1f2c34; }
+  & small { display:block; margin-top:5px; color:#a4b8c4; font-size:10px; }
+}
+.daw .dw-layout-transfer {
+  & summary { color:#c8d9e0; padding:7px 0; cursor:pointer; }
+  & pre { white-space:pre-wrap; overflow-wrap:anywhere; user-select:text; line-height:1.5; color:#d6e6e6; background:#25323b; padding:9px; }
+  & p { overflow-wrap:anywhere; }
+  & p[role=alert] { color:#ffc08e; }
+  & p[role=status], & strong { color:#aee4b8; }
+  & .dw-mapping-title { display:flex; align-items:center; gap:8px; padding:7px 0 3px; flex-wrap:wrap; }
+  & .dw-mapping-title span { min-width:100px; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#f2d499; }
+  & .dw-remote-project { grid-template-columns:minmax(142px,1fr) minmax(105px,.6fr) minmax(90px,.5fr); font-variant-numeric:tabular-nums; }
+  & .dw-remote-project > span:first-child { display:block; }
+  & .dw-remote-section > button:last-child { overflow:hidden; text-overflow:ellipsis; }
+  @container (max-width:420px) {
+    & .dw-remote-project { grid-template-columns:1fr 106px; }
+    & .dw-remote-project > span:first-child { grid-column:1/-1; }
+    & .dw-remote-section > button:last-child { white-space:normal; height:auto; min-height:24px; overflow-wrap:anywhere; }
+  }
+}

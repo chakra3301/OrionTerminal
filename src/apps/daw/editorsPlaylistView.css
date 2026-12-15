@@ -1,0 +1,28 @@
+.daw .daw-editor.is-playlist {
+  --grid:
+    repeating-linear-gradient(to right,var(--pl-bar) 0 1px,#798e9c42 1px 2px,transparent 2px var(--bar)),
+    repeating-linear-gradient(to right,var(--pl-beat) 0 1px,transparent 1px var(--beat)),
+    repeating-linear-gradient(to right,var(--pl-step) 0 1px,transparent 1px var(--step));
+  & .daw-ed-surface .daw-ed-row { background-color: var(--pl-grid); }
+  & .daw-ed-surface .daw-ed-row.alternate { background-color: color-mix(in srgb,var(--pl-grid) 91%,#102334); }
+  &.no-separators .daw-ed-row { border-color: transparent; }
+  &.pin-labels .daw-ed-clip, &.pin-labels .daw-ed-title { overflow: clip; }
+  & .daw-ed-label {
+    display: inline-block; vertical-align: top; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  }
+  &.pin-labels .daw-ed-label { position: sticky; left: 2px; }
+  &.no-labels .daw-ed-label .daw-ed-name { visibility: hidden; }
+  &.no-labels .daw-ed-clip:not(.placement) .daw-ed-title { background: transparent; box-shadow: none; }
+  &.no-labels .daw-ed-clip:not(.placement) .daw-ed-score { margin-top: -13px; }
+  &.clip-shadow .daw-ed-clip { box-shadow: 1px 3px 6px #0b141b70; }
+  &.fill-nothing .daw-ed-clip { background: transparent; }
+  &.fill-plain .daw-ed-clip { background: var(--grid),#2131408a; }
+  &.fill-glass .daw-ed-clip {
+    background: linear-gradient(#c9dfff36,#ffffff04 46%,#0002 48%,#dce8ff2b),var(--grid),color-mix(in srgb,var(--clip) 15%,#223443);
+  }
+  &.fill-aqua .daw-ed-clip {
+    background: linear-gradient(#ffffff50,#def1ff14 55%,#0001 56%),var(--grid),color-mix(in srgb,var(--clip) 27%,#1d303c);
+  }
+  &.fill-solid .daw-ed-clip { background: color-mix(in srgb,var(--clip) 46%,#192734); color: #f2f8ff; }
+  &.no-indicator .daw-ed-surface > .daw-ed-head:not(.audition) { display: none; }
+}

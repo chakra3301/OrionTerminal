@@ -1,0 +1,132 @@
+.daw .dw-sl {
+  display:flex; flex:1; min-height:0; flex-direction:column; overflow:auto; overscroll-behavior:contain;
+  background:linear-gradient(#465861,#344650); color:#d5e1e8; font-size:10.5px; cursor:default;
+  --sl-surface:linear-gradient(#3d4d62,#283748); --sl-edge:#1b272f; --sl-gold:#ffba70;
+}
+.daw .dw-sl > *:not(input) { min-width:364px; }
+.daw .dw-sl-head, .daw .dw-sl-toolbar, .daw .dw-sl-bottom {
+  height:27px; flex:none; display:flex; align-items:center; gap:4px; white-space:nowrap; padding:0 5px;
+  background:linear-gradient(#30434c,#1d3039); border-bottom:1px solid var(--sl-edge);
+}
+.daw .dw-sl-head .name { flex:1; min-width:28px; justify-content:flex-start; font-size:11.5px; color:#e7f4fa; font-weight:650; }
+.daw .dw-sl-head .name span { text-overflow:ellipsis; overflow:hidden; }
+.daw .dw-sl-head button { gap:2px; }
+.daw .dw-sl-head .tempo { color:#b7e5f5; gap:4px; padding:3px 4px; font-weight:600; font-size:12px; }
+.daw .dw-sl-head .tempo:hover { color:#fff; }
+.daw .dw-sl-head small { color:#98b4c3; font-size:8.5px; padding-top:2px; letter-spacing:.15px; }
+.daw .dw-sl-head .dw-track { color:var(--sl-gold); padding:3px 5px; }
+.daw .dw-sl-main {
+  display:flex; flex:0 0 clamp(120px,34cqh,180px); min-height:120px; gap:7px; padding:6px; background:linear-gradient(#677883,#576872);
+  box-shadow:inset 0 1px #a2b2bd77; border-bottom:1px solid #29363d;
+}
+.daw .dw-sl-properties { flex:1; display:flex; flex-direction:column; min-width:0; }
+.daw .dw-sl-controls { display:flex; flex:none; gap:3px; }
+.daw .dw-sl-controls .dw-tool {
+  flex:1; border-radius:3px; height:23px; border:1px solid #25343b; background:linear-gradient(#778893,#4c5d67);
+  color:#d6e8f0; gap:4px; padding:0 4px; box-shadow:inset 0 1px #d2e6f24d,0 1px #92a6b549;
+}
+.daw .dw-sl-controls .dw-tool:nth-child(n+3) { flex:2; }
+.daw .dw-sl-controls .dw-tool:is(.on,:active) { background:#374954; color:#ffba70; }
+.daw .dw-sl-lamps { display:flex; align-items:center; flex:none; height:23px; justify-content:space-between; gap:4px; }
+.daw .dw-sl-lamps button {
+  font-size:9px; text-transform:uppercase; letter-spacing:.12px; color:#d7e4ec; gap:4px; white-space:nowrap; font-weight:600;
+}
+.daw .dw-sl-lamps button:hover { color:#fff; }
+.daw .dw-sl-lamps button::before {
+  content:""; border:1px solid #17262d; border-radius:50%; width:11px; height:11px; box-shadow:0 1px #d5e4ed4d;
+  background:linear-gradient(#2d3f4a,#4c5e68);
+}
+.daw .dw-sl-lamps button[aria-pressed=true]::before {
+  background:radial-gradient(circle at 44% 36%,#fff7be 4%,#ff9946 45%,#e35822); box-shadow:0 0 4px #ff893688,0 1px #d7e4ee65;
+}
+.daw .dw-sl-region {
+  flex:1; display:flex; flex-direction:column; background:var(--sl-surface); border:1px solid #26343e; min-height:0;
+  border-radius:2px; box-shadow:0 1px #bac6cc44; overflow:hidden;
+}
+.daw .dw-sl-region>div { display:flex; align-items:center; background:#50627b; gap:3px; padding:0 2px; height:20px; }
+.daw .dw-sl-region select { font-size:10.5px; height:18px; cursor:pointer; color:#f4f8ff; font-weight:550; }
+.daw .dw-sl-region select:first-of-type { flex:1; }
+.daw .dw-sl-region select:last-of-type { width:51px; flex:none; }
+.daw .dw-sl-region button { flex:none; height:17px; padding:0 2px; }
+.daw .dw-sl-region button[aria-pressed] { text-transform:uppercase; font-size:9.5px; letter-spacing:.3px; }
+.daw .dw-sl-region button[aria-pressed=true] { color:var(--sl-gold); box-shadow:var(--dw-groove); background:#293a4e; }
+.daw .dw-sl-region .dw-sl-hit { flex:1; min-height:0; position:relative; color:#94a6b9; }
+.daw .dw-sl canvas { width:100%; height:100%; position:absolute; inset:0; display:block; pointer-events:none; }
+.daw .dw-sl-region canvas, .daw .dw-sl-deck canvas { filter:brightness(1.35); }
+.daw .dw-sl-hit small { position:absolute; right:3px; bottom:2px; font-size:9px; color:#cad5df; text-shadow:0 1px 1px #13191b; }
+.daw .dw-sl-hit:active { background:#195c69; }
+.daw .dw-sl-faders {
+  display:flex; align-items:stretch; flex:0 0 clamp(134px,34%,219px); padding:2px;
+  box-shadow:var(--dw-groove); border-radius:3px; background:linear-gradient(#52646f,#485863);
+}
+.daw .dw-sl-fader { display:flex; align-items:center; flex:1; flex-direction:column; gap:9px; min-width:0; }
+.daw .dw-sl-fader output { color:#deedf5; white-space:nowrap; font-size:9px; height:12px; }
+.daw .dw-sl-fader button {
+  cursor:ns-resize; touch-action:none; flex:1; width:78%; position:relative;
+  background:repeating-linear-gradient(#7a8b95 0 1px,transparent 1px 9.8%);
+}
+.daw .dw-sl-fader button::before { position:absolute; content:""; inset:0 auto 0 50%; width:4px; margin-left:-2px;
+  border-radius:3px; box-shadow:1px 0 #9fadb873; background:#17262d; }
+.daw .dw-sl-fader i {
+  position:absolute; height:16px; width:18px; margin-top:-8px; border-radius:2px; border:1px solid #1c272f;
+  background:linear-gradient(#94a3ae,#465661 37%,#11202a 41%,#ffd599 46%,#ffc05e 53%,#2c3942 55%,#627480);
+  box-shadow:0 2px 2px #17212a9c,inset 0 1px #d3e2ec55;
+}
+.daw .dw-sl-fader span { font-size:9px; text-transform:uppercase; letter-spacing:.2px; font-weight:650; }
+.daw .dw-sl-toolbar { gap:2px; height:24px; padding:0 3px; }
+.daw .dw-sl-toolbar .dw-tool { gap:4px; }
+.daw .dw-sl-toolbar span { text-align:center; color:#d2dfe7; flex:1; overflow:hidden; }
+.daw .dw-sl-toolbar output { color:#abcbdf; margin:0 4px; }
+.daw .dw-sl-navigator { position:relative; height:15px; flex:none; background:#2a3749; cursor:grab; touch-action:none; }
+.daw .dw-sl-navigator div { position:absolute; top:0; bottom:0; border:1px solid #a6b0ba; background:#bcddfe20; }
+.daw .dw-sl-deck, .daw .dw-sl-empty {
+  flex:1 0 76px; position:relative; min-height:76px; overflow:hidden; border-block:1px solid #16212c;
+  background:linear-gradient(#3a4a60,#232f3e 48%,#263140 52%,#344157); cursor:crosshair; touch-action:none;
+}
+.daw .dw-sl-deck>i { position:absolute; top:0; bottom:0; pointer-events:none; }
+.daw .dw-sl-deck .selection { background:#008c8e88; }
+.daw .dw-sl-deck .hit { background:#ffb45044; }
+.daw .dw-sl-deck .grid { width:1px; background:#a9c8e524; }
+.daw .dw-sl-deck .cursor { display:none; width:1px; background:#eef8ffb0; }
+.daw .dw-sl-deck:hover .cursor { display:block; }
+.daw .dw-sl-marker { position:absolute; inset:0 auto 0; border-left:1px solid #eba059; pointer-events:none; overflow:hidden; }
+.daw .dw-sl-marker button {
+  display:block; position:relative; width:100%; height:16px; min-width:0; overflow:hidden; pointer-events:auto;
+  cursor:ew-resize; color:#ffca89; text-shadow:0 1px 1px #222831; white-space:nowrap; font-size:9.5px;
+  font-weight:600; padding-left:7px; text-align:left; text-overflow:ellipsis; touch-action:none;
+}
+.daw .dw-sl-marker button::before {
+  content:""; position:absolute; top:0; left:0; width:5px; height:14px; background:#e79c57;
+  clip-path:polygon(0 0,100% 0,100% 64%,0 100%);
+}
+.daw .dw-sl-marker.active { border-color:#ffdc96; }
+.daw .dw-sl-marker.active button::before { background:#ffdc96; }
+.daw .dw-sl-empty { flex-direction:column; gap:8px; color:#9db6c8; cursor:pointer; }
+.daw .dw-sl-empty b { font-weight:600; font-size:12px; color:#d5e1ef; }
+.daw .dw-sl-bottom { height:32px; color:#aebfcb; gap:6px; }
+.daw .dw-sl-bottom>svg:first-child { color:#ffbc6c; }
+.daw .dw-sl-bottom b { font-size:14px; font-weight:700; font-style:italic; letter-spacing:.4px; }
+.daw .dw-sl-bottom>span { color:#a4b9c6; font-size:10px; flex:1; }
+.daw .dw-sl-bottom .dw-sl-lamps { gap:10px; }
+.daw .dw-sl-bottom>button:not(.dw-knob) { color:#e2edf2; border-radius:3px; height:18px; padding:0 4px; background:#41535d; box-shadow:var(--dw-lip); }
+.daw .dw-sl-keys { display:flex; height:clamp(34px,11cqh,60px); flex:none; gap:3px; padding:2px 4px 4px; background:#1b292e; }
+.daw .dw-sl-keys>div { flex:1; position:relative; }
+.daw .dw-sl-keys>div button {
+  position:absolute; height:100%; bottom:0; background:linear-gradient(#9eaab0,#cad3d7); border:1px solid #29373c;
+  border-radius:0 0 3px 3px; align-items:flex-end; padding-bottom:2px; font-weight:600; color:#42505a; font-size:9px; touch-action:none;
+}
+.daw .dw-sl-keys>div button.black { bottom:auto; top:0; height:61%; background:linear-gradient(#182127,#35454b); z-index:1; }
+.daw .dw-sl-keys>div button.mapped { background:linear-gradient(#7da8af,#a4d6d5); }
+.daw .dw-sl-keys>div button.black.mapped { background:linear-gradient(#293f48,#447c81); }
+.daw .dw-sl-keys>div button[aria-pressed=true] { background:#f0b274; }
+.daw .dw-sl-keys>div button.mapped:is(.playing,:active) { background:#ffd79d; }
+@container frame (max-width:435px) {
+  .daw .dw-sl-controls .dw-tool { font-size:9.5px; padding:0 2px; gap:1px; }
+  .daw .dw-sl-lamps button { font-size:8px; gap:2px; }
+  .daw .dw-sl-main { gap:4px; padding:5px 3px; }
+  .daw .dw-sl-bottom>span { display:none; }
+  .daw .dw-sl-bottom b { flex:1; }
+  .daw .dw-sl-fader output { font-size:8px; }
+  .daw .dw-sl-head .tempo { font-size:10px; padding:2px; gap:2px; }
+  .daw .dw-sl-toolbar .dw-tool { padding:0 3px; }
+}

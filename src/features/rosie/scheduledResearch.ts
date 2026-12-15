@@ -1,3 +1,4 @@
+import { PartialRun } from "@/features/agents/workflowBudget";
 import { create } from "zustand";
 import { ulid } from "ulid";
 import { getDb } from "@/lib/db";
@@ -34,7 +35,7 @@ export type ScheduledResearch = {
   id: string;
   question: string;
   due_at: number;
-  state: "scheduled" | "running" | "paused" | "done" | "failed" | "cancelled";
+  state: "scheduled" | "running" | "paused" | "done" | "failed" | "cancelled" | "partial";
   answer: string;
   attachment_json: string | null;
   kind: "archives" | ScheduledWork["kind"];
@@ -76,7 +77,12 @@ export async function scheduleResearch(id: string, chatId: string, question: str
 export async function listScheduledResearch(chatId: string): Promise<ScheduledResearch[]> {
   const db = await getDb();
   return db.select(
-    "SELECT id, question, due_at, state, answer, attachment_json, kind, payload_json FROM rosie_scheduled_research WHERE chat_id = $1",
+    `SELECT id, question, due_at,
+       CASE WHEN state = 'done' AND json_valid(payload_json) THEN
+         CASE WHEN (kind = 'orion' AND payload_json ->> '$.task.state' = 'partial')
+                OR (kind = 'website' AND json_type(payload_json, '$.partialReport') = 'text') THEN 'partial'
+           ELSE state END ELSE state END AS state,
+       answer, attachment_json, kind, payload_json FROM rosie_scheduled_research WHERE chat_id = $1`,
     [chatId],
   );
 }
@@ -153,7 +159,9 @@ async function runResearch(task: DueResearch, attempt: string, signal: AbortSign
     }
     signal.throwIfAborted();
   } catch (error) {
-    state = signal.aborted ? "paused" : "failed";
+    // Partial work has a terminal receipt in the payload. Keep the scheduler
+    // from offering to retry the completed edits when only a summary was due.
+    state = signal.aborted ? "paused" : error instanceof PartialRun && (task.kind === "orion" || task.kind === "website") ? "done" : "failed";
     answer = signal.aborted ? "Studio stopped this task. Run again to continue." : error instanceof Error ? error.message : String(error);
   }
   const result = await db.execute(

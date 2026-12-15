@@ -1,0 +1,101 @@
+.daw .dw-sampler-body:has(> .dw-ms) { padding:4px; gap:4px; }
+.daw .dw-ms {
+  container:ms / inline-size; flex:1 0 253px; display:flex; flex-direction:column; min-width:0;
+  border:1px solid #222c35; border-radius:5px; overflow:auto; background:#485762;
+  font-size:11px; font-weight:560; color:#eff9ff; text-shadow:0 1px 1px #20282f6e;
+}
+.daw .dw-ms-bar { display:flex; flex:none; align-items:center; gap:3px; padding:3px 5px; background:linear-gradient(#616e78,#37434c); }
+.daw .dw-ms-bar b { margin:0 9px 0 3px; font-size:12px; letter-spacing:.2px; }
+.daw .dw-ms-bar select { flex:1; min-width:0; height:21px; border-radius:3px; padding:2px 6px; background:#2d3d47; box-shadow:var(--dw-groove); }
+.daw .dw-ms-tabs { display:flex; flex:none; padding:4px; background:linear-gradient(#bec8cd,#89949b); z-index:1; box-shadow:0 2px 5px #13202ecd; }
+.daw .dw-ms-tabs button,.daw .dw-ms-osc select,.daw .dw-ms-fx-tabs button[aria-pressed=true] {
+  color:#21303b; background:linear-gradient(#edf2f3,#cdd3d7 52%,#bbc4c9 54%,#c6ced2); text-shadow:0 1px #fff7;
+  box-shadow:inset 0 1px 0 #fff,0 1px 2px #0f1c25a1; font:inherit;
+}
+.daw .dw-ms-tabs button { height:25px; flex:1; border:1px solid #303a41; border-right:none; font-weight:600; }
+.daw .dw-ms-tabs button:first-child {border-radius:4px 0 0 4px}
+.daw .dw-ms-tabs button:last-child {border-radius:0 4px 4px 0; border-right:1px solid #303a41}
+.daw .dw-ms-tabs button:hover,.daw .dw-ms-osc select:hover {filter:brightness(1.06)}
+.daw .dw-ms-tabs button[aria-pressed=true] { background:linear-gradient(#e0faff,#83e2ff 58%,#a2eeff); color:#00405b; box-shadow:inset 0 0 8px #119acc8a,0 1px 2px #0f1c25bd; }
+.daw .dw-ms-page {
+  display:flex; flex:1; align-items:center; justify-content:space-evenly; gap:10px; padding:6px 12px 10px; min-height:188px;
+  background:radial-gradient(ellipse at 50% -40%,#768796,#52616d 54%,#394753);
+  box-shadow:inset 0 3px 12px #08151f5c;
+}
+.daw .dw-ms fieldset {
+  border:1px solid #b9cdd06b; margin:0; border-radius:6px; flex:1; min-width:0;
+  display:flex; flex-flow:column; justify-content:space-evenly; align-items:center; align-self:stretch;
+  padding:2px 7px 5px; gap:5px; box-shadow:0 1px #29353961;
+}
+.daw .dw-ms legend { padding:0 5px; margin:auto; color:#f0faff; }
+.daw .dw-ms-osc fieldset:first-child { display:grid; grid-template-columns:1.25fr 1fr; flex:1.86; align-content:space-evenly; }
+.daw .dw-ms-osc select { justify-self:center; width:min(110px,100%); min-width:0; text-align:center; height:27px; font-size:10px; font-weight:620; border-radius:4px; }
+.daw .dw-ms-dial,.daw .dw-ms-fader,.daw .dw-ms-switch { display:flex; align-items:center; gap:4px; flex-flow:column; }
+.daw .dw-ms-dial { justify-content:center; flex:1; }
+.daw .dw-ms-dial > span { line-height:12px; }
+.daw .dw-ms-dial .dw-knob {
+  background:conic-gradient(#e6edf0,#798691,#fff,#99a4ac,#647484,#ecf0f0,#71808d,#fff,#e6edf0);
+  border:1px solid #151e27; box-shadow:0 2px 2px #14212ac9,0 0 0 1px #bcc9d180,inset 0 -3px 3px #172231b8;
+}
+.daw .dw-ms-dial .dw-knob>span { border-radius:50%; overflow:hidden; }
+.daw .dw-ms-dial .dw-knob>span::after {
+  position:absolute; content:""; height:99%; width:56%; border-radius:34%;
+  background:linear-gradient(90deg,#9eabb3,#e9eeee 18%,#abb4ba 81%,#687985 85%,#374754); box-shadow:0 0 2px #283b49;
+}
+.daw .dw-ms-dial .dw-knob>span::before { height:28%; z-index:1; background:#33424a; box-shadow:1px 0 0 #fff7; }
+.daw .dw-ms-dial>output,.daw .dw-ms-fader>output {
+  background:linear-gradient(#57d7ff,#08a7e9); color:#05232d; padding:2px 4px; min-width:49px;
+  border:1px solid #202834; border-radius:4px; text-align:center; font-size:10px; font-variant-numeric:tabular-nums; line-height:12px;
+  box-shadow:inset 0 1px 4px #00538396,0 1px #cfeefa6b; text-shadow:0 1px #a5f9ff54;
+}
+.daw .dw-ms-radios {flex:1; display:flex; flex-direction:column; justify-content:space-evenly; gap:3px}
+.daw .dw-ms-radios button { display:flex; gap:8px; align-items:center; text-align:left; min-height:19px; padding:0 2px; }
+.daw .dw-ms-radios i,.daw .dw-ms-fx-tabs i {
+  width:13px; height:13px; border-radius:50%; background:radial-gradient(#5c6469,#222930 57%);
+  border:2px solid #24313a; box-shadow:inset 0 0 1px #cddfea,0 1px 0 #c3cfdd75,0 0 0 2px #2638448a; flex:none;
+}
+.daw .dw-ms-radios button[aria-pressed=true] i,.daw .dw-ms-fx-tabs i[data-on=true] {background:radial-gradient(#fff2b2,#ff9e2d 40%,#833c1f 70%);box-shadow:0 0 4px #ffa23e91}
+.daw .dw-ms-radios button:hover i {border-color:#536772}
+.daw .dw-ms-pair { display:flex; align-items:center; justify-content:space-evenly; width:100%; gap:2px; }
+.daw .dw-ms-filter fieldset { max-width:48%; }
+.daw .dw-ms-pad {
+  position:relative; height:95%; min-height:150px; aspect-ratio:1; max-width:46%; overflow:hidden; touch-action:none; cursor:crosshair;
+  border:4px solid #25343e; border-radius:5px; box-shadow:inset 0 3px 12px #004075bf,0 1px #b1c2d595;
+  background:linear-gradient(#00648b30 1px,transparent 1px) 0 0/10% 10%,linear-gradient(90deg,#00648b30 1px,transparent 1px) 0 0/10% 10%,linear-gradient(#7cd4ff,#1197d7);
+}
+.daw .dw-ms-pad i { position:absolute; inset:12px; }
+.daw .dw-ms-pad b {
+  position:absolute; width:23px; height:23px; transform:translate(-50%,50%); box-shadow:0 1px 3px #152836a1,inset 0 1px white;
+  border-radius:50%; background:linear-gradient(#718696,#718696) center/1px 80% no-repeat,linear-gradient(#718696,#718696) center/80% 1px no-repeat,linear-gradient(white,#a9b8c1);
+}
+.daw .dw-ms-pad span {position:absolute; font-size:10px; color:#eafaff; text-shadow:0 1px 2px #0d607d}
+.daw .dw-ms-pad span:first-child {top:5px; left:3px; writing-mode:vertical-lr}
+.daw .dw-ms-pad span:nth-child(2) {bottom:4px; right:6px}
+.daw .dw-ms-fader {align-self:stretch; padding-top:6px; gap:7px; min-width:48px; }
+.daw .dw-ms-fader button {
+  position:relative; flex:1; min-height:60px; width:36px; cursor:ns-resize; touch-action:none;
+  background:repeating-linear-gradient(transparent 0 4px,#a2bfd250 4px 5px),linear-gradient(#394955,#283640);
+  border-radius:4px; border:1px solid #293740; box-shadow:inset 0 2px 5px #0a151f,0 1px #afc8d580;
+}
+.daw .dw-ms-fader i { position:absolute; inset:11px 15px; background:#161b20; box-shadow:1px 0 #bfdae242; }
+.daw .dw-ms-fader b { position:absolute; width:30px; left:50%; transform:translate(-50%,50%); height:20px; border-radius:3px; border:1px solid #2e3a47;
+  background:linear-gradient(#f9fcff,#b6c1c9 43%,#303c46 45% 49%,white 51%,#a6afb7 82%,#525f6b 83%); box-shadow:0 2px 3px #0b1523; }
+.daw .dw-ms-lfo fieldset:nth-child(3) {flex:1.35}
+.daw .dw-ms-switch {gap:7px;}
+.daw .dw-ms-switch>button {background:#394956; width:56px; height:23px; padding-right:19px; border-radius:4px; box-shadow:var(--dw-groove); position:relative; font-size:10px;}
+.daw .dw-ms-switch>button[aria-pressed=false] {padding-right:0; padding-left:19px; background:#303d47; color:#c7d2d7}
+.daw .dw-ms-switch>button[aria-pressed=true] {background:#a2def5; color:#1c2e3a}
+.daw .dw-ms-switch>button::after {content:""; position:absolute; width:20px; inset:1px 1px 1px auto; border-radius:3px; background:linear-gradient(90deg,#798b9b,#c8d5dc,#70818d); box-shadow:0 1px 3px #101922}
+.daw .dw-ms-switch>button[aria-pressed=false]::after {left:1px}
+.daw .dw-ms-fx {padding:0 0 0 10px; gap:6px}
+.daw .dw-ms-fx .dw-ms-fader {margin:6px 0 12px}
+.daw .dw-ms-fx-tabs {display:flex; flex-direction:column; width:85px; height:100%; align-self:stretch}
+.daw .dw-ms-fx-tabs button {flex:1; display:flex; align-items:center; padding-left:8px; gap:6px; background:linear-gradient(#3a4955,#263540); border-left:1px solid #15212b; box-shadow:var(--dw-lip); font-size:10px}
+.daw .dw-ms-fx-tabs i {width:9px; height:9px; border-width:1px}
+@container ms (max-width:440px) {
+  .daw .dw-ms-page {gap:4px; padding:4px; min-width:365px}
+  .daw .dw-ms fieldset {padding:2px 3px 4px}
+  .daw .dw-ms {font-size:10px}
+  .daw .dw-ms-tabs button {font-size:10px}
+  .daw .dw-ms-pair .dw-ms-dial>output,.daw .dw-ms-fader>output {min-width:40px; padding-inline:1px}
+}

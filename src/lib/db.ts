@@ -35,6 +35,9 @@ export type AppStateKey =
   | "terminal_height"
   | "today.weekRead"
   | "shell.windows"
+  | "browser.session"
+  | "browser.home"
+  | "browser.pins"
   | "wallpaper"
   | "characters"
   | "preview"
@@ -53,6 +56,7 @@ export type AppStateKey =
   | `xdesign.fx.${string}`
   | `xdesign.fxThread.${string}.${string}`
   | "shell.focusedWindowId"
+  | "shell.layout"
   | "rosie.ttsEnabled"
   | "rosie.activeThread"
   | "rosie.sharedMemory"
@@ -97,16 +101,38 @@ export async function getAppState<T = unknown>(
     "SELECT value FROM app_state WHERE key = $1",
     [key],
   );
-  const row = rows[0];
-  if (!row) return null;
+  return decodeAppState<T>(key, rows[0]?.value, strict);
+}
+
+function decodeAppState<T>(key: AppStateKey, raw: string | undefined, strict: boolean): T | null {
+  if (raw === undefined) return null;
   try {
-    const value = JSON.parse(row.value) as T;
+    const value = JSON.parse(raw) as T;
     if (strict && value === null) throw new Error("Unexpected null state");
     return value;
   } catch {
     if (strict) throw new Error(`Stored ${key} data is invalid. Restore a database backup; it has not been overwritten.`);
     return null;
   }
+}
+
+/** One SQLite snapshot for related settings. Decode fields separately so one
+ * malformed optional preference cannot invalidate the rest of the workspace. */
+export async function readAppStateGroup<K extends AppStateKey>(keys: readonly K[]) {
+  const db = await getDb();
+  const rows = await db.select<{ key: K; value: string }[]>(
+    `SELECT key, value FROM app_state WHERE key IN (${keys.map((_, i) => "$" + (i + 1)).join(", ")})`,
+    [...keys],
+  );
+  const values = new Map(rows.map(row => [row.key, row.value]));
+  return {
+    get: <T>(key: K) => decodeAppState<T>(key, values.get(key), false),
+    // Theme stores distinguish missing (null) from damaged (undefined, block writes).
+    optional(key: K) {
+      try { return decodeAppState<unknown>(key, values.get(key), true); }
+      catch { return undefined; }
+    },
+  };
 }
 
 export async function setAppState<T = unknown>(
@@ -464,6 +490,7 @@ export type OrionRunCheckpoint = {
   tool_in_flight: string | null;
   tools_finished: number;
   answer: string;
+  partial?: number;
   can_resume?: number;
   resume_connector?: SavedCliConnector | null;
 };
@@ -498,6 +525,7 @@ export async function getOrionRunCheckpoint(chatId: string, surface?: "fx"): Pro
        SELECT run.* ${surface === "fx" ? ", (SELECT CASE WHEN json_valid(value) THEN value ELSE '{}' END FROM app_state WHERE key = run.chat_id) AS thread" : ""}
        FROM ${table} run WHERE chat_id = $1
      ) SELECT turn_id, state, tool_in_flight, tools_finished, answer,
+       (state = 'completed' AND COALESCE(resume_json = '{"partial":true}', 0)) AS partial,
        (tool_in_flight IS NULL AND state <> 'completed' AND (resume_json IS NOT NULL
          ${surface === "fx" ? `OR (${connector}) = 'codex_cli'` : ""})) AS can_resume,
        ${connector} AS resume_connector
@@ -961,16 +989,19 @@ export async function searchArchive(
   query: string,
   limit = 20,
   type?: "note" | "asset",
+  signal?: AbortSignal,
 ): Promise<SearchHit[]> {
   const cleaned = query.replace(/["*()]/g, " ").trim();
-  if (!cleaned) return [];
+  if (!cleaned || signal?.aborted) return [];
   const ftsQuery = cleaned
     .split(/\s+/)
     .filter(Boolean)
     .map((t) => t + "*")
     .join(" ");
   if (type === undefined && await invoke<boolean>("media_download_refresh_caption_matches", { query: ftsQuery })) useArchiveSearchRevision.getState().changed();
+  if (signal?.aborted) return [];
   const db = await getDb();
+  if (signal?.aborted) return [];
   const rows = await db.select<SearchRow[]>(
     `SELECT s.entity_id  AS entity_id,
             s.entity_type AS entity_type,
@@ -1034,6 +1065,15 @@ type EmbeddingHashRow = {
   entity_id: string;
   text_hash: string;
 };
+
+export async function getEmbeddingHash(kind: EmbeddingKind, id: string): Promise<string | null> {
+  const db = await getDb();
+  const rows = await db.select<{ text_hash: string }[]>(
+    "SELECT text_hash FROM embeddings WHERE entity_kind = $1 AND entity_id = $2",
+    [kind, id],
+  );
+  return rows[0]?.text_hash ?? null;
+}
 
 /** Map of "kind:id" → text_hash, used by the indexer to decide whether to
  * re-embed an entity (skipped if its current text hash matches the stored
@@ -1139,42 +1179,29 @@ export async function listCodeChunks(
   });
 }
 
-/** Replace every chunk row for a file in one pass (delete + insert). */
-export async function replaceCodeChunks(
-  projectId: string,
-  path: string,
-  hash: string,
+export type CodeIndexChange = {
+  projectId: string;
+  path: string;
+  expectedHash: string | null;
+  expectedCount: number;
   chunks: Array<{
     idx: number;
     startLine: number;
     endLine: number;
     vector: Uint8Array;
-  }>,
-): Promise<void> {
-  const db = await getDb();
-  await db.execute(
-    "DELETE FROM code_embeddings WHERE project_id = $1 AND path = $2",
-    [projectId, path],
-  );
-  const now = Date.now();
-  for (const c of chunks) {
-    await db.execute(
-      `INSERT INTO code_embeddings(project_id, path, chunk_idx, start_line, end_line, hash, vector, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [projectId, path, c.idx, c.startLine, c.endLine, hash, encodeVectorBytes(c.vector), now],
-    );
-  }
-}
+  }>;
+} & (
+  | { kind: "replace"; hash: string }
+  | { kind: "empty" | "skipped" | "removed"; hash: null; expectedHash: string; expectedCount: 0 }
+);
 
-export async function deleteCodeFile(
-  projectId: string,
-  path: string,
-): Promise<void> {
-  const db = await getDb();
-  await db.execute(
-    "DELETE FROM code_embeddings WHERE project_id = $1 AND path = $2",
-    [projectId, path],
-  );
+export function replaceCodeChunks(request: CodeIndexChange): Promise<"committed" | "conflict" | "unchanged"> {
+  return invoke("replace_code_chunks", {
+    request: {
+      ...request,
+      chunks: request.chunks.map(chunk => ({ ...chunk, vector: encodeVectorBytes(chunk.vector) })),
+    },
+  });
 }
 
 // ── Agent-edit checkpoints (migration 0019) ───────────────────────────────

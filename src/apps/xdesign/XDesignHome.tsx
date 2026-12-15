@@ -32,14 +32,12 @@ import { openProjectFile } from "./projectFiles";
 import { ProjectImportRecovery } from './ProjectImportRecovery';
 import { useProjectPreviews, type PreviewEntry } from "./projectPreview";
 
-// Project start types. "Blank canvas" is the default normal project; the rest
-// create a project then arm the matching AI flow in the Claude rail.
 type StartType = {
   id: string;
   label: string;
   desc: string;
   Icon: LucideIcon;
-  /** Tool flow to arm after creating the project (null = plain canvas). */
+  /** Optional context for a project’s first brief. */
   intent: RailIntentMode | null;
   name: string;
   /** Project kind — "fx" opens the shader compositor instead of the canvas. */

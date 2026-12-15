@@ -96,7 +96,7 @@ pub(crate) async fn validate_login(engine: &str) -> Result<(), String> {
     let mut cmd = Command::new(program);
     cmd.args(parts)
         .arg("--help")
-        .env("PATH", crate::claude_cli::augmented_path())
+        .env("PATH", crate::agent_cli::connector_path(program))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -126,7 +126,7 @@ fn ps_quote(value: &str) -> String {
 }
 
 fn environment() -> Vec<(String, String)> {
-    let mut env = vec![("PATH".into(), crate::claude_cli::augmented_path())];
+    let mut env = Vec::new();
     for key in ["HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "GEMINI_CLI_HOME"] {
         if let Ok(value) = std::env::var(key) {
             env.push((key.into(), value));
@@ -168,7 +168,9 @@ fn powershell_body(engine: &str, env: &[(String, String)]) -> Result<String, Str
     Ok(format!("{clear} {assignments} & {}; if ($LASTEXITCODE -eq 0) {{ Write-Host 'Login command completed. Return to Orion and Re-check.' }} else {{ Write-Host \"Login failed (exit $LASTEXITCODE). See the error above; return to Orion to retry.\" }}; Read-Host 'Press Enter to close'", command(engine)?))
 }
 pub(crate) fn terminal_script(engine: &str) -> Result<String, String> {
-    let env = environment();
+    let program = command(engine)?.split_ascii_whitespace().next().ok_or("Missing login command")?;
+    let mut env = environment();
+    env.push(("PATH".into(), crate::agent_cli::connector_path(program)));
     if cfg!(windows) {
         let bytes: Vec<u8> = powershell_body(engine, &env)?
             .encode_utf16()
@@ -243,7 +245,7 @@ pub async fn cli_logout(engine: String) -> Result<(), String> {
     let _account = change_account(&engine)?;
     let mut cmd = Command::new(program);
     cmd.args(args)
-        .env("PATH", crate::claude_cli::augmented_path())
+        .env("PATH", crate::agent_cli::connector_path(program))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

@@ -135,20 +135,42 @@ export function mountModel(canvas: HTMLCanvasElement, src: string, format: Model
   };
   const reset = () => { camera.position.set(2.5, 1.6, 3.6); controls.target.set(0, 0, 0); camera.lookAt(controls.target); controls.update(); controls.saveState(); render(); };
   const observer = new ResizeObserver(resize); if (!shared) observer.observe(canvas);
-  const visibility = new IntersectionObserver(entries => { visible = entries.some(e => e.isIntersecting); last = 0; }); if (!shared) visibility.observe(canvas);
   const lost = (e: Event) => { e.preventDefault(); options.onError('The 3D graphics context was interrupted. Close and reopen this preview.'); };
   renderer.domElement.addEventListener('webglcontextlost', lost);
   reset(); if (!shared) resize();
+  // OrbitControls emits change for input and every damping step. A static
+  // model needs no animation callbacks once the last movement settles.
+  const wake = () => {
+    if (!disposed && !options.thumbnail && visible && !document.hidden && !frame) {
+      frame = requestAnimationFrame(tick);
+    }
+  };
   const tick = (now: number) => {
-    if (disposed) return;
-    frame = requestAnimationFrame(tick);
-    if (!visible || document.hidden) { last = 0; return; }
-    const delta = last ? Math.min((now-last)/1000, 0.05) : 0; last = now;
+    frame = 0;
+    if (disposed || !visible || document.hidden) return;
+    const delta = last ? Math.min((now-last)/1000, 0.05) : 0;
+    last = now;
     if (playing) mixer?.update(delta);
     const changed = controls.update(delta);
-    if (changed || playing) render();
+    render();
+    if (changed || playing || controls.autoRotate) wake();
+    else last = 0;
   };
-  if (!options.thumbnail) frame = requestAnimationFrame(tick);
+  const sync = () => {
+    last = 0;
+    if (visible && !document.hidden) wake();
+    else { cancelAnimationFrame(frame); frame = 0; }
+  };
+  const visibility = new IntersectionObserver(entries => {
+    visible = entries.some(e => e.isIntersecting);
+    sync();
+  });
+  if (!options.thumbnail) {
+    visibility.observe(canvas);
+    controls.addEventListener('change', wake);
+    document.addEventListener('visibilitychange', sync);
+    wake();
+  }
   void loadModel(src, format, manager, abort.signal).then(async loaded => {
     manager.itemEnd("orion-model");
     await texturesReady;
@@ -171,11 +193,14 @@ export function mountModel(canvas: HTMLCanvasElement, src: string, format: Model
   return {
     reset,
     wireframe(value) { object?.traverse(child => { const material = (child as THREE.Mesh).material; for (const m of material ? Array.isArray(material) ? material : [material] : []) if ('wireframe' in m) (m as THREE.MeshStandardMaterial).wireframe = value; }); render(); },
-    rotate(value) { controls.autoRotate = value; },
+    rotate(value) { controls.autoRotate = value; wake(); },
     animation(index) { action?.stop(); const clip = clips[index]; action = clip && mixer ? mixer.clipAction(clip).reset().play() : null; mixer?.update(0); render(); },
-    playing(value) { playing = value; },
+    playing(value) { playing = value; wake(); },
     capture() { render(); return canvas.toDataURL('image/png'); },
     thumbnailFrame(angle) { pivot.rotation.y = angle; render(); },
-    dispose() { if (disposed) return; disposed = true; abort.abort(); cancelAnimationFrame(frame); observer.disconnect(); visibility.disconnect(); renderer.domElement.removeEventListener('webglcontextlost', lost); controls.dispose(); mixer?.stopAllAction(); if (object) { mixer?.uncacheRoot(object); disposeModel(object); } if (!shared) { environment.dispose(); renderer.dispose(); renderer.forceContextLoss(); } },
+    dispose() { if (disposed) return; disposed = true; abort.abort(); cancelAnimationFrame(frame); observer.disconnect(); visibility.disconnect();
+      controls.removeEventListener('change', wake);
+      document.removeEventListener('visibilitychange', sync);
+      renderer.domElement.removeEventListener('webglcontextlost', lost); controls.dispose(); mixer?.stopAllAction(); if (object) { mixer?.uncacheRoot(object); disposeModel(object); } if (!shared) { environment.dispose(); renderer.dispose(); renderer.forceContextLoss(); } },
   };
 }

@@ -10,16 +10,12 @@ import {
 } from "@/store/appChatStore";
 import { useShell, type AppId } from "@/shell/store/useShell";
 import { ipc } from "@/lib/ipc";
-import {
-  isOrionEditorTool,
-  isOrionHermesWriteTool,
-} from "@/lib/orionToolMatch";
+import { isOrionEditorTool } from "@/lib/orionToolMatch";
 import { beginOrionActivity } from "@/apps/orion/runtimeActivity";
 import { codeTaskForRun } from "@/features/rosie/codeTaskRuns";
 import { fxTaskForRun } from "@/apps/xdesign/fx/fxTaskRuns";
 import { runXDesignUiAction } from "@/apps/xdesign/runtimeActivity";
 import { uiActionGuard, type UiActionLifetime } from "@/features/agents/uiActionRuns";
-import { useHermes, type HermesStatus, type HermesColumn } from "@/store/hermesStore";
 import { usePluginManager } from "@/store/pluginManagerStore";
 import { BUILTIN_APP_PLUGIN_IDS } from "@/plugins/builtinApps";
 import { internalEventRegistry } from "@/plugins/internalEventRegistry";
@@ -131,7 +127,7 @@ async function handleUiAction(action: UiAction & UiActionLifetime, xdesignOnly =
 
   if (action.kind === "open_app") {
     const app = (action.payload as { app?: unknown } | undefined)?.app;
-    if (typeof app !== "string" || !["archives", "orion", "xdesign", "command", "hermes"].includes(app)) {
+    if (typeof app !== "string" || !["archives", "orion", "xdesign"].includes(app)) {
       throw new Error("open_app: invalid app");
     }
     if (!appRegistry.has(app)) throw new Error(`${app} plugin is disabled`);
@@ -177,17 +173,6 @@ function clearToolActivitiesForChat(chatId: string): void {
     tracked.endOrionActivity?.();
     toolUseIdToName.delete(toolUseId);
   }
-}
-
-let hermesRefreshTimer: ReturnType<typeof setTimeout> | null = null;
-function scheduleHermesRefresh() {
-  if (hermesRefreshTimer) clearTimeout(hermesRefreshTimer);
-  // refresh() (not load()) so a live swarm's in-memory state survives ROSIE's
-  // board writes landing via her MCP tools.
-  hermesRefreshTimer = setTimeout(() => {
-    hermesRefreshTimer = null;
-    void useHermes.getState().refresh();
-  }, 250);
 }
 
 type ClaudeEnvelope = {
@@ -323,12 +308,6 @@ function trackOrionToolSideEffects(env: ClaudeEnvelope) {
         const name = tracked?.name;
         if (name && !tr.is_error) {
           internalEventRegistry.dispatch("claude:tool-result", { toolName: name });
-          if (
-            isOrionHermesWriteTool(name) &&
-            usePluginManager.getState().isEnabled(BUILTIN_APP_PLUGIN_IDS.hermes)
-          ) {
-            scheduleHermesRefresh();
-          }
         }
         tracked?.endOrionActivity?.();
         toolUseIdToName.delete(tr.tool_use_id);
@@ -380,16 +359,6 @@ export function EventBridge({ xdesignOnly = false }: { xdesignOnly?: boolean } =
 
     subscribe<ClaudeEnvelope>("claude:event", (e) => handleClaude(e.payload));
 
-    // Native events stay kernel-owned; active plugins contribute disposable,
-    // schema-validating handlers through the internal event registry.
-    subscribe<unknown>("cc:event", (e) => {
-      internalEventRegistry.dispatch("cc:event", e.payload);
-    });
-
-    subscribe<unknown>("cc:exit", (e) => {
-      internalEventRegistry.dispatch("cc:exit", e.payload);
-    });
-
     // OS-level Spotify media hotkeys (registered in Rust). Single code path:
     // the global shortcut fires here even when Orion is unfocused.
     subscribe<string>("spotify:hotkey", (e) => {
@@ -398,38 +367,6 @@ export function EventBridge({ xdesignOnly = false }: { xdesignOnly?: boolean } =
         void useSpotify.getState().control(action);
       }
     });
-
-    // Hermes swarm — the engine streams each agent's assistant text + status
-    // and rolls the task up; mirror it into the store for the live board.
-    subscribe<{ taskId: string; agentId: string; text: string }>(
-      "hermes:agent",
-      (e) => {
-        if (!usePluginManager.getState().isEnabled(BUILTIN_APP_PLUGIN_IDS.hermes)) return;
-        useHermes
-          .getState()
-          .applyAgentText(e.payload.taskId, e.payload.agentId, e.payload.text);
-      },
-    );
-
-    subscribe<{
-      taskId: string;
-      agentId: string;
-      status: HermesStatus;
-      output: string;
-      error: string;
-      sessionId: string | null;
-    }>("hermes:agentStatus", (e) => {
-      if (!usePluginManager.getState().isEnabled(BUILTIN_APP_PLUGIN_IDS.hermes)) return;
-      useHermes.getState().applyAgentStatus(e.payload);
-    });
-
-    subscribe<{ taskId: string; status: HermesStatus; columnId: HermesColumn }>(
-      "hermes:task",
-      (e) => {
-        if (!usePluginManager.getState().isEnabled(BUILTIN_APP_PLUGIN_IDS.hermes)) return;
-        useHermes.getState().applyTask(e.payload);
-      },
-    );
 
     subscribe<unknown>("repolens:website", (e) => {
       internalEventRegistry.dispatch("repolens:website", e.payload);

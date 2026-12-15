@@ -6,8 +6,6 @@ import {
   BUILTIN_APP_PLUGIN_IDS,
   syncBuiltinAppPlugins,
 } from "@/plugins/builtinApps";
-import { useHermes } from "@/store/hermesStore";
-import { useCommand } from "@/store/commandStore";
 import {
   archivesDisableReason,
   loadArchivesPluginData,
@@ -72,31 +70,12 @@ export function pluginDisableReason(pluginId: string): string | null {
   if (pluginId === BUILTIN_APP_PLUGIN_IDS.orion) {
     return orionDisableReason();
   }
-  if (pluginId === BUILTIN_APP_PLUGIN_IDS.hermes) {
-    const hermes = useHermes.getState();
-    if (
-      Array.from(hermes.tasks.values()).some((task) => task.status === "running") ||
-      Array.from(hermes.agents.values()).some((agent) => agent.status === "running")
-    ) {
-      return "Stop every running Hermes task before disabling the plugin.";
-    }
-  }
-  if (pluginId === BUILTIN_APP_PLUGIN_IDS.command) {
-    const command = useCommand.getState();
-    if (command.activeRun || command.planning || command.dispatching) {
-      return "Wait for Command Center planning and agent runs to finish before disabling the plugin.";
-    }
-  }
   return null;
 }
 
 async function loadPluginData(pluginId: string): Promise<void> {
   if (pluginId === BUILTIN_APP_PLUGIN_IDS.archives) {
     await loadArchivesPluginData();
-  } else if (pluginId === BUILTIN_APP_PLUGIN_IDS.hermes) {
-    await useHermes.getState().load();
-  } else if (pluginId === BUILTIN_APP_PLUGIN_IDS.command) {
-    await useCommand.getState().load();
   } else if (pluginId === BUILTIN_APP_PLUGIN_IDS.xdesign) {
     await loadXDesignPluginData();
   } else if (pluginId === BUILTIN_APP_PLUGIN_IDS.orion) {
@@ -120,7 +99,7 @@ export const usePluginManager = create<PluginManagerState>((set, get) => ({
     });
   },
 
-  isEnabled: (pluginId) => get().hydrated && !get().disabledIds.includes(pluginId),
+  isEnabled: (pluginId) => get().hydrated && catalogById.has(pluginId) && !get().disabledIds.includes(pluginId),
 
   setEnabled: async (pluginId, enabled) => {
     const current = get();

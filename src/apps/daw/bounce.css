@@ -1,0 +1,19 @@
+.daw .dw-bounce {font-size:11px;color:#d4dde3;font-variant-numeric:tabular-nums}
+.daw .dw-bounce header {display:flex;align-items:center;gap:9px;padding:8px;border-radius:3px;background:#283238}
+.daw .dw-bounce header svg {color:#97d0bb}
+.daw .dw-bounce strong {flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.daw .dw-bounce fieldset {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;align-items:center;margin:12px 0 8px;padding:10px;border:1px solid #303b42;border-radius:4px}
+.daw .dw-bounce legend {padding:0 5px;color:#f2f6f9;font-weight:600}
+.daw .dw-bounce label {display:flex;flex-direction:column;gap:3px;align-items:stretch;min-width:0}
+.daw .dw-bounce select {border-radius:3px;border:1px solid #253038;background:#343e46;color:#ebf1f4;padding:5px 4px;font-size:11px;max-width:100%}
+.daw .dw-bounce label.dw-bounce-switch {display:flex;flex-flow:row;align-items:center;gap:6px;line-height:1.2;accent-color:var(--dw-green)}
+.daw .dw-bounce label:has(input:disabled) {color:#a2aeb5}
+.daw .dw-bounce input {margin:0}
+.daw .dw-bounce output {text-align:right;grid-column:2;color:#bed0dd}
+.daw .dw-bounce output.oversize {color:var(--dw-amber)}
+.daw .dw-bounce-codecs {grid-column:1/-1;display:flex;gap:2px;background:#2b343b;padding:3px;border-radius:4px}
+.daw .dw-bounce-codecs button {flex:1;min-height:24px;border-radius:2px;font-weight:600;font-size:10px}
+.daw .dw-bounce-codecs button:hover {background:#4d575f}
+.daw .dw-bounce-codecs button[aria-pressed=true] {color:#342c20;background:var(--dw-amber)}
+.daw .dw-bounce p {color:#c4d2dc}
+.daw .dw-shade.busy button {color:var(--dw-amber);padding-left:16px;text-decoration:underline}

@@ -459,12 +459,15 @@ async fn send_image_request(
     session: &Session,
     prompt: &str,
     size: &str,
+    budget: &crate::runtime::workflow::Budget,
 ) -> Result<(reqwest::StatusCode, Value), String> {
-    let response = client
+    let request = client
         .post(CODEX_IMAGE_ENDPOINT)
         .headers(image_headers(session)?)
         .json(&image_body(prompt, size))
-        .send()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let response = budget.dispatch(|_| Ok(client.execute(request)))?
         .await
         .map_err(|e| format!("ChatGPT image request failed: {e}"))?;
     read_limited(response).await
@@ -473,6 +476,7 @@ async fn send_image_request(
 pub async fn generate_image(
     prompt: &str,
     size: &str,
+    budget: &crate::runtime::workflow::Budget,
 ) -> Result<crate::xdesign_image::GeneratedImage, String> {
     let _account = crate::cli_auth::use_account("codex_cli")?;
     if prompt.trim().is_empty() {
@@ -483,10 +487,10 @@ pub async fn generate_image(
         .build()
         .map_err(|e| e.to_string())?;
     let mut session = fresh_session(&client).await?;
-    let (mut status, mut value) = send_image_request(&client, &session, prompt, size).await?;
+    let (mut status, mut value) = send_image_request(&client, &session, prompt, size, budget).await?;
     if status == reqwest::StatusCode::UNAUTHORIZED {
         session = session_after_unauthorized(&client, &session.access_token).await?;
-        (status, value) = send_image_request(&client, &session, prompt, size).await?;
+        (status, value) = send_image_request(&client, &session, prompt, size, budget).await?;
     }
     if !status.is_success() {
         return Err(crate::xdesign_image::parse_openai_image(&value)
@@ -645,6 +649,7 @@ mod tests {
         let image = generate_image(
             "a small polished cyan orb on a plain dark background",
             "1024x1024",
+            &Default::default(),
         )
         .await
         .unwrap();

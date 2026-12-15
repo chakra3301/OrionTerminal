@@ -1,3 +1,4 @@
+import { forWorkflow } from "@/features/agents/workflowBudget";
 import { invoke } from "@tauri-apps/api/core";
 import { computeAllLayouts } from "@open-pencil/core/layout";
 import type { SceneGraph, SceneNode } from "@open-pencil/scene-graph";
@@ -29,7 +30,7 @@ export type WebsiteRevision = {
   id: string;
   target: RevisionTarget;
   brief: string;
-  state: "running" | "paused" | "failed" | "done";
+  state: "running" | "paused" | "failed" | "done" | "partial";
   base?: Hashes;
   design?: DesignEdit;
   css?: CssRule[];
@@ -278,6 +279,7 @@ export async function runWebsiteRevision(
   initial: WebsiteRevision, signal: AbortSignal,
   checkpoint: (next: Partial<WebsiteRevision>, status: string) => Promise<void>,
   beginCommit: () => void,
+  chatId: string,
 ): Promise<{ summary: string; result: WebsiteResult }> {
   const edit = { ...initial };
   const { siteId: site, designId: project } = edit.target;
@@ -294,7 +296,7 @@ export async function runWebsiteRevision(
       surface, signal, prior, scope: () => [project, site, "website-revision-v1:no-tools"],
     });
     if (!prior || prior.nativeAccount !== binding.nativeAccount) await save({ bindings: { ...edit.bindings, [surface]: binding } }, status);
-    return check;
+    return forWorkflow(check, { id: edit.id, chatId });
   };
   if (edit.applying) {
     signal.throwIfAborted();

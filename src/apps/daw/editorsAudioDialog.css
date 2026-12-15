@@ -1,0 +1,43 @@
+.daw dialog.daw-note-dialog.daw-clip-properties {
+  width: min(500px,95vw);
+  font-variant-numeric: tabular-nums;
+  & .clip-mini-wave {
+    margin: 8px 10px 0; position: relative; height: clamp(58px,14vh,108px);
+    display: flex; justify-content: space-between; align-items: start; overflow: hidden;
+    background: linear-gradient(transparent calc(50% - 1px),#405762 50%,transparent calc(50% + 1px)),
+      repeating-linear-gradient(to right,#263947 0 calc(12.5% - 1px),#1d303c calc(12.5% - 1px) 12.5%);
+    border: 1px solid #1c2d36; border-radius: 2px;
+    & svg { position: absolute; top: 4%; width: 100%; height: 92%; fill: #9ed9c7; }
+    & span { padding: 2px 5px; background: #1726339e; position: relative; font-size: 10px; }
+  }
+  & .clip-action {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; padding: 7px 10px;
+    & label { display: inline-flex; align-items: center; gap: 4px; }
+    & div { margin-left: auto; display: flex; gap: 1px; }
+  }
+  & .clip-action.time { align-items: end; background: #40505d; }
+  & .clip-action.time label { display: grid; flex: 1; grid-gap: 3px; min-width: 70px; }
+  & .clip-action.time input { width: 100%; }
+  & input[type=number] {
+    background: #2e3e4a; color: #e2eced; text-align: right; font-size: 11px;
+    border: 1px solid #243641; border-radius: 2px; height: 24px; padding-right: 4px; min-width: 0;
+  }
+  & .clip-levels {
+    margin: 0 10px; border-top: 1px solid #37434b; padding-block: 6px;
+    & > div { display: grid; grid-template-columns: 50px 1fr 76px 16px; gap: 5px; align-items: center; padding: 2px 0; }
+    & .changed :is(input,button) { color: #ffce83; }
+    & button { border: none; box-shadow: none; background: none; justify-content: start; padding-left: 0; }
+    & input[type=range] {
+      appearance: none; min-width: 0; width: 100%; height: 20px; margin: 0; cursor: ew-resize;
+      background: linear-gradient(#23313a,#3a4651) center / 100% 5px no-repeat;
+      &::-webkit-slider-thumb {
+        appearance: none; width: 13px; height: 17px;
+        background: linear-gradient(90deg,#7e8d97,#e6eef3 45%,#8b9ba6 55%,#63727e);
+        border: 1px solid #243340; border-radius: 3px; box-shadow: 0 1px 2px #1e2835af;
+      }
+      &:hover::-webkit-slider-thumb, &:focus-visible::-webkit-slider-thumb { background: #efbd7a; }
+    }
+  }
+  & footer { flex-wrap: wrap; }
+  & footer span { min-width: 110px; color: #d6e1e5; white-space: normal; font-size: 10px; }
+}

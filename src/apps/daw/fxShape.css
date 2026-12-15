@@ -1,0 +1,79 @@
+.daw .dw-wave-map,.daw .dw-fast-dist,.daw .dw-enhance {
+  display: flex; min-height: 158px; flex: 1; border-radius: 4px; gap: 6px; padding: 6px 10px;
+  background: linear-gradient(135deg,#1c2832,#25343e 55%,#1b2630); box-shadow: var(--dw-groove);
+  color: #c2d2dc; font-size: 10px;
+}
+.daw .dw-wave-map { flex-direction: column; min-height: 210px; }
+.daw .dw-wave-tools,.daw .dw-wave-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.daw .dw-wave-foot { justify-content: space-between; color: #93a7b5; font-size: 9.5px; }
+.daw .dw-wave-tools > button {
+  border-radius: 3px; background: #43535e; box-shadow: var(--dw-lip); gap: 3px;
+  padding: 0 6px; height: 20px; color: #e1ecf0;
+}
+.daw .dw-wave-tools > button[aria-pressed=true] { background: #b6e0ae; color: #17242d; }
+.daw .dw-wave-tools > span { margin-left: 6px; }
+.daw .dw-wave-tools > output { min-width: 30px; }
+.daw .dw-wave-tools > output:last-child { margin-left: auto; color: #bce9ca; }
+.daw .dw-wave-tools > [inert] { opacity: .38; }
+.daw .dw-wave-field { position: relative; flex: 1; min-height: 80px; }
+.daw .dw-wave-grid {
+  position: absolute; inset: 6px 3px; color: var(--profile,#a3e3b4); touch-action: none;
+  background-image: linear-gradient(to right,#91b4c21c 1px,transparent 1px),
+    linear-gradient(to bottom,#91b4c21c 1px,transparent 1px);
+  background-size: 6.25% 6.25%; border: 1px solid #91b4c212;
+  border-right-color: #91b4c22b; border-bottom-color: #91b4c22b;
+}
+.daw .dw-wave-map .dw-wave-grid { cursor: crosshair; }
+.daw .dw-wave-grid > svg { position: absolute; width: 100%; height: 100%; pointer-events: none; }
+.daw .dw-wave-grid path { vector-effect: non-scaling-stroke; }
+.daw .dw-wave-handle,.daw .dw-wave-tension {
+  position: absolute; width: 11px; height: 11px; transform: translate(-50%,-50%); cursor: move;
+  background: #dcefea; border: 1.5px solid #17252d; border-radius: 50%; touch-action: none;
+}
+.daw .dw-wave-tension {
+  width: 8px; height: 8px; transform: translate(-50%,-50%) rotate(45deg); border-radius: 1px;
+  background: #93c7e1; border-width: 1px; cursor: ns-resize;
+}
+.daw .dw-wave-handle::after,.daw .dw-wave-tension::after { content: ""; position: absolute; inset: -4px; }
+.daw .dw-wave-handle[aria-pressed=true],.daw .dw-wave-handle:hover,.daw .dw-wave-tension:hover {
+  z-index: 1; background: var(--dw-amber); box-shadow: 0 0 0 2px #ffcc8b66;
+}
+.daw .dw-fast-controls,.daw .dw-profile-modes,.daw .dw-enhance-choice {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+.daw .dw-fast-controls { flex-direction: column; width: 56px; }
+.daw .dw-fast-controls .dw-profile-modes { flex-direction: column; }
+.daw .dw-profile-modes > button {
+  height: 27px; width: 29px; box-shadow: var(--dw-lip); border-radius: 4px; font-size: 13px;
+  background: linear-gradient(#4d5f6a,#3e4d59); font-weight: 700;
+}
+.daw .dw-profile-modes > button:hover { color: var(--profile); }
+.daw .dw-profile-modes > button[aria-pressed=true] {
+  color: #1a2933; background: var(--profile); box-shadow: inset 0 1px #ffffff8f,0 2px 5px #13222c;
+}
+.daw .dw-enhance { align-items: center; justify-content: space-evenly; min-height: 174px; }
+.daw .dw-enhance-choice { flex-direction: column; gap: 12px; }
+.daw .dw-enhance-choice span,.daw .dw-fast-controls > span {
+  text-transform: uppercase; letter-spacing: 1.4px; font-size: 10px; color: #abbdc9; font-weight: 600;
+}
+.daw .dw-enhance-choice > strong { color: var(--profile); font-size: 11px; font-weight: 600; }
+.daw .dw-enhance-dial {
+  width: 150px; height: 150px; display: flex; position: relative; flex: none;
+  justify-content: center; align-items: center; color: var(--profile);
+}
+.daw .dw-enhance-dial > svg { position: absolute; inset: 0; height: 100%; pointer-events: none; }
+.daw .dw-enhance-dial .dw-knob {
+  border: 2px solid #121b22; background: radial-gradient(circle at 50% 28%,#5b6e7b,#3e4e5c 55%,#293941);
+  box-shadow: 0 2px 6px #09141ccc,inset 0 2px 2px #d9ecff50,inset 0 -3px 2px #121c21,0 0 0 1px #cadbe52e;
+}
+.daw .dw-enhance-dial .dw-knob output { display: none; }
+.daw .dw-enhance-dial .dw-knob span::before { background: var(--profile); max-width: 4px; height: 16%; border-radius: 3px; }
+.daw .dw-enhance-dial > span,.daw .dw-enhance-dial > output { position: absolute; pointer-events: none; }
+.daw .dw-enhance-dial > span { top: 56px; letter-spacing: .5px; color: #dee7ef; }
+.daw .dw-enhance-dial > output { top: 74px; font-size: 17px; font-weight: 650; }
+@container plugin (max-width:490px) {
+  .daw .dw-wave-tools > output:last-child { display: none; }
+  .daw .dw-wave-map { min-height: 258px; }
+  .daw .dw-profile-modes { gap: 4px; }
+  .daw .dw-enhance { padding-inline: 4px; }
+}

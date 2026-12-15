@@ -1,0 +1,54 @@
+.daw .daw-editor, .daw .daw-events {
+  & .daw-ed-corner { justify-content: center; gap: 0; padding: 0 1px; background: #52616d; }
+  &.is-piano .daw-ed-corner { background: linear-gradient(100deg,#52616d,#4d736f); }
+  & .daw-ed-corner button {
+    display: grid; place-items: center; width: 18px; min-width: 0; height: 21px; padding: 0;
+    color: #dce9ef; border-radius: 2px;
+  }
+  & .daw-ed-corner button:enabled:hover { background: #293c48; color: #ffcd71; }
+  & .daw-ed-corner button:disabled { opacity: .55; }
+  & .daw-ed-bars { bottom: var(--flag-height); }
+  & .daw-ed-marker { pointer-events: none; z-index: 3; }
+  & .daw-ed-flags {
+    position: absolute; bottom: 0; left: 0; right: 0; height: var(--flag-height); background: #2a3642;
+    border-top: 1px solid #435565;
+  }
+  & .daw-ed-flags button {
+    position: absolute; display: block; top: 0; height: 16px; padding: 0 4px 0 12px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; background: #3c4750; border-left: 1px solid currentColor;
+    border-radius: 0 4px 0 0; font-size: 10px; line-height: 16px; cursor: grab;
+  }
+  & .daw-ed-flags button::before {
+    content: ''; position: absolute; top: 0; left: 0; border-left: 8px solid currentColor; border-bottom: 8px solid transparent;
+  }
+  & .daw-ed-flags button.song-loop { padding-left: 14px; background: #5c503a; }
+  & .daw-ed-flags button.song-loop::before {
+    top: 4px; left: 1px; border: 5px solid transparent; border-top: 8px solid currentColor;
+  }
+  & .daw-ed-flag-line.song-loop { border-left-style: solid; opacity: .8; }
+  & .daw-ed-flags button:hover, & .daw-ed-flags button.dragging { background: #52606c; z-index: 2; }
+  & .daw-ed-flags button.dragging { cursor: grabbing; }
+  & .daw-ed-loop {
+    position: absolute; top: var(--overview); bottom: var(--flag-height); background: #de625453;
+    border-top: 2px solid #ef9075; border-inline: 1px solid #ee8672; z-index: 1;
+  }
+  & .daw-ed-loop i { position: absolute; top: 0; bottom: 0; width: min(45%,7px); cursor: ew-resize; }
+  & .daw-ed-loop i:first-child { left: 0; }
+  & .daw-ed-loop i:last-child { right: 0; transform: scaleX(-1); }
+  & .daw-ed-loop i::before { content: ''; position: absolute; border-left: 6px solid #ef9075; border-bottom: 6px solid transparent; }
+  & .daw-ed-loop-guide, & .daw-ed-flag-line { position: absolute; inset-block: 0; pointer-events: none; }
+  & .daw-ed-loop-guide { border-inline: 1px solid #f28b7366; background: #f7795814; }
+  & .daw-ed-flag-line { border-left: 1px dashed; opacity: .46; }
+}
+.daw .daw-editor {
+  & .daw-ed-bars.variable { background: none; }
+  & .daw-meter-ticks, & .daw-meter-grid { position: absolute; inset-block: 0; pointer-events: none; }
+  & .daw-meter-ticks { background: repeating-linear-gradient(to right,#768692 0 1px,transparent 1px var(--beat)) left bottom / 100% 4px no-repeat; }
+  & .daw-meter-grid { background: var(--grid); }
+  & .daw-ed-surface.variable .daw-ed-row { background-image: none; }
+}
+.daw dialog.daw-marker-dialog {
+  & p { margin: 0 0 8px; color: #c5d8de; }
+  & .marker-restore { display: flex; justify-content: start; gap: 6px; }
+  & .marker-restore input { width: auto; accent-color: #ffc67c; }
+}

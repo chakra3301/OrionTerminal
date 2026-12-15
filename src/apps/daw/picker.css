@@ -1,0 +1,84 @@
+.daw .dw-picker {
+  position: absolute; inset: 0; z-index: 103; display: grid; grid-template-rows: auto minmax(0,1fr) 40px auto;
+  background: linear-gradient(#172128d6,#303a41f9 14%,#34393ffb 84%,#252b30f8);
+  backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+}
+.daw .dw-picker.dragging { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; pointer-events: none; }
+.daw .dw-picker.dragging > :not(.dw-pick-ghost) { opacity: 0; pointer-events: none; }
+.daw .dw-pick-ghost {
+  position: absolute; top: 0; left: 0; color: white; padding: 6px 10px; border-radius: 3px;
+  display: none; background: #39454c; box-shadow: 0 1px 6px #12202b9e; border: 1px solid var(--dw-amber);
+}
+.daw .dw-picker.dragging .dw-pick-ghost { display: block; }
+.daw .dw-pick-head, .daw .dw-pick-tabs, .daw .dw-pick-info { display: flex; gap: 5px; align-items: center; justify-content: center; }
+.daw .dw-pick-head { padding: 18px 16px 7px; }
+.daw .dw-pick-head button, .daw .dw-pick-info button, .daw .dw-pick-tabs button { height: 26px; padding: 0 9px; gap: 5px; color: #c2cdd3; border-radius: 3px; }
+.daw .dw-picker :is(.dw-pick-head,.dw-pick-tabs) button:is([aria-pressed=true],:hover) { background: var(--dw-metal); color: white; box-shadow: var(--dw-lip); }
+.daw .dw-pick-head span { color: #a1afb7; min-width: 45px; text-align: center; }
+.daw .dw-pick-head label { display: flex; gap: 8px; align-items: center; flex: 0 1 315px; height: 27px; border-radius: 3px; background: #182126; color: var(--dw-amber); padding: 0 7px; box-shadow: var(--dw-groove); }
+.daw .dw-pick-head input { width: 100%; min-width: 0; color: #fff; outline: none; font-size: 13px; }
+.daw .dw-pick-head input::placeholder { color: #b4c1c6; }
+.daw .dw-pick-grid { display: flex; flex-direction: row; align-items: flex-start; overflow: auto; padding: 3px 2.2% 18px; gap: 3.6%; }
+.daw .dw-pick-grid > div { min-width: 0; flex: 1; }
+.daw .dw-pick-grid h4 { font-size: 12px; color: #c6cfd3; letter-spacing: .2px; margin: 7px 0 9px; display: flex; align-items: center; gap: 12px; }
+.daw .dw-pick-grid h4::after, .daw .dw-pick-grid h4::before { content: ''; height: 1px; flex: 1; background: #abbfcc3b; }
+.daw .dw-pick-grid > div > div { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,98px),1fr)); gap: 7px 1px; }
+.daw .dw-pick-grid > p { margin: auto; color: #bdc9ce; }
+.daw .dw-pick-tile { flex-flow: column; min-width: 0; height: 78px; width: 100%; position: relative; gap: 6px; touch-action: none; padding: 4px; }
+.daw .dw-pick-tile > div { width: min(100%,95px); aspect-ratio: 100 / 48; position: relative; border-radius: 2px; box-shadow: 0 1px 2px #070c10b0, 0 0 0 1px #171e24; }
+.daw .dw-pick-tile canvas { display: block; width: 100%; border-radius: 2px; }
+.daw .dw-pick-tile svg { position: absolute; top: -3px; right: -3px; color: #ffe184; filter: drop-shadow(0 1px 1px #151b21); }
+.daw .dw-pick-tile.linked svg:first-of-type { right: auto; left: -3px; }
+.daw .dw-pick-tile span { max-width: 100%; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-size: 10.5px; padding: 1px 0; color: #e2e8eb; text-shadow: 0 1px 2px #111c24; }
+.daw .dw-pick-tile.current > div { box-shadow: 0 0 0 2px #eebe68, 0 4px 12px #0f14199e; transform: scale(1.09); z-index: 1; }
+.daw .dw-pick-tile.current span, .daw .dw-pick-tile.linked span { color: #ffdb92; }
+.daw .dw-pick-info { padding: 0 10px; gap: 7px; }
+.daw .dw-pick-info strong, .daw .dw-pick-info small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.daw .dw-pick-info strong { color: white; font-size: 14px; }
+.daw .dw-pick-info span { color: #fad396; white-space: nowrap; }
+.daw .dw-pick-info small { margin-left: 14px; font-size: 11px; color: #b3bfc6; }
+.daw .dw-pick-info button[aria-pressed=true] svg { fill: var(--dw-amber); color: var(--dw-amber); }
+.daw .dw-pick-tabs { border-top: 1px solid #10192091; background: #1a242a63; padding: 7px; flex-wrap: wrap; gap: 2px; }
+.daw .dw-pick-tabs button { height: 24px; font-size: 11px; }
+@container daw (max-width: 1030px) {
+  .daw .dw-pick-grid > div > div { grid-template-columns: repeat(auto-fill,minmax(min(100%,84px),1fr)); gap: 4px 0; }
+  .daw .dw-pick-tile { height: 68px; }
+  .daw .dw-pick-tile > div { max-width: 79px; }
+  .daw .dw-pick-head { padding: 8px 12px 3px; }
+  .daw .dw-pick-tabs button { padding: 0 6px; }
+}
+@container daw (max-width: 780px) {
+  .daw .dw-pick-info small { display: none; }
+}
+.daw .dw-picker { container: picker / size; }
+@container picker (min-width: 1280px) and (min-height: 770px) {
+  .daw .dw-pick-grid > div > div { grid-template-columns: repeat(auto-fill,minmax(115px,1fr)); gap: 9px 1px; }
+  .daw .dw-pick-tile { height: 87px; }
+  .daw .dw-pick-tile > div { width: min(100%,110px); }
+  .daw .dw-pick-tile span { font-size: 11px; }
+}
+@container picker (min-width: 1610px) and (min-height: 880px) {
+  .daw .dw-pick-grid > div > div { grid-template-columns: repeat(auto-fill,minmax(132px,1fr)); gap: 12px 2px; }
+  .daw .dw-pick-tile { height: 100px; }
+  .daw .dw-pick-tile > div { width: min(100%,130px); }
+}
+.daw:has(.dw-picker) .dw-notice { display: none; }
+.daw .dw-picker .dw-pick-head label{min-width:0}
+.daw .dw-pick-tile.playing>div{box-shadow:0 0 0 2px #a1d67c}
+.daw .dw-pick-elapsed{position:absolute;bottom:0;left:0;right:0;height:3px;background:#c6ff8a;transform:scaleX(0);transform-origin:left}
+.daw .dw-pick-info .dw-pick-hear{background:var(--dw-metal);color:#cce99f}
+.daw .dw-pick-info [role=alert]{white-space:normal;overflow-wrap:anywhere}
+@container picker (max-width:600px){
+  .daw .dw-pick-head{padding:6px;gap:2px}
+  .daw .dw-pick-head button{padding:0 5px}
+  .daw .dw-pick-head span{display:none}
+  .daw .dw-pick-info{gap:3px}
+  .daw .dw-pick-info button{padding:0 4px}
+}
+@container picker (min-width:960px) and (min-height:640px){
+  .daw .dw-pick-grid[data-sparse=true]{padding-top:clamp(24px,7cqh,80px);--tile:clamp(110px,11.5cqw,164px)}
+  .daw .dw-pick-grid[data-sparse=true]>div>div{grid-template-columns:repeat(auto-fill,minmax(var(--tile),1fr));gap:10px 4px}
+  .daw .dw-pick-grid[data-sparse=true] .dw-pick-tile{height:calc(var(--tile)*.48 + 29px)}
+  .daw .dw-pick-grid[data-sparse=true] .dw-pick-tile>div{width:min(100%,var(--tile));max-width:none}
+  .daw .dw-pick-grid[data-sparse=true] .dw-pick-tile span{font-size:12px}
+}

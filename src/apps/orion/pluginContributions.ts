@@ -16,12 +16,11 @@ import { useInlineEditStore } from "@/store/inlineEditStore";
 import { usePendingEdits } from "@/store/pendingEditsStore";
 import { useTabsStore, isFileTabDirty } from "@/store/tabsStore";
 import { useFileTreeRefresh } from "@/store/fileTreeRefreshStore";
-import { getAppState, getWorkspaceLayout, setWorkspaceLayout } from "@/lib/db";
+import { readAppStateGroup, getWorkspaceLayout, setWorkspaceLayout } from "@/lib/db";
 import { lastOrionPrompt, persistOrionChat, refreshOrionInterruption } from "./chatSessions";
 import { ipc } from "@/lib/ipc";
 import { log } from "@/lib/log";
 import { scheduleReindex } from "@/lib/embeddingIndexer";
-import { ensureOrionTheme } from "@/apps/orion/monacoTheme";
 import { hasLiveTerminals } from "@/apps/orion/terminalActivity";
 import { startGitWatch, resetGitRuntime } from "@/store/gitStore";
 import { startCodebaseIndexing, stopCodebaseIndexing } from "@/features/context/codebaseIndexer";
@@ -477,29 +476,20 @@ export function orionDisableReason(): string | null {
 }
 
 export async function loadOrionPluginData(): Promise<void> {
-  const [
-    panelSizes,
-    sidebarOpen,
-    rightOpen,
-    workspaceLayout,
-    focusedPanelId,
-    lastProjectId,
-    terminalOpen,
-    terminalHeight,
-    preview,
-    tabAutocomplete,
-  ] = await Promise.all([
-    getAppState<{ sidebar: number; main: number; right: number }>("panel_sizes"),
-    getAppState<boolean>("sidebar_open"),
-    getAppState<boolean>("right_rail_open"),
-    getAppState<LayoutNode>("workspace.layout"),
-    getAppState<string>("workspace.focusedPanel"),
-    getAppState<string>("last_project_id"),
-    getAppState<boolean>("terminal_open"),
-    getAppState<number>("terminal_height"),
-    getAppState<PreviewState>("preview"),
-    getAppState<boolean>("tab_autocomplete"),
+  const state = await readAppStateGroup([
+    "panel_sizes", "sidebar_open", "right_rail_open", "workspace.layout", "workspace.focusedPanel",
+    "last_project_id", "terminal_open", "terminal_height", "preview", "tab_autocomplete",
   ]);
+  const panelSizes = state.get<{ sidebar: number; main: number; right: number }>("panel_sizes");
+  const sidebarOpen = state.get<boolean>("sidebar_open");
+  const rightOpen = state.get<boolean>("right_rail_open");
+  const workspaceLayout = state.get<LayoutNode>("workspace.layout");
+  const focusedPanelId = state.get<string>("workspace.focusedPanel");
+  const lastProjectId = state.get<string>("last_project_id");
+  const terminalOpen = state.get<boolean>("terminal_open");
+  const terminalHeight = state.get<number>("terminal_height");
+  const preview = state.get<PreviewState>("preview");
+  const tabAutocomplete = state.get<boolean>("tab_autocomplete");
 
   useLayoutStore.getState().hydrate({
     ...(panelSizes ? { sizes: panelSizes } : {}),
@@ -523,7 +513,6 @@ export async function loadOrionPluginData(): Promise<void> {
   if (layout) useWorkspace.getState().hydrate(await sanitizeLayout(layout), focused);
   if (lastProjectId) await useProjectStore.getState().hydrateFromId(lastProjectId);
   else await useProjectStore.getState().loadRecents();
-  await ensureOrionTheme();
 }
 
 export function registerOrionContributions(

@@ -5,8 +5,7 @@ import type { OnMount } from "@monaco-editor/react";
 import { Check, Sparkles, StopCircle, X } from "lucide-react";
 import { AiActivity } from "@/components/effects/OrionOrb";
 import { useInlineEditStore } from "@/store/inlineEditStore";
-import { useProjectStore } from "@/store/projectStore";
-import { autoCodebaseContext } from "@/features/context/contextProviders";
+import { runInlineRequest } from "./runInlineRequest";
 import { ipc } from "@/lib/ipc";
 import { log } from "@/lib/log";
 import { ulid } from "ulid";
@@ -159,26 +158,6 @@ export function InlineEditSession({ editorRef, monacoRef, path, mountTick }: Pro
     return true;
   };
 
-  /** Up to 2 cross-file snippets from the semantic index — the current
-   * file is excluded (its context already surrounds the selection). */
-  const gatherRelatedCode = async (instruction: string, selText: string) => {
-    try {
-      const project = useProjectStore.getState().active;
-      if (!project || !ctx?.path.startsWith(project.root_path)) return undefined;
-      const hits = await autoCodebaseContext(
-        `${instruction}\n${selText.slice(0, 400)}`,
-        project.id,
-        project.root_path,
-        3,
-      );
-      const crossFile = hits.filter((h) => h.detail !== ctx.path).slice(0, 2);
-      if (crossFile.length === 0) return undefined;
-      return crossFile.map((r) => `// ${r.label}\n${r.content}`).join("\n\n");
-    } catch {
-      return undefined; // index not ready — edit proceeds without
-    }
-  };
-
   const submit = (ask: boolean) => {
     const p = prompt.trim();
     if (!ctx || streaming || !p) return;
@@ -188,24 +167,8 @@ export function InlineEditSession({ editorRef, monacoRef, path, mountTick }: Pro
     const selText = (startedRef.current ? regionText() : null) ?? ctx.selectionText;
     useInlineEditStore.getState().startStream(id, ask ? "ask" : "edit");
     setPrompt("");
-    void (async () => {
-      const extraContext = ask ? undefined : await gatherRelatedCode(p, selText);
-      // Stale-guard: the user may have cancelled while we searched.
+    void runInlineRequest(id, ctx, p, selText, ask).catch((e) => {
       if (useInlineEditStore.getState().streamId !== id) return;
-      await ipc.inlineEditRun(
-        id,
-        p,
-        {
-          path: ctx.path,
-          language: ctx.language,
-          selectionText: selText,
-          contextBefore: ctx.contextBefore,
-          contextAfter: ctx.contextAfter,
-          extraContext,
-        },
-        ask ? "ask" : "edit",
-      );
-    })().catch((e) => {
       log.error("inline edit failed", e);
       useInlineEditStore.getState().setError(String(e));
     });

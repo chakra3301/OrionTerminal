@@ -4,7 +4,7 @@ const execute = vi.hoisted(() => vi.fn(async () => ({ rowsAffected: 1 })));
 vi.mock("@tauri-apps/plugin-sql", () => ({ default: { load: vi.fn(async () => ({ execute, select })) } }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => {}) }));
 import { invoke } from "@tauri-apps/api/core";
-import { getAppState, setAppState, setXDesignStateAtomic, updateNote } from "./db";
+import { getAppState, readAppStateGroup, setAppState, setXDesignStateAtomic, updateNote } from "./db";
 
 beforeEach(() => { vi.clearAllMocks(); select.mockReset().mockResolvedValue([]); execute.mockReset().mockResolvedValue({ rowsAffected: 1 }); });
 describe("atomic XDesign state IPC", () => {
@@ -51,4 +51,22 @@ describe("atomic XDesign state IPC", () => {
     await setXDesignStateAtomic([{ key: 'xdesign.projects', value: { registry: [] } }], receipt);
     expect(invoke).toHaveBeenCalledExactlyOnceWith('xdesign_state_commit', { writes: [{ key: 'xdesign.projects', value: '{"registry":[]}' }], importReceipt: receipt });
   });
+});
+
+it("reads settings in one bound query and isolates corrupt preferences", async () => {
+  select.mockResolvedValue([
+    { key: "custom_themes", value: "null" }, { key: "theme_extras", value: "{bad" },
+    { key: "theme", value: '"liquid"' }, { key: "reduce_glass", value: "false" },
+  ]);
+  const keys = ["theme", "theme_colors", "theme_extras", "custom_themes", "reduce_glass"] as const;
+  const group = await readAppStateGroup(keys);
+  expect(select).toHaveBeenCalledExactlyOnceWith(
+    "SELECT key, value FROM app_state WHERE key IN ($1, $2, $3, $4, $5)", keys,
+  );
+  expect(group.get("theme")).toBe("liquid");
+  expect(group.get("reduce_glass")).toBe(false);
+  expect(group.optional("theme_colors")).toBeNull();
+  expect(group.optional("theme_extras")).toBeUndefined();
+  expect(group.optional("custom_themes")).toBeUndefined();
+  expect(execute).not.toHaveBeenCalled();
 });

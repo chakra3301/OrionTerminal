@@ -2,6 +2,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    #[cfg(not(xdesign_app))]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--orion-daw-audio-unit")) {
+        orion_terminal_lib::daw_au::helper()
+    }
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--restore-db-copy")) {
         let args: Vec<_> = std::env::args_os().skip(2).collect();
         if args.len() != 2 {

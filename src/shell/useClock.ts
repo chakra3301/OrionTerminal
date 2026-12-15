@@ -4,22 +4,30 @@ let now = new Date();
 const listeners = new Set<() => void>();
 let interval: ReturnType<typeof setInterval> | null = null;
 
-function ensureInterval() {
-  if (interval !== null) return;
-  interval = setInterval(() => {
-    now = new Date();
-    for (const l of listeners) l();
-  }, 1000);
+function tick() {
+  now = new Date();
+  for (const listener of listeners) listener();
+}
+
+function syncClock() {
+  if (interval !== null) clearInterval(interval);
+  interval = null;
+  if (document.hidden || !listeners.size) return;
+  tick();
+  interval = setInterval(tick, 1000);
 }
 
 function subscribe(fn: () => void): () => void {
   listeners.add(fn);
-  ensureInterval();
+  if (listeners.size === 1) {
+    document.addEventListener("visibilitychange", syncClock);
+    syncClock();
+  }
   return () => {
     listeners.delete(fn);
-    if (listeners.size === 0 && interval !== null) {
-      clearInterval(interval);
-      interval = null;
+    if (!listeners.size) {
+      document.removeEventListener("visibilitychange", syncClock);
+      syncClock();
     }
   };
 }

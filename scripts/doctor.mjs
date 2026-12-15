@@ -44,7 +44,7 @@ version("rust-analyzer");
 const notes = [
   "No credentials are printed, installed, changed, or copied; no AI request is made.",
   "CLI login status is not proof of a successful model/tool call.",
-  "API, local-model, and Command/pi credentials need their own live checks.",
+  "Verify API credentials and local model access separately.",
   "Release readiness also requires dependency review and packaged desktop smoke tests.",
 ];
 if (process.argv.includes("--json")) console.log(JSON.stringify({ results, notes }, null, 2));

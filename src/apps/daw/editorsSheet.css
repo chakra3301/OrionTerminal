@@ -1,0 +1,18 @@
+.daw dialog.daw-note-dialog.daw-sheet {
+  width:min(864px,96vw);
+  & .sheet-layout {display:grid;grid-template-columns:minmax(188px,26%) minmax(240px,1fr);height:clamp(354px,74vh,760px)}
+  & .sheet-panel {overflow:auto;background:#46535c}
+  & .sheet-panel > div {display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:12px 11px;border-bottom:1px solid #253541;box-shadow:0 1px #76848b}
+  & .sheet-panel label {display:flex;align-items:center;gap:6px;color:#d1dfe5}
+  & .sheet-panel label :is(select,.dw-field) {flex:1;min-width:0;width:5em;font-size:11px;height:25px}
+  & .sheet-panel small {font-size:11px;line-height:1.5;color:#c0cdd4}
+  & .sheet-panel b {font-size:11px;color:#e2edf0}
+  & .sheet-pages {display:flex;flex-direction:column;border-left:1px solid #21303c;min-height:0}
+  & .sheet-pages > div {display:flex;gap:4px;align-items:center;padding:4px 9px;background:#36444f}
+  & .sheet-pages i {flex:1}
+  & .sheet-pages output {text-align:center;min-width:46px;color:#d5e1e9;font-variant-numeric:tabular-nums}
+  & .sheet-pages main {flex:1;overflow:auto;min-height:0;background:#242f36;padding:12px}
+  & .sheet-pages main > svg {display:block;max-width:none;margin:0 auto;background:#fff;box-shadow:0 2px 8px #0b131b91}
+  & .sheet-pages p {line-height:1.55;font-size:12px;padding:1em}
+  & footer span {white-space:normal;max-height:3em;line-height:1.25}
+}

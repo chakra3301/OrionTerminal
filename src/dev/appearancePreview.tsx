@@ -10,7 +10,6 @@ import "@/styles/tokens.css";
 import "@/styles/themes.css";
 import "@/styles.css";
 import "@/features/controlpanel/controlpanel.css";
-import "@/apps/command/command.css";
 import "@/apps/xdesign/editorChrome.css";
 import "@/apps/xdesign/editorMenus.css";
 import "@/features/controlpanel/settingsExperience.css";
@@ -40,8 +39,6 @@ const controls = [
   ["XDesign", "xd-home-new", "ot-settings-btn"],
   ["Control Panel", "cp-btn", "cp-btn ghost"],
   ["RepoLens", "rl-btn rl-btn--primary", "rl-btn"],
-  ["Hermes", "hm-btn primary", "hm-btn"],
-  ["Command Centre", "cc-btn primary", "cc-btn"],
   ["Prompts", "ot-prompt-btn primary", "ot-prompt-btn"],
   ["Agent Forge", "forge-btn", "ot-settings-btn"],
   ["Plugins", "pm-install", "ot-settings-btn"],
@@ -55,7 +52,7 @@ function Preview() {
       <section className="cp-surface appearance-preview-settings"><div className="cp-main-body"><ThemeSection /></div></section>
       <aside className="appearance-preview-controls"><div className="appearance-preview-controls-head"><span className="appearance-preview-kicker">SHARED CONTROL SYSTEM</span><h2>Across the workspace</h2><p>Identical geometry and states in every theme.</p></div>
         {controls.map(([name, primary, secondary]) => <div className="appearance-preview-control-row" key={name}><span>{name}</span><div><button className={primary}>Primary</button><button className={secondary}>Secondary</button><button className={primary} disabled>Disabled</button></div></div>)}
-        <div className="appearance-preview-control-row"><span>Destructive action</span><div><button className="ot-settings-btn danger">Remove</button><button className="ot-settings-btn danger" disabled>Disabled</button><button className="ot-prompt-btn danger">Confirm remove</button><button className="hm-btn danger">Delete task</button></div></div>
+        <div className="appearance-preview-control-row"><span>Destructive action</span><div><button className="ot-settings-btn danger">Remove</button><button className="ot-settings-btn danger" disabled>Disabled</button><button className="ot-prompt-btn danger">Confirm remove</button></div></div>
         <div className="appearance-preview-control-row"><label htmlFor="sample-input">Text input</label><input id="sample-input" className="cp-input" placeholder="Tab to inspect focus" /></div>
         <footer>Local development preview · colour choices persist here separately from your installed app.</footer>
       </aside>

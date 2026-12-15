@@ -68,3 +68,23 @@ describe("run-scoped usage tracking", () => {
     expect(mocks.get).not.toHaveBeenCalled();
   });
 });
+
+it("keeps only numeric wire sizes by round, independently from repeated token totals", async () => {
+  const m = await import("./providerUsageStore");
+  const a = m.beginProviderUsage("a", provider(), "one");
+  const b = m.beginProviderUsage("b", provider("other", "custom"), "two");
+  const cli = m.beginProviderUsage("cli", provider("cli", "codex_cli"), "model");
+  await m.useProviderUsage.getState().load();
+  const row = { total: 500, instructions: 5, schemas: 10, messages: 75, toolResults: 35, images: 400, framing: 10, snapshot: 1, snapshotLimit: 4194304 };
+  const bytes = (id: string, round: number) => ({ usage_run_id: id, context_bytes: { ...row, round, path: "private", data: "private", arguments: "private" } });
+  m.observeProviderUsage(bytes("a", 2)); m.observeProviderUsage(bytes("a", 1));
+  m.observeProviderUsage(snapshot("a", 17)); m.observeProviderUsage(snapshot("a", 17));
+  m.observeProviderUsage(bytes("a", 2)); m.observeProviderUsage(bytes("cli", 1));
+  b(); m.observeProviderUsage(bytes("b", 7)); a(); cli();
+  await vi.advanceTimersByTimeAsync(600);
+  const records = m.useProviderUsage.getState().records;
+  expect(records.find(r => r.id === "a")).toMatchObject({ tokens: { total: 27 }, contextBytes: [{ ...row, round: 1 }, { ...row, round: 2 }] });
+  expect(records.find(r => r.id === "b")).toMatchObject({ tokens: null, contextBytes: [{ ...row, round: 7 }] });
+  expect(records.find(r => r.id === "cli")?.contextBytes).toBeUndefined();
+  expect(JSON.stringify(mocks.set.mock.calls)).not.toContain("private");
+});

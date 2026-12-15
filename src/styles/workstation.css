@@ -22,7 +22,6 @@
 }
 :root body .ot-window-title { min-width: 0; }
 :root body .ot-titlebar { border-bottom-color: var(--work-line); background: var(--work-hover); }
-:root body .ot-traffic .light { box-shadow: none; }
 :root body .ot-menubar-items { gap: 16px; }
 :root body .ot-menubar-logo { font-weight: 500; letter-spacing: .05em; }
 :root body .ot-dock-item .icon-bed { box-shadow: inset 0 1px 0 #ffffff0d; }

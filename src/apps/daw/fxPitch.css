@@ -1,0 +1,34 @@
+.daw .dw-internal-port,.daw .dw-pitch-panel label {display:flex;align-items:center;gap:5px;color:#c6d8e3}
+.daw .dw-plugin .dw-internal-port select {width:52px;max-width:78px}
+.daw .dw-internal-port small {
+  color:#b8e8d5;font:10px/1.1 system-ui;max-width:82px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;
+}
+.daw .dw-internal-port small[data-missing=true] {color:#ffbd85}
+.daw .dw-pitch-panel {flex:1;display:flex;flex-direction:column;min-height:254px;gap:6px}
+.daw .dw-pitch-panel select[aria-label=Root] {width:48px}
+.daw .dw-pitch-panel select[aria-label="Pitch reference"] {width:90px}
+.daw .dw-pitch-panel .dw-studio-notes {min-height:100px}
+.daw .dw-pitch-panel .dw-studio-notes button:first-child {position:relative;padding-bottom:5px}
+.daw .dw-pitch-panel .dw-studio-notes [data-target] button:first-child {
+  box-shadow:0 0 0 2px #91f78f,inset 0 2px 12px #fff6;
+}
+.daw .dw-pitch-panel .dw-studio-notes [data-source] button:first-child::before {
+  content:"";position:absolute;top:4px;left:50%;margin-left:-3px;width:6px;height:6px;
+  border-radius:50%;background:#ffac61;box-shadow:0 0 3px #523c23;
+}
+.daw .dw-pitch-meter {
+  display:grid;grid-template-columns:1fr 2fr 1fr;box-shadow:var(--dw-groove);border-radius:5px;
+  background:radial-gradient(ellipse at top,#2f4248,#1f2c34);color:#c5d9dd;padding:7px;text-align:center;
+  font:10px/1.1 system-ui;font-variant-numeric:tabular-nums;
+}
+.daw .dw-pitch-meter section {display:flex;flex-direction:column;gap:2px;min-width:0}
+.daw .dw-pitch-meter section b {font-size:17px;font-weight:600;color:#ffc086}
+.daw .dw-pitch-meter section:last-child b {color:#adeab2}
+.daw .dw-pitch-meter div {position:relative;align-self:center}
+.daw .dw-pitch-meter div b {position:absolute;left:50%;top:1px;transform:translateX(-50%);font-size:11px}
+.daw .dw-pitch-meter svg {display:block;width:100%;max-height:52px;color:#b1c4c9}
+.daw .dw-pitch-meter text {font:10px system-ui;fill:currentColor}
+@container plugin (max-width:621px) {
+  .daw .dw-pitch-panel {min-height:308px}
+  .daw .dw-pitch-meter section b {font-size:13px}
+}

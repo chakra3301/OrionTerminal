@@ -1,0 +1,85 @@
+.daw .dw-drum-scroll {
+  display:flex; flex-direction:column; min-height:0; flex:1; overflow:auto; padding:6px; background:#4d5961;
+}
+.daw .dw-drum {
+  --drum-dim:#cad5d9;
+  display:grid; grid-template-columns:minmax(212px,1.08fr) minmax(208px,1fr); gap:8px;
+  color:#eaf0f2; font-size:10.5px; min-height:298px; flex:1 0 auto;
+}
+.daw .dw-drum-left,.daw .dw-drum-right {
+  display:flex; position:relative; flex-flow:column; gap:4px; padding:6px; border-radius:5px;
+  background:linear-gradient(135deg,#626f77,#4f5a62); box-shadow:var(--dw-lip); min-width:0;
+}
+.daw .dw-drum-left { background:linear-gradient(#404b52,#30393f); }
+.daw .dw-drum-row,.daw .dw-drum-knobs {
+  display:flex; align-items:center; gap:4px; min-height:21px; flex:none;
+}
+.daw .dw-drum-row>b { font-size:10px; letter-spacing:.05em; color:var(--drum-dim); margin:0 3px; }
+.daw .dw-drum-row>span,.daw .dw-drum-row>input[type=range] { flex:1; min-width:0; }
+.daw .dw-drum .dw-tool { height:20px; min-width:21px; padding:0 5px; flex:none; font-size:10.5px; }
+.daw .dw-drum-grid {
+  display:grid; grid-template:repeat(4,1fr)/repeat(4,minmax(0,1fr)); gap:5px; flex:1;
+  min-height:214px; padding:4px; border-radius:5px; background:#252d32; box-shadow:var(--dw-groove);
+}
+.daw .dw-drum-pad {
+  display:grid; grid-template-rows:12px 1fr 3px; grid-template-columns:minmax(0,1fr);
+  text-align:left; padding:5px; border-radius:5px; touch-action:none;
+  box-shadow: inset 0 1px #ffffff61, inset 0 -2px #0c1c2742,0 2px 2px #10141b;
+  background:linear-gradient(165deg,color-mix(in srgb,var(--pad) 31%,#59646c),#48545d 86%);
+}
+.daw .dw-drum-pad>* { pointer-events:none; }
+.daw .dw-drum-pad>small { display:flex; justify-content:space-between; color:#e8eef0; font-weight:700; font-size:9px; }
+.daw .dw-drum-pad>small>span { font-weight:500; opacity:.8; }
+.daw .dw-drum-pad>strong { font-size:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.daw .dw-drum-pad>i { width:100%; height:3px; background:var(--pad); border-radius:1px; }
+.daw .dw-drum-pad.empty,.daw .dw-drum-pad.muted { opacity:.6; }
+.daw .dw-drum-pad.empty>i { background:#929ca2; }
+.daw .dw-drum-pad[aria-pressed=true],.daw .dw-drum-pad.hover {
+  outline:1px solid var(--pad); outline-offset:1px; opacity:1;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--pad) 46%,#59646c),#4f5a61);
+}
+.daw .dw-drum-pad:active { transform:translateY(1px); filter:brightness(1.45); }
+.daw .dw-drum-pad:hover { filter:brightness(1.15); }
+.daw .dw-drum-name,.daw .dw-drum select,.daw .dw-drum input[type=number] {
+  box-shadow:var(--dw-groove); background:#343f47; border-radius:3px; height:21px; flex:1; padding:0 4px; min-width:0;
+}
+.daw .dw-drum-name {
+  display:block; color:var(--dw-amber); white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
+  text-align:left; padding:0 6px; font-weight:650; font-size:11px;
+}
+.daw .dw-drum input[type=number] { flex:none; text-align:center; width:34px; appearance:textfield; }
+.daw .dw-drum input[type=number]::-webkit-inner-spin-button { display:none; }
+.daw .dw-drum-knobs {
+  justify-content:space-around; padding:3px 2px; background:#39454b66; border-radius:4px;
+}
+.daw .dw-drum-knobs>label {
+  display:flex; flex-direction:column; align-items:center; line-height:1; gap:3px;
+  font-size:9px; color:var(--drum-dim); font-weight:600; text-transform:uppercase;
+}
+.daw .dw-drum-knobs>label>input { font-size:11px; }
+.daw .dw-drum-layers { padding-top:5px; border-top:1px solid #344048; }
+.daw .dw-drum input[type=range] { accent-color:var(--dw-amber); cursor:pointer; }
+.daw .dw-drum-zone>div,.daw .dw-drum-trim {
+  position:relative; min-width:0; height:18px; background:#273238; box-shadow:var(--dw-groove); flex:1; border-radius:3px;
+}
+.daw .dw-drum-zone i,.daw .dw-drum-trim i {
+  position:absolute; top:3px; bottom:3px; background:#8bc0b8; border-radius:2px;
+}
+.daw .dw-drum-trim { min-height:24px; max-height:70px; }
+.daw .dw-drum-trim svg { position:absolute; inset:0; width:100%; height:100%; color:#93b8c7; }
+.daw .dw-drum-trim i { top:0; bottom:0; background:#a2d8bf30; }
+.daw .dw-drum :is(.dw-drum-trim,.dw-drum-zone) input[type=range] {
+  position:absolute; inset:0; width:100%; height:100%; appearance:none; pointer-events:none;
+}
+.daw .dw-drum :is(.dw-drum-trim,.dw-drum-zone) input[type=range]::-webkit-slider-thumb {
+  appearance:none; pointer-events:auto; width:7px; height:16px; border-radius:2px; background:#f9cd80; cursor:ew-resize;
+}
+.daw .dw-drum :is(.dw-drum-trim,.dw-drum-zone) input[type=range]::-moz-range-thumb {
+  pointer-events:auto; width:7px; height:16px; border-radius:2px; background:#f9cd80; cursor:ew-resize;
+}
+.daw .dw-drum-hint { color:var(--drum-dim); padding:6px; }
+.daw .dw-drum-right>output { position:absolute; bottom:4px; left:8px; color:#ffe082; background:#233039; padding:5px; }
+@container frame (max-width:455px) {
+  .daw .dw-drum { grid-template-columns:1fr; }
+  .daw .dw-drum-grid { min-height:230px; }
+}

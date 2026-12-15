@@ -1,0 +1,9 @@
+.daw dialog.daw-note-dialog.daw-arrange-blend {
+  width: min(400px,95vw);
+  & section { padding: 12px; }
+  & label { display: grid; align-items: center; grid-template-columns: 26% minmax(0,1fr); margin-bottom: 8px; }
+  & section div { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin: 11px 0; }
+  & output { display: block; font-variant-numeric: tabular-nums; color: #cedfb4; padding: 7px; background: #31414c; }
+  & p { margin: 9px 0 0; line-height: 1.4; }
+  & p[role=alert] { color: #ffcc98; }
+}

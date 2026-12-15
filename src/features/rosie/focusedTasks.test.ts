@@ -36,6 +36,12 @@ describe("focused app activity", () => {
       VALUES (?, ?, ?, ?, ?, ?)`).run(chatId, turnId, state, inflight, resume, cli);
   }
 
+  it("presents a terminal partial receipt without offering to replay it", async () => {
+    chat("code", "orion", [{ id: "code-turn", role: "user" }]);
+    receipt("code", "code-turn", "completed", null, '{"partial":true}');
+    expect((await listFocusedTasks())[0]).toMatchObject({ state: "partial", id: "code-turn" });
+  });
+
   it("tracks the latest original prompt and distinguishes resumable, live, uncertain, and finished work", async () => {
     chat("code", "orion", ["invalid row", { id: "code-turn", role: "user" }, { id: "steered", role: "user", steering: true }]);
     receipt("code", "code-turn", "running", null, null, '{"connector":"codex_cli"}');

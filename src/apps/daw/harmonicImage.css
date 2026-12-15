@@ -1,0 +1,27 @@
+.daw .dw-image { min-width:0; min-height:212px; }
+.daw .dw-image.hover {outline:2px solid #f6c785}
+.daw .dw-image .dw-hm-heading output {font-size:10px; color:#ebd3aa; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-inline-start:5px}
+.daw .dw-image .dw-hm-heading small {white-space:nowrap; color:#c4d2d9; margin-inline-end:6px}
+.daw .dw-image .dw-hm-heading input[type=range] {width:62px; accent-color:var(--dw-amber)}
+.daw .dw-image-plot {
+  position:relative; min-height:100px; overflow:hidden; touch-action:none;
+  background:#121920 repeating-linear-gradient(to top,#56657238 0 1px, transparent 1px 12.5%);
+  box-shadow:var(--dw-groove);
+}
+.daw .dw-image-plot canvas {display:block; position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:crosshair; image-rendering:pixelated}
+.daw .dw-image-plot i,.daw .dw-image-plot b {position:absolute; pointer-events:none; inset-block:0; border-inline:1px solid #8dce92; background:#acf19310}
+.daw .dw-image-plot b {border-inline:0; width:1px; background:var(--dw-amber); box-shadow:0 0 4px #000; margin-left:-1px}
+.daw .dw-image-plot b::after {content:''; position:absolute; left:-4px; border-top:6px solid var(--dw-amber); border-inline:4.5px solid transparent}
+.daw .dw-image .dw-image-empty {height:100%; width:100%; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:6px; padding:10px 20px; color:#b2c2ca; font-size:10px}
+.daw .dw-image .dw-image-empty strong {display:block; overflow-wrap:anywhere; font-size:11px}
+.daw .dw-image .dw-image-empty :is(svg,strong),.daw .dw-image .dw-image-new {color:#f4c77c}
+.daw .dw-image .dw-hm-options .dw-tool:last-child {margin-left:auto}
+.daw .dw-image .dw-hm-knobs {overflow:auto}
+.daw .dw-image .dw-hm-dial select {font-size:10px; padding-inline:3px; margin-top:2px}
+.daw .dw-image .dw-hm-knobs > .dw-tool {font-size:10px}
+.daw .dw-image .dw-hm-heading .dw-tool {padding:3px}
+@container harmonic (max-width: 410px) {
+ .daw .dw-image .dw-hm-heading small {display:none}
+ .daw .dw-image .dw-hm-knobs {justify-content:safe space-around}
+ .daw .dw-image .dw-hm-options .dw-tool {font-size:9px}
+}

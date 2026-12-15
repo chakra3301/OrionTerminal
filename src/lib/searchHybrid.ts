@@ -8,6 +8,7 @@ import {
 } from "@/lib/db";
 import { semanticSearch, type SemanticHit } from "@/lib/semanticSearch";
 import { appRegistry } from "@/plugins/appRegistry";
+import { log } from "./log";
 
 /** Minimum cosine score for a semantic-only hit to surface. The query
  * embedding is L2-normalized so this is a dot product; ~0.35 keeps loose
@@ -29,6 +30,7 @@ type EnrichRow = {
  * we get full plaintext (not just the FTS-tokenized columns). */
 async function enrichSemanticHits(
   hits: SemanticHit[],
+  signal?: AbortSignal,
 ): Promise<Map<string, EnrichRow>> {
   if (hits.length === 0) return new Map();
   const db = await getDb();
@@ -40,7 +42,7 @@ async function enrichSemanticHits(
   }
   const out = new Map<string, EnrichRow>();
   const noteIds = byKind.get("note") ?? [];
-  if (noteIds.length > 0) {
+  if (noteIds.length > 0 && !signal?.aborted) {
     const placeholders = noteIds.map((_, i) => `$${i + 1}`).join(",");
     const rows = await db.select<
       Array<{
@@ -67,7 +69,7 @@ async function enrichSemanticHits(
     }
   }
   const chatIds = byKind.get("chat") ?? [];
-  if (chatIds.length > 0) {
+  if (chatIds.length > 0 && !signal?.aborted) {
     const placeholders = chatIds.map((_, i) => `$${i + 1}`).join(",");
     const rows = await db.select<
       Array<{ id: string; title: string; searchable_text: string; origin: ChatOrigin | null }>
@@ -89,7 +91,7 @@ async function enrichSemanticHits(
     }
   }
   const assetIds = byKind.get("asset") ?? [];
-  if (assetIds.length > 0) {
+  if (assetIds.length > 0 && !signal?.aborted) {
     const placeholders = assetIds.map((_, i) => `$${i + 1}`).join(",");
     const rows = await db.select<
       Array<{ id: string; title: string | null; original_name: string }>
@@ -117,51 +119,69 @@ export const isArchiveHitVisible = (hit: SearchHit) =>
   (hit.chatOrigin !== "orion" || appRegistry.has("orion")) &&
   (hit.chatOrigin !== "xdesign" || appRegistry.has("xdesign"));
 
-/** Run keyword (FTS5) + semantic searches in parallel, then merge: FTS hits
- * come first (keyword precision wins for exact-name queries), then any
- * semantic-only candidates that cleared the score floor. Caps at `limit`. */
+/** Spotlight can publish validated keywords before deciding whether to run
+ * inference. Other callers retain parallel lookup and one final result. */
 export async function searchHybrid(
   query: string,
   limit = 20,
+  progressive?: { onKeywords: (hits: SearchHit[]) => void; signal?: AbortSignal },
 ): Promise<SearchHit[]> {
   const trimmed = query.trim();
-  if (!trimmed) return [];
+  const signal = progressive?.signal;
+  if (!trimmed || limit <= 0 || signal?.aborted) return [];
 
-  const [ftsHits, semHits] = await Promise.all([
-    searchArchive(trimmed, limit),
-    semanticSearch(trimmed, limit, SEMANTIC_FLOOR),
-  ]);
+  const [ftsHits, parallelHits] = progressive
+    ? [await searchArchive(trimmed, limit, undefined, signal), null] as const
+    : await Promise.all([
+        searchArchive(trimmed, limit),
+        semanticSearch(trimmed, limit, SEMANTIC_FLOOR),
+      ]);
+  if (signal?.aborted) return [];
 
   const seen = new Set<string>();
-  const merged: SearchHit[] = [];
+  const keywords: SearchHit[] = [];
   for (const h of ftsHits) {
     const key = `${h.entityType}:${h.entityId}`;
+    if (seen.has(key)) continue;
     seen.add(key);
-    if (isArchiveHitVisible(h)) merged.push(h);
+    if (isArchiveHitVisible(h)) keywords.push(h);
+    if (keywords.length === limit) break;
   }
-  if (merged.length >= limit) return merged.slice(0, limit);
+  progressive?.onKeywords(keywords);
+  if (keywords.length === limit || signal?.aborted) return keywords;
 
-  // Fill remaining slots with semantic-only hits, enriched with the same
-  // shape the FTS path produces so UI rendering doesn't branch.
-  const semOnly = semHits.filter(
-    (h) => !seen.has(`${h.kind}:${h.id}`),
-  );
-  if (semOnly.length === 0) return merged;
+  try {
+    const semHits = parallelHits ?? await semanticSearch(trimmed, limit, SEMANTIC_FLOOR, signal);
+    if (signal?.aborted) return keywords;
+    const semOnly = semHits.filter(h => {
+      const key = `${h.kind}:${h.id}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (!semOnly.length) return keywords;
 
-  const enriched = await enrichSemanticHits(semOnly);
-  for (const h of semOnly) {
-    if (merged.length >= limit) break;
-    const e = enriched.get(`${h.kind}:${h.id}`);
-    if (!e) continue;
-    const hit: SearchHit = {
-      entityId: e.id,
-      entityType: e.entity_type,
-      title: e.title,
-      snippet: e.body_excerpt,
-      noteKind: e.note_kind,
-      chatOrigin: e.chat_origin,
-    };
-    if (isArchiveHitVisible(hit)) merged.push(hit);
+    const enriched = await enrichSemanticHits(semOnly, signal);
+    if (signal?.aborted) return keywords;
+    const merged = [...keywords];
+    for (const h of semOnly) {
+      if (merged.length >= limit) break;
+      const e = enriched.get(`${h.kind}:${h.id}`);
+      if (!e) continue;
+      const hit: SearchHit = {
+        entityId: e.id,
+        entityType: e.entity_type,
+        title: e.title,
+        snippet: e.body_excerpt,
+        noteKind: e.note_kind,
+        chatOrigin: e.chat_origin,
+      };
+      if (isArchiveHitVisible(hit)) merged.push(hit);
+    }
+    return merged;
+  } catch (error) {
+    if (!progressive) throw error;
+    if (!signal?.aborted) log.warn("spotlight semantic search failed", error);
+    return keywords;
   }
-  return merged;
 }

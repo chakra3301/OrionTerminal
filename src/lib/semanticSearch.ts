@@ -64,15 +64,16 @@ export async function semanticSearch(
   query: string,
   limit = 12,
   threshold = 0.2,
+  signal?: AbortSignal,
 ): Promise<SemanticHit[]> {
   const trimmed = query.trim();
-  if (!trimmed) return [];
+  if (!trimmed || signal?.aborted) return [];
   try {
     const [queryVec, vectors] = await Promise.all([
       embed(trimmed),
       loadCache(),
     ]);
-    if (!queryVec || vectors.length === 0) return [];
+    if (signal?.aborted || !queryVec || vectors.length === 0) return [];
     const scored: SemanticHit[] = [];
     for (const v of vectors) {
       const score = cosineSimilarity(queryVec, v.vector);

@@ -1,0 +1,23 @@
+.daw .dw-record-kind{display:flex;margin:1px 0 3px;background:#303b42;padding:2px;border-radius:4px;box-shadow:var(--dw-groove)}
+.daw .dw-record-kind button{height:25px;flex:1;color:#bfcdd4;border-radius:3px}
+.daw .dw-record-kind button[aria-pressed=true]{background:var(--dw-metal);color:#fff;box-shadow:var(--dw-lip)}
+.daw .dw-capture-matrix{padding:9px;background:#354048;border:1px solid #27323b;border-radius:4px;min-width:0}
+.daw .dw-capture-matrix header,.daw .dw-capture-fill{display:flex;align-items:center;gap:5px;margin-bottom:7px;color:#c0cfd6}
+.daw .dw-capture-matrix header{justify-content:space-between}
+.daw .dw-capture-matrix strong{color:#eef4f6}
+.daw .dw-capture-fill span{margin-right:auto}
+.daw .dw-capture-matrix button,.daw .dw-capture-matrix select{gap:4px;padding:3px 6px;color:#e4ebf0;background:var(--dw-metal);box-shadow:var(--dw-lip);border-radius:3px;border:1px solid #25303a;min-height:24px}
+.daw .dw-capture-matrix button:hover:enabled{filter:brightness(1.15)}
+.daw .dw-capture-matrix select{appearance:auto;min-width:0;background:#253139}
+.daw .dw-capture-map{max-height:184px;overflow:auto;margin-bottom:6px;overscroll-behavior:contain}
+.daw .dw-capture-map>div{display:grid;grid-template-columns:20px 73px minmax(0,1fr) 24px;gap:3px;align-items:center;margin:2px 0}
+.daw .dw-capture-map span{text-align:center;background:#59676f;color:white;border-radius:2px;text-shadow:0 1px 2px #1c2b34}
+.daw .dw-capture-matrix p{color:#bfced6;font-size:11px;line-height:1.4;margin:8px 0 0}
+.daw .dw-record-input p[role=alert]{color:#ffcd93}
+.daw .dw-capture-levels{display:flex;flex-wrap:wrap;gap:3px;max-width:min(100%,310px)}
+.daw .dw-capture-levels span{width:49px;position:relative;overflow:hidden;background:#202e36;border-radius:2px;text-align:center}
+.daw .dw-capture-levels b{position:relative;z-index:1;color:white;font-size:10px;line-height:16px;text-shadow:0 1px 2px #1c2b34}
+.daw .dw-capture-levels em{position:absolute;left:0;top:0;bottom:0;background:#5f986c}
+.daw .dw-capture-levels em.clip{background:#bd614a}
+.daw .dw-record-input label.dw-capture-wait{display:flex;align-items:center;gap:6px;cursor:pointer}
+.daw .dw-record-input .dw-capture-wait input{appearance:auto;flex:none;width:14px;height:14px;accent-color:#85d694;margin:0}

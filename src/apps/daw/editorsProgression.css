@@ -1,0 +1,93 @@
+.daw dialog.daw-note-dialog.daw-harmony {
+  width: min(796px,96vw); font-size: 11px;
+  & button:not(.dw-knob), & select { height: 23px; }
+  & button:not(.dw-knob) { padding: 0 5px; white-space: nowrap; }
+  & button:disabled { cursor: default; opacity: .44; }
+  & :is(input,select,button):focus-visible { outline: 1px solid #feb96b; outline-offset: 1px; }
+  & .daw-harmony-row {
+    display: flex; align-items: center; gap: 5px; padding: 4px 8px; flex-wrap: wrap;
+    & > i { display: block; width: 1px; height: 17px; background: #30424e; box-shadow: 1px 0 0 #65747d; margin: 0 2px; }
+    & > span { flex: 1; text-align: right; font-variant-numeric: tabular-nums; color: #c6d3da; padding-right: 4px; }
+    & label { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+    & output { color: #b9e7b2; width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+    & input[type=range] { accent-color: #f1b56b; width: 87px; margin: 0; cursor: ew-resize; }
+    & input:not([type=range]) {
+      flex: 1; height: 23px; font: inherit; min-width: 100px; padding: 1px 5px; color: #e7eff6;
+      border: 1px solid #273745; border-radius: 3px; background: #303e47; box-shadow: inset 0 1px 2px #1226378c;
+      &::placeholder { color: #a8b9c8; }
+    }
+    & select[aria-label="Progression preset"] { width: 153px; }
+    &.primary { padding-top: 8px; }
+    &.primary label:last-child { margin-left: auto; }
+    &.secondary { border-top: 1px solid #6e7c85; }
+  }
+  & button.harmony-generate { color: #2f343b; background: linear-gradient(#ffda9f,#e2a059); font-weight: 700; }
+  & button.harmony-generate:hover { background: #ffd395; }
+  & .daw-harmony-track {
+    display: flex; padding: 5px; margin-top: 4px;
+    overflow-x: auto; overflow-y: hidden; background: #283845;
+    border-block: 1px solid #253039; box-shadow: inset 0 2px 5px #13212f88;
+    scrollbar-width: thin; scrollbar-color: #65747d #33434c;
+  }
+  & .daw-harmony-block {
+    position: relative; display: flex; flex-direction: column; flex: none; padding: 0 1px; min-width: 102px;
+    user-select: none; touch-action: none;
+    &.swap { filter: brightness(1.45); }
+    & .daw-harmony-top {
+      display: flex; justify-content: flex-start; align-items: center; padding: 1px 4px;
+      background: linear-gradient(#526474,#495968); border-radius: 4px 4px 0 0; border-top: 1px solid #6b7e8a;
+      & button {
+        border: 0; box-shadow: none; background: transparent; color: #d6dfe6; height: 17px; width: 19px; padding: 0;
+        &[aria-pressed=true] { color: #ffd399; }
+        &:hover { background: #324754; }
+        &:nth-child(3) { margin-left: auto; }
+      }
+    }
+    & button.daw-harmony-pitches {
+      position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 3px; justify-content: space-between;
+      height: clamp(108px,21vh,158px); padding: 3px 0; color: #e5eff5; text-align: center;
+      box-shadow: none; border: 0; background: #344956; border-radius: 0; cursor: grab;
+      &:active { cursor: grabbing; }
+      &:hover { background: #3d5260; }
+      & strong { font-size: 15px; font-weight: 600; line-height: 20px; overflow: hidden; text-overflow: ellipsis; }
+      & small { font-size: 10px; color: #b5c6d2; line-height: 11px; overflow: hidden; text-overflow: ellipsis; }
+    }
+    & .daw-harmony-lines {
+      position: relative; flex: 1; overflow: hidden;
+      background-image: linear-gradient(#203445c9 1px,#273e4d40 1px,transparent);
+      & i {
+        position: absolute; left: 5px; right: 6px; display: block; min-height: 2px;
+        border-radius: 1px; box-shadow: inset 0 -1px #23483366,0 1px #202e3655;
+      }
+      & .melody { background: #b9d2e18a; opacity: .75; }
+    }
+    & button.daw-harmony-bottom {
+      height: 19px; font-size: 10px; border: 0; box-shadow: none; border-radius: 0 0 3px 3px;
+      background: #445866; color: #bdd0db;
+    }
+    & .daw-harmony-resize { position: absolute; right: -2px; width: 9px; z-index: 1; top: 24px; bottom: 1px; cursor: ew-resize; }
+    & .daw-harmony-resize:hover { background: #fed49155; }
+    &.active {
+      & .daw-harmony-top { background: linear-gradient(#8f7557,#775f49); border-color: #cbac81; }
+      & button.daw-harmony-pitches { background: #3f5260; color: #ffce87; }
+      & button.daw-harmony-bottom { color: #ffce87; background: #67594d; }
+    }
+  }
+  & button.daw-harmony-add { flex: none; margin: 0 2px; height: auto; width: 26px; background: #384857; color: #adbfcd; }
+  & .daw-harmony-details {
+    display: grid; grid-template-columns: minmax(374px,1.25fr) minmax(302px,1fr);
+    gap: 6px; padding: 3px 7px 7px;
+    & .daw-note-inspect { min-height: 0; display: flex; }
+    & .daw-note-preview { width: 100%; }
+    & .daw-note-score { min-height: 51px; }
+    & .daw-note-levels { height: 20px; }
+    & .daw-harmony-inspector { background: #42505c; border: 1px solid #32424e; border-radius: 3px; }
+    & .daw-harmony-row { padding: 5px 6px; }
+    & .daw-harmony-row:first-child { background: #384650; border-bottom: 1px solid #2f3e48; }
+  }
+  @container (max-width: 706px) {
+    & .daw-harmony-details { grid-template-columns: 1fr; }
+    & .daw-note-levels { display: none; }
+    & :is(header,footer) { flex-wrap: wrap; }
+  }
+}

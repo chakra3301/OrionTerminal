@@ -16,7 +16,7 @@ export function quitRisks(bootReady: boolean): string[] {
   const { documents, names } = useXDesignSaveState.getState();
   if (Object.keys(documents).length || Object.keys(names).length) risks.push("XDesign has unsaved documents or unfinished names. Save, retry, or discard the name draft first.");
   if (usePluginManager.getState().busyIds.length) risks.push("A plugin change is still in progress.");
-  for (const id of [BUILTIN_APP_PLUGIN_IDS.orion, BUILTIN_APP_PLUGIN_IDS.archives, BUILTIN_APP_PLUGIN_IDS.xdesign, BUILTIN_APP_PLUGIN_IDS.hermes, BUILTIN_APP_PLUGIN_IDS.command]) {
+  for (const id of [BUILTIN_APP_PLUGIN_IDS.orion, BUILTIN_APP_PLUGIN_IDS.archives, BUILTIN_APP_PLUGIN_IDS.xdesign]) {
     const reason = pluginDisableReason(id);
     if (reason) risks.push(reason.replace(/before disabling (?:the plugin|XDesign)/g, "before quitting"));
   }

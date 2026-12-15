@@ -11,6 +11,7 @@ import {
   type ClaudeChatMessage,
 } from "@/components/ClaudeChat";
 import { useChatStore, type ChatMessage } from "@/store/chatStore";
+import { trackContextProject } from "@/features/context/contextProject";
 import { useProjectStore } from "@/store/projectStore";
 import { useModelPrefs } from "@/store/modelPrefsStore";
 import { dispatchAgentTurn, dispatchCancel, dispatchOrionResume, forgetDispatch, toRuntimeHistory } from "@/features/agents/dispatchSend";
@@ -100,6 +101,9 @@ export function OrionClaudeRail() {
     connectorStarted.current = false;
     pendingChat.current = chat.id;
     setRunning(true);
+    const lookup = trackContextProject();
+    const targetChanged = () => lookup.changed() || lookup.project?.id !== project.id
+      || lookup.project.root_path !== project.root_path || useChatStore.getState().active?.id !== chat.id;
     try {
       const resolved: ResolvedContext[] = [];
       if (chips && chips.length > 0) {
@@ -111,7 +115,8 @@ export function OrionClaudeRail() {
       if (!pinnedCode) {
         try {
           resolved.push(
-            ...(await autoCodebaseContext(text, project.id, project.root_path)),
+            ...(await autoCodebaseContext(text, project.id, project.root_path, 3,
+              () => generation === turnSequence.current && !targetChanged())),
           );
         } catch {
           /* index not ready yet — send without */
@@ -122,6 +127,7 @@ export function OrionClaudeRail() {
         : "";
       const prompt = [interrupted, resolved.length > 0 && buildContextBlock(resolved), text].filter(Boolean).join("\n\n");
       if (!alive.current || generation !== turnSequence.current || !useChatStore.getState().running) throw new Error("Cancelled before connector start");
+      if (targetChanged()) throw new Error("Chat or project changed before sending.");
       await dispatchAgentTurn(
         {
           chatId: chat.id,
@@ -137,7 +143,7 @@ export function OrionClaudeRail() {
           learnFrom: text,
           skillContext: selection,
           onReady: (receipts) => {
-            if (!alive.current || generation !== turnSequence.current || useChatStore.getState().active?.id !== chat.id || useProjectStore.getState().active?.id !== project.id || useProjectStore.getState().active?.root_path !== project.root_path) throw new Error("Chat or project changed before sending.");
+            if (!alive.current || generation !== turnSequence.current || targetChanged()) throw new Error("Chat or project changed before sending.");
             connectorStarted.current = true;
             appendUserMessage(text, [...resolved.map(toPill), ...receipts.map((p) => ({ ...p, kind: "skill", truncated: false }))]);
           },
@@ -146,7 +152,7 @@ export function OrionClaudeRail() {
             const message = current?.messages.at(-1);
             if (current?.id !== chat.id || message?.role !== "user") throw new Error("The conversation changed before saving the turn.");
             await persistOrionChat(current);
-            if (useProjectStore.getState().active?.id !== project.id || useChatStore.getState().active?.id !== chat.id) {
+            if (targetChanged()) {
               throw new Error("The project or conversation changed before sending.");
             }
             return message.id;
@@ -168,6 +174,8 @@ export function OrionClaudeRail() {
         if (useChatStore.getState().active?.id === chat.id) setRunning(false);
       }
       throw e;
+    } finally {
+      lookup.dispose();
     }
   };
 

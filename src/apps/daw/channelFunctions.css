@@ -1,0 +1,49 @@
+.daw .dw-ch-scroll{flex:1;overflow:auto;min-height:0;display:flex;flex-direction:column;background:#465055;overscroll-behavior:contain}
+.daw .dw-ch-functions{flex:1;min-width:500px;min-height:266px;display:grid;grid-template-rows:minmax(86px,1fr) minmax(102px,1.16fr) minmax(48px,.65fr);padding:5px 7px;gap:5px;line-height:1.1;font-size:10px;color:#e0e8ec;white-space:nowrap}
+.daw .dw-ch-top,.daw .dw-ch-lower{display:grid;gap:5px}
+.daw .dw-ch-top{grid-template-columns:1.44fr 1fr .95fr 1.03fr}
+.daw .dw-ch-lower{grid-template-columns:64px 1fr 1fr}
+.daw .dw-ch-functions section{min-width:0;border:1px solid #333c42;background:#434c50;display:flex;flex-direction:column;justify-content:space-between;padding:0 5px 5px;box-shadow:0 1px #ffffff0b}
+.daw .dw-ch-functions header{display:flex;align-items:center;height:18px;font-size:10.5px;gap:2px;letter-spacing:.05px;color:#d9e8ee;text-shadow:0 1px #20282b;position:relative;isolation:isolate}
+.daw .dw-ch-functions header::before{content:'';position:absolute;z-index:-1;inset:0 15% 0 -5px;clip-path:polygon(0 0,100% 0,calc(100% - 8px) 100%,0 100%);background:#4a545a}
+.daw .dw-ch-functions header .dw-tool{padding:0 1px;height:17px;min-width:15px;background:transparent;border:0;box-shadow:none;border-radius:1px;color:#d4e0e6}
+.daw .dw-ch-functions header .dw-tool.on{background:#323b40;color:#ffc66c}
+.daw .dw-ch-functions header .dw-tool:hover{background:#5e6a6f}
+.daw .dw-ch-functions .dw-ch-line{display:flex;align-items:center;justify-content:space-between;gap:3px;min-width:0}
+.daw .dw-ch-top section:first-child .dw-ch-line{margin:auto 0}
+.daw .dw-ch-line>.dw-ch-line{gap:7px}
+.daw .dw-ch-functions .dw-ch-dial{display:flex;flex-direction:column;align-items:center;text-transform:uppercase;font-size:8px;line-height:1;font-weight:620;color:#c0cbd1;gap:6px}
+.daw .dw-ch-functions .dw-ch-dial .dw-knob{box-shadow:0 0 0 2px #333c41,0 1px 1px 2px #677178}
+.daw .dw-ch-functions .dw-ch-dial .dw-knob span:before{background:#ffcc70}
+.daw .dw-ch-functions .dw-ch-dial .dw-knob output{z-index:1}
+.daw .dw-ch-value{display:flex;align-items:center;justify-content:space-between;gap:3px}
+.daw .dw-ch-functions .dw-ch-value button{display:flex;align-items:center;justify-content:space-between;padding:1px 0 1px 3px;gap:0;min-width:25px;height:20px;border-radius:4px;background:linear-gradient(#e1ebf0,#bed0d6);font-variant-numeric:tabular-nums;color:#34434c;box-shadow:0 0 0 1px #27353b,inset 0 1px #fff;cursor:ns-resize;touch-action:none}
+.daw .dw-ch-value button svg{opacity:.53}
+.daw .dw-ch-functions .dw-ch-switch{display:flex;align-items:center;gap:4px;padding:0;background:none;border:0;color:#d7e3e9;box-shadow:none;height:16px;font-size:10px}
+.daw .dw-ch-functions .dw-ch-switch::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:linear-gradient(#586266,#37454b);box-shadow:0 0 0 1px #1e282e,0 1px 0 2px #849096,inset 0 2px 2px #192329b8}
+.daw .dw-ch-functions .dw-ch-switch.on::before{background:linear-gradient(#fff3c2,#ff9850 60%,#fe683b);box-shadow:0 0 0 1px #77341b,0 1px 0 2px #aa958a,0 0 4px #ffb25c}
+.daw .dw-ch-functions .dw-ch-switch:hover{color:#fff}
+.daw .dw-ch-functions .dw-tool{height:20px;padding:0 4px;min-width:0;font-size:10px}
+.daw .dw-ch-functions input[type=range]{margin:0;height:14px;flex:1;min-width:0;width:98px;accent-color:#efa84c;cursor:ew-resize}
+.daw .dw-ch-top input[type=range]{width:50px}
+.daw .dw-ch-functions select{height:18px;margin:0;padding:0 3px;border-radius:2px;font-size:10px;color:#daeaf0;min-width:0;max-width:100%;background:#313b40}
+.daw .dw-ch-functions .dw-ch-chords{display:flex;align-items:center;gap:4px;min-width:0;max-width:75%}
+.daw .dw-ch-chords select{width:107px}
+.daw .dw-ch-lower section:nth-child(2) header{gap:0}
+.daw .dw-ch-lower section:nth-child(2) header .dw-tool:last-child{margin-right:5px}
+.daw .dw-ch-lower section:nth-child(3) .dw-ch-dial{letter-spacing:-.18px}
+.daw .dw-ch-lower section:nth-child(3) .dw-ch-line>div{display:flex;flex-direction:column;align-items:flex-end}
+.daw .dw-ch-lower section:nth-child(3) .dw-ch-switch{flex-direction:row-reverse}
+.daw .dw-ch-functions .dw-ch-root header{gap:6px;height:21px}
+.daw .dw-ch-functions .dw-ch-root header span{margin-left:8px}
+.daw .dw-ch-functions .dw-ch-root select{width:51px}
+.daw .dw-ch-functions .dw-ch-root header .dw-tool{margin-left:auto}
+.daw .dw-keys button[data-muted=true]{opacity:.43}
+.daw .dw-key-zone{display:flex;position:relative;flex:0 0 14px;background:#646f76;cursor:ew-resize;touch-action:none;margin:0 9px}
+.daw .dw-key-zone span{position:absolute;top:0;bottom:0;pointer-events:none;background:#b5c1c9;font-size:9px;color:#35434c;padding-left:2px}
+.daw .dw-key-zone span.off{background:#6a757d;color:#3b4952}
+.daw .dw-key-zone span.root{background:#79b0d9;color:#203747}
+.daw .dw-key-zone button{position:absolute;top:0;height:14px;line-height:10px;background:#313c45a1;z-index:1;width:12px;color:#dee7e9}
+.daw .dw-key-zone button:last-child{right:0}
+.daw .dw-key-zone button:hover{background:#465157}
+.daw .dw-key-zone+.dw-keys{flex-basis:57px;margin-top:0;touch-action:none}

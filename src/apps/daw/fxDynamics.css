@@ -1,0 +1,53 @@
+.daw .dw-dyn-main { display:flex; gap:5px; flex:1; min-height:139px; }
+.daw .dw-dyn-main.multi { min-height:213px; }
+.daw .dw-dyn-main.multi .dw-wave-map { min-width:358px; flex:1.12; }
+.daw .dw-dyn-scope,.daw .dw-dyn-transfer {
+  display:flex; flex-direction:column; flex:1; min-width:0; padding:5px 8px; border-radius:4px;
+  background:linear-gradient(130deg,#1d2a34,#233139 60%,#1e2933); box-shadow:var(--dw-groove);
+  color:#abc3ce; font:10px/1.2 system-ui; font-variant-numeric:tabular-nums;
+}
+.daw .dw-dyn-transfer { flex:0 1 27%; }
+.daw .dw-dyn-transfer div { display:flex; justify-content:space-between; height:20px; align-items:center; }
+.daw .dw-dyn-transfer svg {
+  width:100%; flex:1; min-height:0; margin:4px 0 5px;
+  background-image:linear-gradient(to right,#95b8c51a 1px,transparent 1px),linear-gradient(#95b8c51a 1px,transparent 1px);
+  background-size:12.5% 12.5%;
+}
+.daw .dw-dyn-values { display:flex; flex-wrap:wrap; gap:3px; align-items:center; text-transform:uppercase; }
+.daw .dw-dyn-values button {
+  background:#3b4b56; font:inherit; height:20px; padding:0 5px; border-radius:3px; gap:3px;
+  color:#bcced4; cursor:pointer; box-shadow:var(--dw-lip);
+}
+.daw .dw-dyn-values button:hover { filter:brightness(1.13); }
+.daw .dw-dyn-values output { min-width:29px; text-align:right; }
+.daw .dw-dyn-values button:has(output)[aria-pressed=false] { opacity:.45; background:#222e37; box-shadow:var(--dw-groove); }
+.daw .dw-dyn-values button:not(:has(output))[aria-pressed=true] { color:#f2cd81; background:#23303a; box-shadow:var(--dw-groove); }
+.daw .dw-dyn-values .dw-dyn-zoom { margin-left:auto; min-width:33px; }
+.daw .dw-dyn-values span { text-transform:none; margin-left:2px; color:#90a6af; }
+.daw .dw-dyn-field {
+  flex:1; position:relative; margin:5px 1px 6px 22px; min-height:87px;
+  background-image:linear-gradient(to right,#bccddf18 1px,transparent 1px); background-size:12.5% 100%;
+}
+.daw .dw-dyn-field canvas { position:absolute; width:100%; height:100%; inset:0; pointer-events:none; }
+.daw .dw-dyn-field > i { position:absolute; left:0; right:0; height:1px; background:#94aebb25; }
+.daw .dw-dyn-field > i.zero { background:#94aebb61; }
+.daw .dw-dyn-field > i span {
+  position:absolute; top:0; right:calc(100% + 5px); transform:translateY(-50%); color:#8fa9b5;
+  font:9px/1 system-ui; font-variant-numeric:tabular-nums;
+}
+.daw .dw-dyn-threshold {
+  position:absolute; height:15px; width:100%; left:0; transform:translateY(-50%); touch-action:none; cursor:ns-resize;
+  padding:0; justify-content:flex-end; background:transparent;
+}
+.daw .dw-dyn-threshold::before { content:""; position:absolute; width:100%; height:1px; background:currentColor; opacity:.88; }
+.daw .dw-dyn-threshold span { position:relative; font-size:9.5px; color:inherit; padding:1px 3px;
+  border:1px solid; background:#25343d; min-width:30px; border-radius:3px; }
+.daw .dw-dyn-threshold:hover::before { height:2px; }
+.daw .dw-dyn-title { display:flex; align-items:center; gap:6px; }
+.daw .dw-dyn-title .dw-fxp-listen { flex:1; }
+.daw .dw-dyn-banks button:last-child { min-width:54px; }
+@container plugin (width < 701px) {
+  .daw .dw-dyn-main.multi { flex-direction:column; min-height:376px; }
+  .daw .dw-dyn-main.multi .dw-wave-map { min-width:unset; }
+  .daw .dw-dyn-transfer { display:none; }
+}

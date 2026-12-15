@@ -1,0 +1,41 @@
+.ot-studio-layout-setting { margin-bottom: 26px; }
+.ot-studio-layout-setting h3 { margin: 0 0 10px; color: var(--t-primary); font: 500 14px/1.4 var(--f-display); }
+.ot-studio-layout-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.ot-studio-layout-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 225px;
+  max-width: 330px;
+  min-height: 60px;
+  padding: 8px 12px;
+  border: 1px solid var(--work-line);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--t-primary);
+  font: 12px/1.4 var(--f-display);
+  text-align: start;
+  cursor: pointer;
+}
+.ot-studio-layout-option:hover { background: var(--work-hover); }
+.ot-studio-layout-option[aria-pressed="true"] { background: var(--work-selected); border-color: var(--ui-accent-ink); }
+.ot-studio-layout-option:focus-visible { outline: 1px solid var(--ui-accent-ink); outline-offset: 2px; }
+.ot-studio-layout-copy { display: grid; gap: 2px; }
+.ot-studio-layout-copy strong { font-weight: 550; }
+.ot-studio-layout-copy small { font-size: 11px; color: var(--t-secondary); }
+.ot-studio-layout-preview {
+  position: relative;
+  width: 44px;
+  height: 30px;
+  flex: none;
+  border: 1px solid var(--work-line-strong);
+  border-radius: 4px;
+  color: var(--t-secondary);
+  background: var(--material-control);
+}
+.ot-studio-layout-option[aria-pressed="true"] .ot-studio-layout-preview { color: var(--ui-accent-ink); }
+.ot-studio-layout-preview i { position: absolute; border-radius: 2px; }
+.ot-studio-layout-option[data-layout="os"] i:first-child { inset: 4px 10px 9px 8px; border: 1px solid currentColor; }
+.ot-studio-layout-option[data-layout="os"] i:last-child { inset: auto 12px 3px; height: 3px; background: currentColor; }
+.ot-studio-layout-option[data-layout="windowx"] i:first-child { inset: 2px 2px 2px 9px; border: 1px solid var(--work-line-strong); border-left-color: currentColor; }
+.ot-studio-layout-option[data-layout="windowx"] i:last-child { inset: 6px auto 6px 3px; width: 2px; background: currentColor; }

@@ -25,6 +25,13 @@ export class BrainScene {
     this.canvas.width=Math.round(this.w*this.dpr);this.canvas.height=Math.round(this.h*this.dpr);this.ctx.setTransform(this.dpr,0,0,this.dpr,0,0);
     this.renderer?.setSize(this.canvas.width,this.canvas.height,false);this.camera.aspect=this.w/this.h;this.camera.updateProjectionMatrix();
   }
+  setVisible(visible){
+    if(!visible){
+      cancelAnimationFrame(this.raf);this.raf=null;this.last=0;this.cancel();
+    }else if(this.raf===null){
+      this.raf=requestAnimationFrame(this.frame);
+    }
+  }
   configure(config){
     this.config=config;const m=this.model;
     const key=JSON.stringify([config.style,config.mode,config.colours]);

@@ -19,6 +19,7 @@ export type FocusedTask = {
 
 type Receipt = Pick<OrionRunCheckpoint, "turn_id" | "tool_in_flight" | "can_resume"> & {
   state: OrionRunCheckpoint["state"] | "saved";
+  partial?: number;
   chat_id: string;
   surface: FocusedTask["surface"];
   target: string | null;
@@ -37,7 +38,7 @@ export function fxTaskScope(key: string) {
 
 function savedState(receipt: Receipt) {
   if (receipt.tool_in_flight) return "conflict";
-  if (receipt.state === "completed") return "done";
+  if (receipt.state === "completed") return receipt.partial ? "partial" : "done";
   if (receipt.can_resume) return "resumable";
   return receipt.state === "running" ? "conflict" : receipt.state;
 }
@@ -48,6 +49,7 @@ export async function listFocusedTasks(): Promise<FocusedTask[]> {
     db.select<Receipt[]>(`
       SELECT CASE WHEN prompt.type = 'object' THEN prompt.value ->> '$.id' END AS turn_id,
         c.id AS chat_id, COALESCE(run.state, 'saved') AS state, run.tool_in_flight,
+        (run.state = 'completed' AND run.resume_json = '{"partial":true}') AS partial,
         c.origin AS surface, COALESCE(projects.name, c.title) AS target, c.updated_at,
         (run.tool_in_flight IS NULL AND run.state <> 'completed' AND (
           run.resume_json IS NOT NULL OR (run.state = 'running' AND CASE WHEN json_valid(run.cli_resume_json) THEN
@@ -82,7 +84,8 @@ export async function listFocusedTasks(): Promise<FocusedTask[]> {
         FROM fx_agent_run_checkpoints run JOIN app_state t ON t.key = run.chat_id
         WHERE t.key GLOB 'xdesign.fxThread.*'
       )
-      SELECT turn_id, chat_id, state, COALESCE(thread ->> '$.toolInFlight', tool_in_flight) AS tool_in_flight,
+      SELECT turn_id, chat_id, state, (state = 'completed' AND resume_json = '{"partial":true}') AS partial,
+        COALESCE(thread ->> '$.toolInFlight', tool_in_flight) AS tool_in_flight,
         'fx' AS surface, 0 AS updated_at, (state <> 'completed' AND (
           resume_json IS NOT NULL OR (state = 'running' AND CASE WHEN json_valid(cli_resume_json) THEN
             cli_resume_json ->> '$.connector' = 'codex_cli' AND ${fxCliReceiptMatchesThread} ELSE 0 END)

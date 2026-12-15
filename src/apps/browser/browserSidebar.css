@@ -1,0 +1,121 @@
+.orion-browser-pins {
+  grid-area: 2 / 1;
+  display: grid;
+  align-content: safe end;
+  justify-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+.orion-browser-pin {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-lg);
+  background: transparent;
+  color: var(--t-primary);
+  cursor: pointer;
+}
+.orion-browser-pin:is(:hover, [data-current="true"]) { background: var(--work-selected); }
+.orion-browser-pin:focus-visible { outline-offset: -3px; }
+.orion-browser-pin-art { display: grid; flex: 0 0 auto; place-items: center; font: 550 14px/1 var(--f-display); width: 18px; height: 18px; }
+.orion-browser-pin .orion-browser-pin-art { width: 16px; height: 16px; }
+.orion-browser-pin-art img { width: 100%; height: 100%; object-fit: contain; }
+.orion-browser-rail-utilities {
+  grid-area: 3 / 1;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  padding-block: var(--space-3) var(--space-1);
+}
+.orion-browser-rail-utilities .orion-browser-icon { height: var(--window-rail-utility-height); }
+.orion-browser-rail-utilities .orion-browser-icon[aria-expanded="true"],
+.orion-browser-windowx-actions .orion-browser-icon[aria-expanded="true"] { color: var(--ui-accent-ink); background: var(--work-selected); }
+.orion-browser-windowx-pins, .orion-browser-windowx-actions {
+  display: grid;
+  justify-items: center;
+  padding-block: var(--space-1);
+}
+.orion-browser-windowx-pins:empty { display: none; }
+.orion-browser-windowx-actions .orion-browser-icon { block-size: 24px; }
+:is(.orion-browser-windowx-pins, .orion-browser-windowx-actions) button:focus-visible { outline-offset: -2px; }
+
+.orion-browser-utility-panel {
+  display: flex;
+  flex: 0 0 min(306px, 70%);
+  min-width: 0;
+  flex-direction: column;
+  border-right: 1px solid var(--work-line);
+  background: var(--material-navigation);
+}
+.orion-browser-utility-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--work-line);
+  background: var(--material-chrome);
+}
+.orion-browser-utility-panel h2, .orion-browser-utility-panel h3 { margin: 0; font-weight: 550; }
+.orion-browser-utility-panel h2 { font-size: 14px; }
+.orion-browser-utility-panel h2:focus { outline: none; }
+.orion-browser-utility-panel h3 { font-size: 12px; color: var(--t-secondary); }
+.orion-browser-utility-content {
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-3) var(--space-2);
+}
+.orion-browser-panel-option { width: 100%; }
+.orion-browser-panel-group { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
+.orion-browser-blocker-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.orion-browser-blocker-heading input { inline-size: 16px; block-size: 16px; margin: 0; accent-color: var(--ui-accent); }
+.orion-browser-blocker-note { margin: 0; color: var(--t-secondary); font-size: 12px; line-height: 1.45; }
+.orion-browser-panel-list { margin: 0; padding: 0; list-style: none; }
+.orion-browser-panel-list > li { border-bottom: 1px solid var(--work-line); }
+.orion-browser-panel-row { display: flex; align-items: center; gap: var(--space-1); min-width: 0; min-height: 38px; }
+.orion-browser-panel-row .orion-browser-icon { width: 24px; }
+.orion-browser-panel-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2);
+  background: transparent;
+  color: var(--t-primary);
+  border: 0;
+  border-radius: var(--r-md);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.orion-browser-panel-entry:has(small), .orion-browser-download-name { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.orion-browser-download-name { padding: var(--space-1) var(--space-2); }
+.orion-browser-panel-entry small, .orion-browser-download-name small, .orion-browser-panel-empty { color: var(--t-secondary); }
+.orion-browser-panel-entry:is(:hover, [data-current="true"]) { background: var(--material-control); }
+.orion-browser-panel-entry svg { flex-shrink: 0; color: var(--ui-accent-ink); }
+.orion-browser-row-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.orion-browser-panel-empty, .orion-browser-panel-error { margin: var(--space-2) 0; }
+.orion-browser-panel-error { color: var(--neon-magenta); }
+.orion-browser-panel-form, .orion-browser-panel-form label { display: grid; gap: var(--space-1); color: var(--t-secondary); }
+.orion-browser-panel-form { gap: var(--space-2); margin-top: var(--space-2); }
+.orion-browser-panel-form input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--work-line-strong);
+  border-radius: var(--r-md);
+  background: var(--material-control);
+  color: var(--t-primary);
+  font: inherit;
+}
+.orion-browser-panel-form input:focus { border-color: var(--t-secondary); outline: none; }
+.orion-browser-panel-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-2); }

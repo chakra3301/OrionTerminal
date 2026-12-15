@@ -53,6 +53,30 @@ describe("providersStore seeding", () => {
     expect(updated.models).toEqual(expect.arrayContaining([saved.models[0], { id: "gpt-6.2-astra", label: "GPT-6.2 Astra" }]));
     expect(useProvidersStore.getState().providers.find(provider => provider.id === "proxy")?.models).toEqual(saved.models);
   });
+  it("adds Astra and Neon once to existing connections without replacing saved choices", async () => {
+    const astra = { id: "gpt-6.3-astra", label: "GPT-6.3 Astra" };
+    const neon = { id: "gemini-4-neon", label: "Gemini 4 Neon" };
+    const api = { builtin: false, enabled: true, keyRef: "test", models: [{ id: "custom", label: "Kept" }] };
+    rows.push(
+      { ...CODEX_CLI_PROVIDER, models: CODEX_CLI_PROVIDER.models.filter(m => m.id !== astra.id) },
+      { ...GEMINI_CLI_PROVIDER, enabled: false, models: GEMINI_CLI_PROVIDER.models.filter(m => m.id !== neon.id) },
+      { ...api, id: "oa", kind: "openai", baseUrl: "https://api.openai.com/v1" },
+      { ...api, id: "gg", kind: "google", baseUrl: "https://generativelanguage.googleapis.com/v1beta" },
+      { ...api, id: "router", kind: "openai_compat", baseUrl: "https://openrouter.ai/api/v1" },
+    );
+    const store = useProvidersStore.getState();
+    await store.load();
+    const writes = vi.mocked(upsertProvider).mock.calls.length;
+    await store.load();
+    expect(upsertProvider).toHaveBeenCalledTimes(writes);
+    const get = (id: string) => useProvidersStore.getState().providers.find(p => p.id === id)!;
+    expect(get(CODEX_CLI_PROVIDER.id).models).toContainEqual(astra);
+    expect(get(GEMINI_CLI_PROVIDER.id).models).toContainEqual(neon);
+    expect(get(GEMINI_CLI_PROVIDER.id).enabled).toBe(false);
+    expect(get("oa").models).toEqual(expect.arrayContaining([astra, api.models[0]]));
+    expect(get("gg").models).toEqual(expect.arrayContaining([neon, api.models[0]]));
+    expect(get("router").models.map(m => m.id)).toEqual(expect.arrayContaining(["openai/gpt-6.3-astra", "google/gemini-4-neon"]));
+  });
   it("keeps discovered models when saving credentials and rejects outdated catalog selections", async () => {
     rows.push({ id: "local", name: "Local server", kind: "openai_compat", baseUrl: "http://localhost:11434/v1",
       keyRef: "", models: [], enabled: true });

@@ -1,0 +1,68 @@
+.daw .dw-sampler-body:has(> .dw-mod) {gap:4px;padding:4px}
+.daw .dw-mod{
+  container-type:inline-size;min-height:266px;flex:1 0 266px;display:flex;flex-direction:column;
+  color:#d1dce2;font-size:10px;background:#3d484e;border:1px solid #30393e;
+  padding:4px;border-radius:3px;gap:4px;min-width:383px;
+}
+.daw .dw-mod>header,.daw .dw-mod>header label,.daw .dw-mod-title,.daw .dw-mod-flag,.daw .dw-mod-bottom {
+  display:flex;align-items:center;gap:5px;
+}
+.daw .dw-mod>header {gap:1px;min-height:25px}
+.daw .dw-mod>header>span {flex:1}
+.daw .dw-mod>header label {margin-inline:3px;font-size:9px}
+.daw .dw-mod .dw-tool {
+  display:grid;place-content:center;padding:0 6px;min-width:0;height:24px;
+  background:none;box-shadow:none;border:0;border-radius:1px;white-space:nowrap;
+}
+.daw .dw-mod .dw-tool.on {color:#79ecc1;background:#2c3539;box-shadow:inset 0 1px 1px #10171c94}
+.daw .dw-mod .dw-tool:hover {color:white;background:#526067}
+.daw .dw-mod-main {display:grid;flex:1;min-height:0;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(207px,2fr) minmax(123px,1.06fr) minmax(74px,.71fr);gap:4px}
+.daw .dw-mod-main.pan {grid-template-columns:4fr 1fr}
+.daw .dw-mod-main>div {
+  border:1px solid #354045;box-shadow:inset 0 1px #dceaf215;
+  background:linear-gradient(#4b565d,#434e54);border-radius:3px;min-width:0;
+}
+.daw .dw-mod-env,.daw .dw-mod-lfo {display:grid;grid-template-rows:24px minmax(0,1fr) 52px 27px;gap:4px;padding:4px}
+.daw .dw-mod-title {font-weight:500;gap:6px}
+.daw .dw-mod-title .dw-tool {width:20px;height:20px;padding:0}
+.daw .dw-mod-lfo .dw-mod-title {gap:2px}
+.daw .dw-mod-title button[title="Envelope presets"] {
+  color:#bccbd1;background:transparent;margin-left:auto;line-height:20px;padding-left:6px;
+}
+.daw .dw-mod-title button[title="Envelope presets"]:hover {color:white}
+.daw .dw-mod-graph {
+  display:block;width:100%;height:100%;background-color:#2a3338;
+  background-image:linear-gradient(#8faed709 1px,transparent 1px),linear-gradient(90deg,#8faed709 1px,transparent 1px);
+  background-size:12.5% 25%;touch-action:none;min-height:66px;box-shadow:var(--dw-groove);
+  stroke:#728790;stroke-width:1.6px;color:#728790;
+}
+.daw .dw-mod-graph.enabled {stroke:#65e6ad;color:#65e6ad}
+.daw .dw-mod-env .dw-mod-graph {position:relative;min-width:0}
+.daw .dw-mod-graph .dw-mod-point {
+  position:absolute;translate:-50% -50%;border-radius:50%;background:#293239;cursor:move;
+  padding:0;width:8px;height:8px;border:1.5px solid currentColor;touch-action:none;color:inherit;
+}
+.daw .dw-mod-graph .dw-mod-point:is(:hover,:focus-visible) {background:#f9d385;border-color:#ffcc6d;z-index:1}
+.daw .dw-mod-knobs {display:flex;align-items:center;justify-content:space-around;gap:2px}
+.daw .dw-mod-knobs label {display:grid;justify-items:center;gap:5px;font-size:8px;text-transform:uppercase;line-height:10px}
+.daw .dw-mod-knobs .dw-knob,.daw .dw-mod-bottom .dw-knob {
+  background:linear-gradient(#667175,#3c474c);border:1px solid #324046;
+  box-shadow:0 0 0 2px #2b303652,0 1px 3px #283236,inset 0 1px 1px #a9b6bf;
+}
+.daw .dw-mod-knobs .dw-knob>span,.daw .dw-mod-bottom .dw-knob>span {inset:-2px}
+.daw .dw-mod-knobs .dw-knob>span::before,.daw .dw-mod-bottom .dw-knob>span::before {background:#8fe8bc;height:5px}
+.daw .dw-mod-bottom {font-size:9px;gap:6px;justify-content:center;padding-inline:3px}
+.daw .dw-mod-flag {gap:4px;white-space:nowrap}
+.daw .dw-mod-flag:last-child {margin-left:auto}
+.daw .dw-mod-filter {display:flex;flex-direction:column;padding:7px;gap:3px}
+.daw .dw-mod-filter label {flex:1;display:flex;flex-direction:column;font-size:9px;text-transform:uppercase;align-items:center;justify-content:space-around}
+.daw .dw-mod-filter label:first-of-type {margin-right:14px}
+.daw .dw-mod-filter label:last-of-type {margin-left:14px;flex-direction:column-reverse}
+.daw .dw-mod-filter select {font-size:10px;min-width:0;width:100%;padding-inline:2px;height:22px;background:#344047}
+@container (max-width:445px) {
+  .daw .dw-mod-main:not(.pan){grid-template-columns:1.8fr 1fr 63px;gap:2px}
+  .daw .dw-mod-env,.daw .dw-mod-lfo,.daw .dw-mod-filter {padding:2px}
+  .daw .dw-mod-knobs label {font-size:7px}
+  .daw .dw-mod>header label {font-size:0}
+  .daw .dw-mod-bottom {gap:4px;font-size:8px}
+}

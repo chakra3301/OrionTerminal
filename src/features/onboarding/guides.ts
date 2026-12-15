@@ -14,7 +14,7 @@ const APP_INTROS: Record<typeof APP_GUIDES[number], CoachStep> = {
 };
 
 export const COACH_STEPS: CoachStep[] = [
-  { selector: '.ot-dock', title: 'Your dock', body: 'Every app lives here. Click an icon to open it as a window you can move, resize and full-screen.' },
+  { selector: '.ot-dock, .ot-windowx-dock', title: 'Your dock', body: 'Choose an app to open its workspace. Use the dock to switch between apps.' },
   { selector: '[data-coach="spotlight"]', title: 'Spotlight · ⌘K', body: 'One box to search apps, files and notes — and to run any command. Type “>” to search commands only.' },
   { selector: '[data-coach="app-archives"]', title: 'Archives 47 · ⌘1', body: 'Your notes, journal, projects and media. Capture with ⌘⇧N; ask your whole archive with ⌘⇧A.' },
   { selector: '[data-coach="app-orion"]', title: 'Orion · ⌘2', body: 'Open a folder to work with files, an editor, terminal and assistant. Start the Orion guide from Help for a closer look.' },

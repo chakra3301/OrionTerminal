@@ -1,4 +1,4 @@
-.ot-spotlight, .ot-rosie-panel, .ot-dock, .ot-prompt-card { position: relative; }
+.ot-spotlight, .ot-dock, .ot-prompt-card { position: relative; }
 .ot-ai-progress { padding: 6px 2px; }
 .ot-chat-edit-result {
   color: var(--t-secondary);

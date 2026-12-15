@@ -1,3 +1,5 @@
+import { PartialRun } from "@/features/agents/workflowBudget";
+import { codeProgress } from "./checkEvidence";
 import { taskPreflight, type TaskBinding } from "@/features/agents/taskPreflight";
 import { appFirstTurnPreamble, appAllowedTools } from "@/store/appConfigStore";
 import { useModelPrefs } from "@/store/modelPrefsStore";
@@ -15,9 +17,9 @@ export type ScheduledWorkRequest =
   | { kind: "website"; brief: string };
 
 export type ScheduledWork =
-  | { kind: "orion"; task: CodeTask & { target: NonNullable<CodeTask["target"]> } }
+  | { kind: "orion"; task: CodeTask & { target: NonNullable<CodeTask["target"]> }; report?: string }
   | { kind: "fx"; task: FxTask & { target: NonNullable<FxTask["target"]> }; revision?: string }
-  | { kind: "website"; brief: string; bindings: TaskBinding[]; result?: WebsiteResult };
+  | { kind: "website"; brief: string; bindings: TaskBinding[]; result?: WebsiteResult; partialReport?: string };
 
 const websiteSurfaces = ["archives", "xdesign", "orion"] as const;
 
@@ -62,17 +64,30 @@ export async function runScheduledWork(
   save: (work: ScheduledWork) => Promise<void>, committing: (value: boolean) => void,
 ): Promise<string> {
   if (work.kind === "orion") {
+    checkAvailable();
+    signal.throwIfAborted();
+    if (work.task.id !== id) throw new Error("The saved coding task belongs to another request.");
+    if (work.task.pendingWrite) throw new Error("Inspect " + work.task.pendingWrite + " in Orion before continuing. The last save was interrupted.");
+    if (work.task.state === "partial") throw new PartialRun(work.report ?? codeProgress(work.task));
+    if (work.task.state === "done") return work.report ?? codeProgress(work.task);
     const { runCodeTask } = await import("./codeTask");
     const { check } = await bindingFor("orion", codeScope(work.task.target.projectId), signal, work.task.binding, work.task.target.rootPath);
     const task = { ...work.task };
-    const guard = Object.assign(() => { checkAvailable(); check(); }, { nativeAccount: check.nativeAccount });
+    const guard = Object.assign(() => { checkAvailable(); check(); }, { nativeAccount: check.nativeAccount, workflow: { id, chatId } });
     guard();
-    const answer = await runCodeTask(task, signal, async patch => {
-      Object.assign(task, patch);
-      await save({ kind: "orion", task });
-    }, guard);
-    await save({ kind: "orion", task: { ...task, state: "done" } });
-    return answer;
+    try {
+      const answer = await runCodeTask(task, signal, async patch => {
+        Object.assign(task, patch);
+        await save({ kind: "orion", task });
+      }, guard, true);
+      await save({ kind: "orion", task: { ...task, state: "done" }, report: answer });
+      return answer;
+    } catch (error) {
+      if (!(error instanceof PartialRun) || task.pendingWrite || signal.aborted) throw error;
+      const report = [error.message, codeProgress(task), "Review unfinished work before starting another task."].join("\n\n");
+      await save({ kind: "orion", task: { ...task, state: "partial" }, report });
+      throw new PartialRun(report);
+    }
   }
   if (work.kind === "fx") {
     const { runFxTask } = await import("./fxTask");
@@ -84,10 +99,17 @@ export async function runScheduledWork(
     return answer;
   }
 
+  if (work.partialReport) throw new PartialRun(work.partialReport);
   const { runWebsiteWorkflow } = await import("./websiteWorkflow");
   const guards = await websiteBindings(id, signal, work.bindings);
   const guard = () => { checkAvailable(); guards.forEach(entry => entry.check()); };
   guard();
-  return runWebsiteWorkflow({ id, chatId, build: { brief: work.brief, state: "running" } }, signal,
-    () => {}, result => save({ ...work, result }), committing, guard);
+  let saved = work;
+  try {
+    return await runWebsiteWorkflow({ id, chatId, build: { brief: work.brief, state: "running" } }, signal,
+      () => {}, async result => { saved = { ...saved, result }; await save(saved); }, committing, guard);
+  } catch (error) {
+    if (error instanceof PartialRun && !signal.aborted) await save({ ...saved, partialReport: error.message });
+    throw error;
+  }
 }

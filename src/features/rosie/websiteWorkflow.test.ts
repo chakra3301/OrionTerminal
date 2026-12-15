@@ -254,3 +254,25 @@ it("keeps an FX edit made after the handoff and blocks the stale Orion request",
   expect(fixture.runModel.mock.calls.map(call => call[1])).toEqual(["archives", "xdesign"]);
   expect(fixture.designs.get(id)!.infinity!.boards.find(board => board.fx)!.fx!.scene.width).toBe(960);
 });
+
+it("keeps one allowance across child chats and retains an unfinished design without republishing", async () => {
+  const { PartialRun } = await import("@/features/agents/workflowBudget");
+  const run = fixture.runModel.getMockImplementation()!;
+  fixture.runModel.mockImplementation(async (...args: unknown[]) => {
+    if (args[1] === "orion") throw new PartialRun("Partial result. The shared workflow model allowance is exhausted.");
+    return run(...args);
+  });
+  await start();
+  const id = lastMessage().id;
+  expect(fixture.runModel.mock.calls.map(call => call[2].beforeSend.workflow))
+    .toEqual(Array(3).fill({ id, chatId: chat!.id }));
+  expect(lastMessage().websiteBuild?.state).toBe("partial");
+  expect(JSON.stringify(lastMessage().content)).toContain("Unfinished stage");
+  expect(fixture.designs.has(id)).toBe(true);
+  expect(fixture.sites.size).toBe(0);
+  await reopen(chat!);
+  await useRosie.getState().resumeWebsite(id);
+  expect(lastMessage().websiteBuild?.state).toBe("partial");
+  expect(fixture.runModel).toHaveBeenCalledTimes(3);
+  expect(fixture.saveDesign).toHaveBeenCalledOnce();
+});

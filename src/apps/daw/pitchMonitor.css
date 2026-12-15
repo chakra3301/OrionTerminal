@@ -1,0 +1,29 @@
+.daw .dw-dialog:has(.dw-record-dual) {width:min(756px,96%);container:record / inline-size}
+.daw .dw-record-dual {display:grid;grid-template-columns:1.08fr 1fr;gap:14px;align-items:start}
+.daw .dw-record-dual .dw-record-input {min-width:0}
+.daw .dw-record-dual .dw-record-input>p {margin-bottom:0;color:#cad7dd}
+.daw .dw-input-tune {display:grid;min-width:0;gap:6px;background:#37434a;border-radius:5px;padding:10px 12px;box-shadow:var(--dw-groove)}
+.daw .dw-input-tune .dw-record-source {color:#99d8ca}
+.daw .dw-input-tune .dw-record-source span {margin-left:auto;color:#a9c5cf;font-variant-numeric:tabular-nums}
+.daw .dw-input-tune .dw-record-source button {box-shadow:var(--dw-lip);background:var(--dw-metal)}
+.daw .dw-input-tune .dw-record-source button[aria-pressed=true]{background:#b4d884;color:#22331e}
+.daw .dw-input-tune label {display:grid;grid-template-columns:78px 1fr;align-items:center}
+.daw .dw-input-tune label:has(input[type=range]) {grid-template-columns:78px 1fr 49px}
+.daw .dw-input-tune input {width:100%;min-width:0;accent-color:#91cfa8}
+.daw .dw-input-tune output {font-variant-numeric:tabular-nums;text-align:right;color:#d4e5ed}
+.daw .dw-input-tune p {color:#bed1d6;line-height:1.4;margin:1px 0 4px}
+.daw .dw-input-tune p.warning {color:#edc993}
+.daw .dw-input-tune select {appearance:auto;font-size:12px;min-width:0;width:100%;height:27px;padding:2px 6px;background:#243138;color:#f1f8fa;border-radius:3px;box-shadow:var(--dw-groove)}
+.daw .dw-input-key {display:grid;grid-template-columns:70px 1fr;gap:7px}
+.daw .dw-input-keys {display:grid;grid-template-columns:repeat(12,1fr);gap:1px;min-height:35px;background:#1b2329;border-radius:3px;padding:3px}
+.daw .dw-input-keys button {background:#93a2a9;font-size:11px;line-height:100%;color:#283338;display:grid;align-content:end;justify-items:center;padding-bottom:5px;border-radius:1px 1px 3px 3px;box-shadow:inset 0 -2px #131a2433}
+.daw .dw-input-keys .black {height:78%;background:#3d4a51;color:#dae2e6}
+.daw .dw-input-keys button[aria-pressed=true] {background:#bce99a;color:#203821}
+.daw .dw-input-keys .black[aria-pressed=true] {background:#89bf7c}
+.daw .dw-input-keys button:hover {filter:brightness(1.15)}
+.daw .dw-input-meter .dw-input-pitch {color:#b7dfcf;font-size:11px}
+.daw .dw-input-meter .dw-input-pitch b {color:#d6ffa6}
+.daw .dw-input-meter .dw-input-mute {display:flex;gap:3px;align-items:center}
+.daw .dw-notice:has(.dw-input-meter) {max-width:min(96%,740px);align-items:center}
+.daw .dw-input-meter {flex-wrap:wrap;row-gap:2px}
+@container record (max-width:660px) {.daw .dw-record-dual {grid-template-columns:1fr}}

@@ -48,8 +48,19 @@ fn reviewed_restricted_version(engine: CliEngine, output: &str) -> bool {
 
 const FX_RECOVERY_CODEX: &str = "codex-cli 0.169.0";
 
-fn reviewed_toolless_codex(engine: CliEngine, output: &str, tools: Option<&[String]>) -> bool {
-    engine == CliEngine::Codex && output.trim() == FX_RECOVERY_CODEX && tools.is_some_and(<[String]>::is_empty)
+// An empty grant is an explicit policy. Never extend this review to an
+// unrestricted request, a nonempty grant, an adjacent patch or an FX resume.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ToolFreeProfile { Codex169, Codex177, Gemini61 }
+
+fn tool_free_profile(engine: CliEngine, output: &str, tools: Option<&[String]>) -> Option<ToolFreeProfile> {
+    if !tools.is_some_and(<[String]>::is_empty) { return None; }
+    match (engine, output.trim()) {
+        (CliEngine::Codex, FX_RECOVERY_CODEX) => Some(ToolFreeProfile::Codex169),
+        (CliEngine::Codex, "codex-cli 0.177.3") => Some(ToolFreeProfile::Codex177),
+        (CliEngine::Gemini, "0.61.0") if cfg!(target_os = "macos") => Some(ToolFreeProfile::Gemini61),
+        _ => None,
+    }
 }
 
 fn fx_recovery_tools<'a>(engine: CliEngine, chat: &str, tools: Option<&'a [String]>) -> Option<&'a [String]> {
@@ -103,6 +114,7 @@ pub struct SpawnSpec {
     /// then close. None = stdin null.
     pub stdin_data: Option<String>,
     pub _configs: Vec<crate::mcp_config::ScopedConfig>,
+    _gemini_home: Option<std::sync::Arc<gemini::ToolFreeHome>>,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -355,6 +367,7 @@ pub async fn cli_send(
     checkpoint_turn_id: Option<String>,
     cli_recovery: Option<crate::runtime::journal::CliRecoveryRequest>,
     expected_account: Option<String>,
+    workflow: Option<crate::runtime::workflow::Workflow>,
 ) -> Result<(), String> {
     use crate::runtime::journal::{CliProgress, ConnectorCheckpoint, RecoveryConnector, CONTINUE};
 
@@ -365,7 +378,7 @@ pub async fn cli_send(
     let cancel = run.cancel.clone();
     let allowed_tools = crate::mcp_grants::normalized(allowed_tools.as_deref())?;
     let mut fx_tools = None;
-    let mut strict_toolless = false;
+    let mut tool_free = None;
     if allowed_tools.is_some() {
         let program = match eng { CliEngine::Codex => "codex", CliEngine::Gemini => "gemini" };
         let output = tokio::select! {
@@ -374,13 +387,19 @@ pub async fn cli_send(
             output = crate::connector_status::probe(program, &["--version"]) => output,
         };
         let version = output.filter(|out| out.status.success()).map(|out| String::from_utf8_lossy(&out.stdout).into_owned());
-        strict_toolless = version.as_deref().is_some_and(|version| reviewed_toolless_codex(eng, version, allowed_tools.as_deref()));
+        tool_free = version.as_deref().and_then(|v| tool_free_profile(eng, v, allowed_tools.as_deref()));
         if cli_recovery.is_some() && image_path.is_none()
             && version.as_deref().is_some_and(|version| version.trim() == FX_RECOVERY_CODEX) {
             fx_tools = fx_recovery_tools(eng, &chat_id, allowed_tools.as_deref());
         }
-        if fx_tools.is_none() && !strict_toolless && !version.as_deref().is_some_and(|version| reviewed_restricted_version(eng, version)) {
-            return Err("Restricted tool grants require a reviewed CLI version: Codex 0.154.x/0.163.x, Codex 0.169.0 for FX Assist or tool-free turns, or Gemini 0.47.x. No model request was started.".into());
+        if fx_tools.is_none() && tool_free.is_none() && !version.as_deref().is_some_and(|version| reviewed_restricted_version(eng, version)) {
+            let supported = match (eng, allowed_tools.as_deref()) {
+                (CliEngine::Codex, Some([])) => "Codex 0.177.3, 0.169.0, 0.163.x or 0.154.x",
+                (CliEngine::Codex, _) => "Codex 0.163.x or 0.154.x, or 0.169.0 for eligible FX Assist runs",
+                (CliEngine::Gemini, Some([])) if cfg!(target_os = "macos") => "Gemini 0.61.0 or 0.47.x",
+                (CliEngine::Gemini, _) => "Gemini 0.47.x",
+            };
+            return Err(format!("This task requires {supported}. Check the CLI version in Providers. No model request was started."));
         }
     }
     if eng == CliEngine::Codex && !crate::codex_subscription::status().subscription_ready {
@@ -447,11 +466,11 @@ pub async fn cli_send(
     let mut spec = match eng {
         CliEngine::Codex => codex::prepare(
             &app, prompt, Some(&cwd), session, &model, system,
-            allowed_tools.as_deref(), ui_run_id.as_deref(), scoped_fx, strict_toolless,
+            allowed_tools.as_deref(), ui_run_id.as_deref(), scoped_fx, tool_free,
         ),
         CliEngine::Gemini => gemini::prepare(
             &app, prompt, project_root.as_deref(), session, &model, system,
-            allowed_tools.as_deref(), ui_run_id.as_deref(),
+            allowed_tools.as_deref(), ui_run_id.as_deref(), tool_free == Some(ToolFreeProfile::Gemini61),
         ),
     }?;
 
@@ -474,8 +493,14 @@ pub async fn cli_send(
     let mut cmd = TokioCommand::new(&spec.program);
     cmd.args(&spec.args);
     cmd.current_dir(&spec.cwd);
-    cmd.env("PATH", crate::claude_cli::augmented_path());
+    cmd.env("PATH", crate::agent_cli::connector_path(&spec.program));
     subscription_environment(eng, &mut cmd);
+    if tool_free == Some(ToolFreeProfile::Gemini61) {
+        for key in ["GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_ACCESS_TOKEN", "GOOGLE_GENAI_USE_GCA",
+            "GOOGLE_GEMINI_BASE_URL", "GOOGLE_VERTEX_BASE_URL", "CLOUD_SHELL", "GEMINI_SYSTEM_MD"] {
+            cmd.env_remove(key);
+        }
+    }
     for (k, v) in &spec.envs {
         cmd.env(k, v);
     }
@@ -494,11 +519,14 @@ pub async fn cli_send(
             &app, &chat_id, checkpoint_turn_id, match eng { CliEngine::Codex => "the previous Codex run", CliEngine::Gemini => "the previous Gemini run" }, project_root.as_deref(),
         )?;
     }
-    let (mut child, mut process_group) = crate::process_group::spawn(&mut cmd).map_err(|e| {
-        format!(
-            "failed to spawn `{}` — is the CLI installed and on PATH? ({})",
-            spec.program, e
-        )
+    let budget = crate::runtime::workflow::Budget::open(&app, workflow)?;
+    let (mut child, mut process_group) = budget.dispatch(|_| {
+        crate::process_group::spawn(&mut cmd).map_err(|e| {
+            format!(
+                "failed to spawn `{}` — is the CLI installed and on PATH? ({})",
+                spec.program, e
+            )
+        })
     })?;
     let mut progress = binding.and_then(|binding| {
         let checkpoint = checkpoint.as_ref()?;
@@ -691,11 +719,27 @@ mod engine_tests {
         assert!(!reviewed(CliEngine::Codex, "codex-cli 0.155.0"));
         assert!(!reviewed(CliEngine::Gemini, "0.47.0-nightly"));
         assert!(!reviewed(CliEngine::Gemini, ""));
-        use super::reviewed_toolless_codex as toolless;
-        assert!(toolless(CliEngine::Codex, "codex-cli 0.169.0\n", Some(&[])));
-        assert!(!toolless(CliEngine::Codex, "codex-cli 0.169.0", None));
-        assert!(!toolless(CliEngine::Codex, "codex-cli 0.169.0", Some(&["Read".into()])));
-        assert!(!toolless(CliEngine::Codex, "codex-cli 0.169.1", Some(&[])));
+    }
+
+    #[test]
+    fn photo_profiles_require_exact_versions_and_zero_grants() {
+        use super::{tool_free_profile as profile, ToolFreeProfile::*};
+        assert_eq!(profile(CliEngine::Codex, "codex-cli 0.169.0", Some(&[])), Some(Codex169));
+        assert_eq!(profile(CliEngine::Codex, "codex-cli 0.177.3\n", Some(&[])), Some(Codex177));
+        #[cfg(target_os = "macos")]
+        assert_eq!(profile(CliEngine::Gemini, "0.61.0\n", Some(&[])), Some(Gemini61));
+        for (engine, version) in [(CliEngine::Codex, "codex-cli 0.177.3"),
+            (CliEngine::Codex, "codex-cli 0.169.0"), (CliEngine::Gemini, "0.61.0")] {
+            assert_eq!(profile(engine, version, None), None);
+            assert_eq!(profile(engine, version, Some(&["Read".into()])), None);
+            assert_eq!(profile(engine, version, Some(&["mcp__orion__orion_fx_edit".into()])), None);
+            assert!(!super::reviewed_restricted_version(engine, version));
+        }
+        for version in ["codex-cli 0.177.4", "codex-cli 0.169.1", "0.177.3", "0.61.1", "0.61.0-beta", ""] {
+            for engine in [CliEngine::Codex, CliEngine::Gemini] {
+                assert_eq!(profile(engine, version, Some(&[])), None);
+            }
+        }
     }
 
     #[tokio::test]

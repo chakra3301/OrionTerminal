@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Orion DAW</title>
+    <style>
+      html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #303a40; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      import { createElement, StrictMode } from "react"
+      import { createRoot } from "react-dom/client"
+      import "/src/styles/tokens.css"
+      import { DawApp } from "/src/apps/daw/DawApp"
+      createRoot(document.getElementById("root")).render(createElement(StrictMode, null, createElement(DawApp)))
+    </script>
+  </body>
+</html>

@@ -1,0 +1,43 @@
+.daw .dw-sampler-body:has(> .dw-classic) {padding:4px;gap:4px}
+.daw .dw-classic {
+  --tone:#80e0df;
+  display:flex; flex:1 0 251px; flex-direction:column; min-width:0; overflow:auto;
+  color:#e5ecec; border-radius:5px; border:1px solid #121b20; background:linear-gradient(120deg,#435460,#263137);
+  box-shadow:inset 0 1px #67787f,0 1px #697980; font-size:11px;
+}
+.daw .dw-classic.boobass {--tone:#ffd087}
+.daw .dw-classic.sakura {--tone:#ffbebb}
+.daw .dw-classic.kepler {--tone:#ebac75;background:linear-gradient(120deg,#383c43,#1d222b)}
+.daw .dw-classic.keplerexo {--tone:#ffa888;background:linear-gradient(120deg,#47414a,#24222b)}
+.daw .dw-classic.simsynth {--tone:#87ddf0;background:linear-gradient(120deg,#3b506c,#1d2d3b)}
+.daw .dw-classic.plucked {--tone:#f7d483;background:linear-gradient(120deg,#514841,#2d2926)}
+.daw .dw-classic.poizone {--tone:#bae497;background:linear-gradient(120deg,#405950,#223534)}
+.daw .dw-classic.sawer {--tone:#e0c2ff;background:linear-gradient(120deg,#565668,#2d293d)}
+.daw .dw-classic header,.daw .dw-classic nav,.daw .dw-classic section {display:flex;align-items:center;gap:5px;padding:5px;flex:none}
+.daw .dw-classic header b {font-size:13px;color:var(--tone);letter-spacing:1px;margin:0 6px}
+.daw .dw-classic .dw-tool {flex:none;width:21px;height:21px;padding:0;justify-content:center}
+.daw .dw-classic select {flex:1;width:100%;min-width:0;height:21px;background:#1a282f;color:#e6efef;padding:0 4px;border-radius:3px;box-shadow:var(--dw-groove)}
+.daw .dw-classic nav {gap:1px;padding:0;background:#19262d}
+.daw .dw-classic nav button,.daw .dw-classic section button {flex:1;min-width:0;height:22px;padding:0;color:#d4dfe6;font-size:10px;background:linear-gradient(#4d5a61,#354148);box-shadow:inset 0 1px #66757c}
+.daw .dw-classic section button {padding:0 6px;border-radius:4px}
+.daw .dw-classic button[aria-pressed=true] {color:var(--tone);box-shadow:inset 0 -2px var(--tone);background:#263539}
+.daw .dw-classic button:hover {filter:brightness(1.3)}
+.daw .dw-classic section {padding:6px;flex:1;border-bottom:1px solid #202f36;box-shadow:0 1px #4e5c63}
+.daw .dw-classic section>div {flex:1;text-align:center;min-width:0}
+.daw .dw-classic label {display:flex;align-items:center;flex-direction:column;gap:3px;font-size:10px}
+.daw .dw-classic label>span {white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.daw .dw-classic output {color:var(--tone);font-size:10px;line-height:11px;font-variant-numeric:tabular-nums}
+.daw .dw-classic .dw-knob {background:linear-gradient(#697f89,#1d2930);box-shadow:inset 0 1px #96a8b0,0 2px 2px #192326;border:2px solid #142027}
+.daw .dw-classic .dw-knob>span::before {background:var(--tone)}
+.daw .dw-classic-screen {position:relative;flex:1 0 54px;margin:1px 7px 6px;border-radius:4px;box-shadow:var(--dw-groove);background:linear-gradient(#b897601f 1px,transparent 1px),linear-gradient(90deg,#b897601f 1px,transparent 1px),#172430;background-size:100% 25%,10% 100%}
+.daw .dw-classic-screen svg {position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:var(--tone);stroke-width:1.3}
+.daw .dw-classic footer {font-size:10px;color:#b7c8d0;text-align:center;padding:4px;margin-top:auto}
+.daw .dw-classic.beepmap {--tone:#d8ed86;background:linear-gradient(120deg,#3c5353,#243137)}
+.daw .dw-beepmap {display:flex;flex-direction:column;gap:5px;padding:6px 8px 0;flex:1;min-height:145px}
+.daw .dw-beepmap>div {display:flex;align-items:center;gap:5px}
+.daw .dw-beepmap button {width:21px;height:21px;padding:3px;display:grid;place-items:center;color:#def1ef;background:#2b393e;border-radius:3px}
+.daw .dw-beepmap button span {width:11px;height:11px;border-radius:50%}
+.daw .dw-beepmap input[type=range] {flex:1;min-width:32px;accent-color:var(--tone)}
+.daw .dw-beepmap small {text-align:center;font-size:10px;letter-spacing:.18px}
+.daw .dw-beepmap small[role=alert] {color:#ffc69c}
+.daw .dw-beepmap canvas {width:100%;height:0;flex:1;image-rendering:pixelated;cursor:crosshair;touch-action:none;box-shadow:0 1px 0 #627677;border-radius:3px}

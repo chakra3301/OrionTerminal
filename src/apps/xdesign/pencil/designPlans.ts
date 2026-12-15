@@ -63,6 +63,10 @@ export function placePencilPlans(graph: SceneGraph, pageId: string, plans: Desig
       const type = input.type === "text" ? "TEXT" : input.type === "frame" ? "FRAME" : input.type === "ellipse" ? "ELLIPSE" : "RECTANGLE";
       const paint = appearance(input.fill ?? (type === "FRAME" ? "transparent" : type === "TEXT" ? "#171717" : undefined));
       const fills: SceneNode["fills"] = [{ type: "SOLID", color: paint.color, opacity: 1, visible: true }];
+      // An unsized label should fit its contents. A supplied width still wraps
+      // naturally, and an explicit box keeps the dimensions in the plan.
+      const sizingV = input.sizingV ?? (type === "TEXT" && input.h == null ? "hug" : "fixed");
+      const sizingH = input.sizingH ?? (type === "TEXT" && input.w == null && sizingV === "hug" ? "hug" : "fixed");
       const props: Partial<SceneNode> = {
         name: input.name ?? input.type,
         x, y,
@@ -79,7 +83,7 @@ export function placePencilPlans(graph: SceneGraph, pageId: string, plans: Desig
         fontWeight: input.fontWeight ?? 400,
         lineHeight: input.lineHeight ?? null,
         textAlignHorizontal: input.textAlign?.toUpperCase() ?? "LEFT",
-        textAutoResize: input.sizingH === "hug" ? "WIDTH_AND_HEIGHT" : input.sizingV === "hug" ? "HEIGHT" : "NONE",
+        textAutoResize: sizingH === "hug" ? "WIDTH_AND_HEIGHT" : sizingV === "hug" ? "HEIGHT" : "NONE",
       });
 
       const image = input.type === "image" ? images?.get(input) : undefined;
@@ -94,8 +98,8 @@ export function placePencilPlans(graph: SceneGraph, pageId: string, plans: Desig
 
       const vertical = graph.getNode(parentId)?.layoutMode === "VERTICAL";
       const horizontal = input.layout?.mode === "horizontal";
-      props.primaryAxisSizing = ((horizontal ? input.sizingH : input.sizingV) ?? "fixed").toUpperCase() as SceneNode["primaryAxisSizing"];
-      props.counterAxisSizing = ((horizontal ? input.sizingV : input.sizingH) ?? "fixed").toUpperCase() as SceneNode["counterAxisSizing"];
+      props.primaryAxisSizing = (horizontal ? sizingH : sizingV).toUpperCase() as SceneNode["primaryAxisSizing"];
+      props.counterAxisSizing = (horizontal ? sizingV : sizingH).toUpperCase() as SceneNode["counterAxisSizing"];
       props.layoutGrow = (vertical ? input.sizingV : input.sizingH) === "fill" ? 1 : 0;
       props.layoutAlignSelf = (vertical ? input.sizingH : input.sizingV) === "fill" ? "STRETCH" : "AUTO";
       props.effects = (input.effects ?? []).map(effect => ({

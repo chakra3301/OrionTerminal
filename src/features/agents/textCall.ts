@@ -1,3 +1,4 @@
+import { PartialRun } from "./workflowBudget";
 import type { TaskCheck } from "@/features/agents/taskPreflight";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { AssistantTextAccumulator, type AssistantTextEvent } from "./assistantText";
@@ -21,6 +22,8 @@ type ModelEvent = {
   event: AssistantTextEvent & {
     text?: string;
     is_error?: boolean;
+    partial?: boolean;
+    saved_answer?: string;
     errors?: string[];
   };
 };
@@ -67,12 +70,12 @@ async function runStreamedModel(prompt: string, model: string, route: Route, opt
     unExit?.();
     options.signal?.removeEventListener("abort", abort);
   };
-  const finish = (error?: string, cancel = false) => {
+  const finish = (error?: string | Error, cancel = false) => {
     if (settled) return;
     settled = true;
     if (cancel) void cancelRoute(route, chatId).catch(() => undefined);
     cleanup();
-    if (error) rejectResult(new Error(error));
+    if (error) rejectResult(error instanceof Error ? error : new Error(error));
     else if (output.trim()) resolveResult(output.trim());
     else rejectResult(new Error(stderr.trim() || "The selected model returned no text."));
   };
@@ -91,6 +94,10 @@ async function runStreamedModel(prompt: string, model: string, route: Route, opt
     if (options.responseByteLimit ? new TextEncoder().encode(output).length > options.responseByteLimit : output.length > 128_000) { finish("Analysis exceeded the response limit.", true); return; }
     if (payload.event.type === "stderr" && payload.event.text) {
       stderr = `${stderr}\n${payload.event.text}`.trim().slice(-4096);
+    }
+    if (payload.event.type === "result" && payload.event.partial === true) {
+      finish(new PartialRun(payload.event.saved_answer || "Partial result. Review progress before continuing."));
+      return;
     }
     if (payload.event.type === "result" && payload.event.is_error) {
       resultError = payload.event.errors?.join("\n") || "The selected model failed.";
@@ -112,7 +119,7 @@ async function runStreamedModel(prompt: string, model: string, route: Route, opt
     [{ role: "user", content: prompt }],
     { projectRoot, imagePath: options.imagePath, memory: options.memory, ...(options.beforeSend ? { onReady: options.beforeSend } : {}), ...(options.reviewedProviderIdentity === undefined ? {} : { reviewedProviderIdentity: options.reviewedProviderIdentity }) },
   );
-  })().catch((error) => finish(error instanceof Error ? error.message : String(error)));
+  })().catch((error) => finish(error instanceof Error ? error : String(error)));
 
   return result;
 }
@@ -126,7 +133,7 @@ export async function runExplicitModelAnalysis(prompt: string, model: string, ex
     options.beforeSend?.();
   };
   check();
-  return runStreamedModel(prompt, model, routeFor(useProvidersStore.getState().providers, model), { ...options, beforeSend: check, responseByteLimit: 32_768, reviewedProviderIdentity: expectedProvider });
+  return runStreamedModel(prompt, model, routeFor(useProvidersStore.getState().providers, model), { ...options, beforeSend: Object.assign(check, { workflow: options.beforeSend?.workflow, nativeAccount: options.beforeSend?.nativeAccount }), responseByteLimit: 32_768, reviewedProviderIdentity: expectedProvider });
 }
 
 export async function runSurfaceAnalysis(prompt: string, surface: ModelSurface, options: AnalysisOptions = {}): Promise<string> {

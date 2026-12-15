@@ -1,0 +1,57 @@
+import {describe,expect,it} from 'vitest'
+import {meterMap} from './editorsMeter'
+import {eventEdges,nearEdge,snapGrid} from './editorsSnap'
+
+const base=meterMap({ppq:960})
+describe('Editor-specific snap',()=>{
+  it('inherits Main while fixed, local and unsnapped edits remain independent',()=>{
+    const main=snapGrid(base,'Main',2,26,true,[])
+    expect(main.step).toBe(2)
+    expect(main.map).toBe(base)
+    expect(main.delta(.5,1.1,2)).toBe(2)
+    expect(main.delta(.5,.013,0)).toBeCloseTo(3/240)
+    expect(snapGrid(base,.25,2,26,true,[]).step).toBe(.25)
+    expect(snapGrid(base,0,2,26,true,[]).step).toBe(0)
+  })
+  it('uses the displayed step for adaptive Line and always rounds down for Cell',()=>{
+    const line=snapGrid(base,'Line',4,26,true,[])
+    const cell=snapGrid(base,'Cell',0,26,true,[])
+    expect(line.step).toBe(.5)
+    expect(line.map.quantize(.8,line.step,true)).toBe(1)
+    expect(cell.map.quantize(.8,cell.step)).toBe(.5)
+    expect(cell.delta(.25,0,cell.step)).toBe(0)
+    expect(cell.delta(.25,.55,cell.step)).toBe(.25)
+    expect(cell.map.quantize(.75,0)).toBe(.75)
+    expect(snapGrid(base,'Line',1,4,false,[]).step).toBe(4)
+    expect(snapGrid(base,'Line',1,.6,false,[]).step).toBe(16)
+    expect(snapGrid(base,'Line',1,.1,false,[]).step).toBe(32)
+  })
+  it('restarts the local grid over signature changes',()=>{
+    const base=meterMap({markers:[{id:'m',name:'change',step:11,color:'#eeeeee',signature:{numerator:7,denominator:8}}]})
+    const line=snapGrid(base,'Line',1,4,false,[])
+    expect(line.map.interval(10,line.step)).toBe(4)
+    expect(line.map.interval(11,line.step)).toBe(2)
+    expect(line.map.quantize(10,line.step)).toBe(11)
+    expect(line.map.quantize(12.4,line.step)).toBe(13)
+    const distant=snapGrid(base,'Line',1,.1,false,[])
+    expect(distant.map.quantize(10,distant.step)).toBe(11)
+    expect(distant.map.quantize(13,distant.step)).toBe(11)
+    expect(distant.map.quantize(64,distant.step)).toBe(67)
+    const cell=snapGrid(base,'Cell',1,.1,false,[])
+    expect(cell.map.quantize(18,cell.step)).toBe(11)
+  })
+  it('finds either edge of clips and ghost notes and excludes the quantized group',()=>{
+    const groups=[[{id:'a',start:2.5,length:1.25}],[{id:'ref',start:3,length:.75}]]
+    expect(eventEdges(groups)).toEqual([2.5,3,3.75])
+    expect(eventEdges(groups,new Set(['a']))).toEqual([3,3.75])
+    expect(nearEdge([],1)).toBeUndefined()
+    expect(nearEdge([1,2],1.5)).toBe(2)
+    expect(nearEdge([1,2],3,.25)).toBeUndefined()
+    const events=snapGrid(base,'Events',0,40,true,eventEdges(groups))
+    expect(events.map.quantize(2.4,events.step,true)).toBe(2.5)
+    expect(events.delta(1,1.22,1,2.5)).toBe(1.25)
+    expect(events.delta(1,1.22,0,2.5)).toBeCloseTo(1.220833)
+    expect(events.map.quantize(2.125,events.step)).toBe(2.125)
+    expect(snapGrid(base,'Markers',1,8,false,[11]).map.quantize(10,1)).toBe(11)
+  })
+})

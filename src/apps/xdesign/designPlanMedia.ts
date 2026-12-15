@@ -1,3 +1,4 @@
+import { dispatchError, type WorkflowRef } from "@/features/agents/workflowBudget";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { ipc } from "@/lib/ipc";
 import { useAssetsStore } from "@/store/assetsStore";
@@ -10,7 +11,7 @@ import { loadRasterResource } from "./rasterResources";
 
 export const DESIGN_IMAGE_LIMIT = 4;
 type ImageRequest = { kind: "archive" | "generate"; value: string };
-export type SaveGeneratedArtwork = (prompt: string, generate: (beforeSend: () => Promise<void>) => Promise<PlanImage>) => Promise<PlanImage>;
+export type SaveGeneratedArtwork = (prompt: string, generate: (beforeSend: () => Promise<void>, workflow?: WorkflowRef) => Promise<PlanImage>) => Promise<PlanImage>;
 class ArtworkProviderUnavailable extends Error {}
 
 function* imageNodes(nodes: PlanNode[]): Generator<PlanNode> {
@@ -32,7 +33,7 @@ export async function prepareDesignPlanMedia(
   const results = new Map<string, PlanImage | null>();
   const warnings = new Set<string>();
   let provider: Awaited<ReturnType<typeof resolveImageProvider>> | undefined;
-  const load = async (request: ImageRequest, beforeSend?: () => Promise<void>) => {
+  const load = async (request: ImageRequest, beforeSend?: () => Promise<void>, workflow?: WorkflowRef) => {
     if (request.kind === "archive") {
       if (approvedImageIds.has(request.value)) {
         const asset = await getAssetById(request.value);
@@ -58,8 +59,8 @@ export async function prepareDesignPlanMedia(
     signal.throwIfAborted();
     const { b64, mime } = await ipc.xdesignImageGen(
       provider.kind, provider.baseUrl, provider.keyRef, model,
-      request.value, defaultSize(),
-    );
+      request.value, defaultSize(), ...(workflow ? [workflow] as const : []),
+    ).catch(error => { throw dispatchError(error, workflow); });
     signal.throwIfAborted();
     return loadRasterResource(`data:${mime};base64,${b64}`, signal);
   };
@@ -83,7 +84,7 @@ export async function prepareDesignPlanMedia(
         const managed = request.kind === "generate" && saveGenerated;
         try {
           onPreview?.(images, request.kind === "generate" ? "generating" : "loading");
-          results.set(key, managed ? await managed(request.value, beforeSend => load(request, beforeSend)) : await load(request));
+          results.set(key, managed ? await managed(request.value, (beforeSend, workflow) => load(request, beforeSend, workflow)) : await load(request));
         } catch (error) {
           signal.throwIfAborted();
           if (managed && !(error instanceof ArtworkProviderUnavailable)) throw error;

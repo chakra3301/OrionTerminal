@@ -1,0 +1,43 @@
+.daw .daw-editor .daw-ed-picker {
+  position: relative;
+  max-width: 45%;
+  & .daw-ed-picker-head { padding: 0; gap: 0; justify-content: space-evenly; }
+  & .daw-ed-picker-head button {
+    height: 22px; flex: 1 0 auto; display: grid; place-items: center; border-radius: 3px;
+    color: #becdd6;
+  }
+  & .daw-ed-picker-head button:hover { background: #62717c; color: white; }
+  & .daw-ed-picker-head button[aria-pressed=true] {
+    background: #394752; color: #ffcd6c; box-shadow: inset 0 1px 2px #202932;
+  }
+  & .daw-picker-search {
+    display: flex; gap: 4px; align-items: center; flex: 0 0 21px; padding: 0 5px;
+    color: #9fb1be; background: #303c46; border-top: 1px solid #232e37;
+  }
+  & .daw-picker-search input {
+    font: inherit; font-size: 10.5px; margin: 0; padding: 0; min-width: 0; width: 100%;
+    background: transparent; color: #eaf3f8; border: 0; outline: 0;
+  }
+  & .daw-picker-search input::placeholder { color: #afc0cb; }
+  & .daw-picker-search:focus-within { box-shadow: inset 0 -1px #edca80; }
+  & .daw-picker-search button { flex:none; color:#f9c47e; font-size:10px; }
+  & .daw-ed-pattern.marked { outline:1px solid #f7c582; outline-offset:-1px; }
+  & .daw-ed-picker-list { position: relative; }
+  & .daw-ed-pattern small {
+    position: relative; margin-left: auto; padding-left: 4px; font-size: 9px; color: #e6f1f9a8;
+  }
+  & .daw-ed-pattern.automation .daw-ed-score { opacity: .27; color: var(--clip); }
+  & .daw-picker-empty { padding: 9px 4px; font-size: 10px; text-align: center; line-height: 1.45; color: #b1c1cc; }
+  & .daw-picker-width { position: absolute; top: 0; bottom: 0; width: 5px; right: -1px; cursor: ew-resize; touch-action: none; }
+  & .daw-picker-width:hover { box-shadow: inset -2px 0 #b4c2cd; }
+}
+.daw .daw-editor .daw-ed-picker {
+  &.right { order: 1; border-right: 0; border-left: 1px solid #29343d; }
+  &.right .daw-picker-width { left: -1px; right: auto; }
+  &.right .daw-picker-width:hover { box-shadow: inset 2px 0 #b4c2cd; }
+  & .daw-ed-pattern strong {
+    position: relative; flex-shrink: 0; margin-right: 5px; font-weight: 500; font-size: 9px;
+    color: #e1edf5; font-variant-numeric: tabular-nums; background: #24364399;
+    padding: 1px 3px; border-radius: 2px;
+  }
+}

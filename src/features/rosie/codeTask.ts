@@ -7,6 +7,8 @@ import { appAllowedTools, appFirstTurnPreamble } from "@/store/appConfigStore";
 import { useFileTreeRefresh } from "@/store/fileTreeRefreshStore";
 import { isPathDirty, useTabsStore } from "@/store/tabsStore";
 import { runAgentTurn } from "@/features/agents/agentTurn";
+import { codeWorkVersion } from "./workVersion";
+import { latestChecks } from "./checkEvidence";
 import { bindCodeTask } from "./codeTaskRuns";
 import type { CodeTaskRequest } from "./codeTaskIntent";
 import type { TaskBinding, TaskCheck } from "@/features/agents/taskPreflight";
@@ -25,10 +27,12 @@ export type CodeTask = {
   binding?: TaskBinding;
   target?: Target;
   targetChoices?: TaskTargetChoice[];
-  state: "running" | "paused" | "done" | "failed";
+  state: "running" | "paused" | "done" | "failed" | "partial";
   files: string[];
   fileVersions?: Record<string, string>;
   checks: Check[];
+  checksInvalidated?: boolean;
+  checkedRevision?: string;
   preview?: Preview;
   archives?: ArchivesAttachment;
   researchReport?: string;
@@ -87,7 +91,8 @@ export async function runCodeTask(
   trackWrites = false,
 ): Promise<string> {
   const research = task.archives ? await readArchivesAttachment(task.archives, signal) : [];
-  if (trackWrites) {
+  if (task.pendingWrite) throw new Error(`Inspect ${task.pendingWrite} in Orion before continuing. The last save was interrupted.`);
+  if (trackWrites && task.files.length) {
     const changed = (await checkCodeOutputs(task)).find(file => file.state !== "current");
     if (changed) throw new Error(`Review ${changed.path} in Orion. The last saved task revision is ${changed.state === "changed" ? "different" : changed.state}.`);
   }
@@ -101,7 +106,8 @@ export async function runCodeTask(
   signal.addEventListener("abort", abort, { once: true });
   let files = task.files;
   let fileVersions = task.fileVersions;
-  let checks = task.checks;
+  let checks = latestChecks(task.checks) ?? [];
+  let checksInvalidated = task.checksInvalidated;
   let preview = task.preview;
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -116,7 +122,7 @@ export async function runCodeTask(
       const editing = kind === "code_apply_edit" || kind === "code_write_file";
       const buffers = useTabsStore.getState().fileBuffers;
       const dirty = editing ? Object.keys(buffers).filter(path => isPathDirty(path, buffers)).map(canonicalBufferPath) : [];
-      const pendingWrite = trackWrites && editing && typeof args.path === "string" ? args.path : undefined;
+      const pendingWrite = editing && typeof args.path === "string" ? args.path : undefined;
       if (pendingWrite) await checkpoint({ pendingWrite }, `Saving ${pendingWrite} in ${task.target.projectName}…`);
       let result: Record<string, unknown>;
       try {
@@ -134,10 +140,11 @@ export async function runCodeTask(
         const path = result.path as string;
         files = [...new Set([...files, path])];
         if (typeof result.revision === "string") fileVersions = { ...fileVersions, [path]: result.revision };
+        checksInvalidated = checksInvalidated || checks.length > 0;
         checks = [];
         preview = undefined;
         useFileTreeRefresh.getState().bump();
-        await checkpoint({ files, fileVersions, checks, preview, pendingWrite: undefined }, `Saved ${path} in ${task.target.projectName}.`);
+        await checkpoint({ files, fileVersions, checks, checksInvalidated, checkedRevision: undefined, preview, pendingWrite: undefined }, `Saved ${path} in ${task.target.projectName}.`);
         const absolute = result.absolutePath as string;
         const current = useTabsStore.getState().fileBuffers;
         const openPaths = Object.keys(current).filter(path => current[path]?.loaded && canonicalBufferPath(path) === absolute);
@@ -151,9 +158,12 @@ export async function runCodeTask(
           } catch (error) { log.warn("Could not refresh the saved Orion file in its open tab", error); }
         }
       } else if (kind === "code_check") {
-        const check = { script: result.script as string, passed: result.passed === true, exitCode: result.exitCode as number | null };
+        const check = latestChecks([{ script: result.script, passed: result.passed, exitCode: result.exitCode }])?.[0];
+        if (!check) throw new Error("Orion returned an invalid project check result.");
         checks = [...checks.filter(item => item.script !== check.script), check];
-        await checkpoint({ checks }, `${check.script} ${check.passed ? "passed" : "failed"} in ${task.target.projectName}.`);
+        checksInvalidated = false;
+        const checkedRevision = (await codeWorkVersion({ id: task.id, files, fileVersions }))?.revision;
+        await checkpoint({ checks, checkedRevision, checksInvalidated }, `${check.script} ${check.passed ? "passed" : "failed"} in ${task.target.projectName}.`);
       } else if (kind === "code_preview") {
         preview = { script: args.script as string, path: args.path as string ?? "/", status: result.status as number };
         await checkpoint({ preview }, `Checked the live preview for ${task.target.projectName} (HTTP ${preview.status}).`);
@@ -169,6 +179,7 @@ export async function runCodeTask(
     const prompt = [
       `Work on the existing Orion project "${task.target.projectName}".`,
       "Use the provided project-relative Orion coding tools. Read AGENTS.md if present, and follow any applicable project instructions. Preserve existing user edits. Keep the change scoped to the brief.",
+      "To find code, use the read tool with symbol alone. Then use its path, line as startLine, and revision to read a bounded excerpt. Continue with the same path and returned next fields.",
       "Run the appropriate existing project scripts with the check tool and inspect their real results. Use the preview tool for a web project and inspect the returned HTTP status and HTML. Report checks or preview you could not complete. Do not install dependencies, publish, or commit.",
       files.length ? `This is a resumed task. These files were already saved: ${JSON.stringify(files)}. Inspect the current files, preserve completed work, and finish what remains.` : "",
       `User brief:\n${task.request.brief}`,

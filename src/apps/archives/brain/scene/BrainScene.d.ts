@@ -10,6 +10,7 @@ export type SceneConfig = { style: BrainStyle; mode: BrainMode; colours: BrainCo
 export type NodePose = { id: string; base: number[]; offset: number[] };
 export class BrainScene {
   constructor(canvas: HTMLCanvasElement, recipe: SceneRecipe, callbacks: { onSelect(id: string | null): void; onOpen(id: string): void; onFallback(active: boolean): void; onFormState(state: FormState): void });
+  setVisible(visible: boolean): void;
   configure(config: SceneConfig): void;
   setForm(id: AtlasForm, instant?: boolean): void;
   reset(): void;

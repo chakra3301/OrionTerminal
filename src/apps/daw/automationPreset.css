@@ -1,0 +1,22 @@
+.daw .daw-curve-preset {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0,1fr);
+  & strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & svg {
+    height: 86px; width: 100%; border-radius: 3px; border: 1px solid #17232a;
+    background: #2a343d; stroke: #47545c; fill: none;
+    & .envelope { stroke: #b5dda0; stroke-width: 2; stroke-linejoin: round; }
+  }
+  & > label { display: grid; grid-template-columns: 104px minmax(0,1fr); align-items: center; }
+  & select, & input[type="number"] {
+    height: 26px; min-width: 0; border-radius: 3px; padding-inline: 6px;
+    border: 1px solid #293139; color: #e8eeef; background: #344149;
+  }
+  & input[type="number"] { width: 62px; margin-right: 7px; }
+  & small { line-height: 1.35; font-size: 11px; color: #d0dce3; }
+  & small[role="alert"] { color: #ffd4a2; }
+  & .curve-options { display: flex; gap: 16px; }
+  & .curve-options label { display: flex; align-items: center; gap: 6px; }
+  & .dw-actions { margin-top: 3px; }
+}

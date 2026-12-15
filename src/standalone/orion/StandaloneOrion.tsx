@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
 import { Search, Settings } from "lucide-react";
 import { EventBridge } from "@/app/EventBridge";
+import { ensureOrionTheme } from "@/apps/orion/monacoTheme";
 import { OrionApp } from "@/apps/orion/OrionApp";
 import { loadOrionPluginData } from "@/apps/orion/pluginContributions";
 import { ConfirmModalHost } from "@/components/ConfirmModal";
@@ -52,6 +53,7 @@ async function hydrate() {
     await load().catch((error) => log.warn(`Could not load ${name}`, error));
   }
   await loadOrionPluginData();
+  await ensureOrionTheme();
   if (size && size.width >= 900 && size.height >= 600) {
     await getCurrentWindow().setSize(new LogicalSize(size.width, size.height))
       .catch((error) => log.warn("Could not restore window size", error));

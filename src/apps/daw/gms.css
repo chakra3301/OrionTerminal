@@ -1,0 +1,48 @@
+.daw .dw-sampler-body:has(> .dw-gms) { padding:4px; gap:4px }
+.daw .dw-gms {
+  display:flex; flex:1 0 286px; flex-direction:column; min-width:0; overflow:auto;
+  border:1px solid #111c20; border-radius:5px; box-shadow:inset 0 1px #67767d,0 1px #68777c;
+  color:#e6edef; font-size:11px; background:linear-gradient(125deg,#40505a,#2e393e);
+}
+.daw .dw-gms header,.daw .dw-gms section,.daw .dw-gms-nav {
+  display:flex; flex:none; align-items:center; justify-content:space-evenly; gap:4px; padding:5px;
+}
+.daw .dw-gms header b { font-size:13px; letter-spacing:2px; color:#95ebdc; margin:0 4px }
+.daw .dw-gms .dw-tool { width:21px; height:21px; flex:none; padding:0; justify-content:center }
+.daw .dw-gms select {
+  flex:1; min-width:0; width:100%; height:21px; border-radius:3px; padding:0 4px;
+  background:#1b272f; color:#dfebed; box-shadow:var(--dw-groove)
+}
+.daw .dw-gms-nav { padding:0; gap:1px; background:#1a2327 }
+.daw .dw-gms-nav button,.daw .dw-gms section button {
+  flex:1; min-width:0; height:23px; padding:0; color:#d4e5ea; font-size:10px;
+  background:linear-gradient(#49565d,#364149); box-shadow:inset 0 1px #626f78;
+}
+.daw .dw-gms section button { border-radius:3px; padding:0 4px; min-width:44px }
+.daw .dw-gms button[aria-pressed=true] {
+  background:#235953; color:#b5fff4; box-shadow:inset 0 -2px #81d6ca;
+}
+.daw .dw-gms button:hover { filter:brightness(1.2) }
+.daw .dw-gms label { display:flex; align-items:center; flex-direction:column; gap:3px; font-size:10px }
+.daw .dw-gms .dw-knob { background:linear-gradient(#667a83,#1e2932); box-shadow:inset 0 1px #94a6ad,0 2px 2px #192227; border:2px solid #111c20 }
+.daw .dw-gms .dw-knob >span::before { background:#82e3d6 }
+.daw .dw-gms output { color:#95e6db; font-variant-numeric:tabular-nums; font-size:10px; line-height:12px }
+.daw .dw-gms section { padding:7px 5px; border-bottom:1px solid #27343b; box-shadow:0 1px #56646a }
+.daw .dw-gms section>div { min-width:0; text-align:center; flex:1 }
+.daw .dw-gms .dw-gms-wave { padding:3px 6px; gap:6px }
+.daw .dw-gms .dw-gms-wave strong { color:#90dacc; font-size:14px; font-weight:650 }
+.daw .dw-gms section>div.dw-gms-picker { flex:2.2; display:flex; flex-direction:column; gap:2px }
+.daw .dw-gms-picker svg,.daw .dw-gms-scope,.daw .dw-gms-pad {
+  margin:0; background:linear-gradient(#95dfd616 1px,transparent 1px),linear-gradient(90deg,#95dfd616 1px,transparent 1px),#14242b;
+  background-size:100% 25%,12.5% 100%; box-shadow:var(--dw-groove); border-radius:3px;
+}
+.daw .dw-gms-picker svg { width:100%; height:32px }
+.daw .dw-gms svg polyline { stroke:#8ee3d5; stroke-width:1.3; fill:none; vector-effect:non-scaling-stroke }
+.daw .dw-gms-scope,.daw .dw-gms-pad { margin:5px 6px 0; flex:1 0 60px; position:relative; overflow:hidden }
+.daw .dw-gms-scope svg { position:absolute; inset:0; width:100%; height:100% }
+.daw .dw-gms-pad { touch-action:none; cursor:crosshair; min-height:95px }
+.daw .dw-gms-pad i {
+  position:absolute; transform:translate(-50%,50%); width:14px; height:14px; border:2px solid #95eee0;
+  background:#82e2d459; border-radius:50%; box-shadow:0 0 9px #9df5e4ab
+}
+.daw .dw-gms footer { margin-top:auto; color:#b0c3c9; font-size:10px; text-align:center; padding:5px }

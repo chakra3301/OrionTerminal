@@ -140,7 +140,13 @@ export function scheduleContextSnapshot(): void {
  * we don't actually use today (stores live forever). */
 export function startContextSnapshotter(): () => void {
   const unsubs: Array<() => void> = [];
-  unsubs.push(useShell.subscribe(scheduleContextSnapshot));
+  unsubs.push(useShell.subscribe((state, previous) => {
+    if (state.focusedWindowId !== previous.focusedWindowId ||
+        state.windows.length !== previous.windows.length ||
+        state.windows.some((w, i) => w.app !== previous.windows[i]?.app || w.minimized !== previous.windows[i]?.minimized)) {
+      scheduleContextSnapshot();
+    }
+  }));
   unsubs.push(useProjectStore.subscribe(scheduleContextSnapshot));
   unsubs.push(useWorkspace.subscribe(scheduleContextSnapshot));
   unsubs.push(useArchives.subscribe(scheduleContextSnapshot));

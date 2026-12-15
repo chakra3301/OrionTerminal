@@ -1,0 +1,203 @@
+.daw .dw-osc {
+  container-type:inline-size;
+  flex:0 0 270px;
+  min-width:0;
+  height:270px;
+  box-sizing:border-box;
+  overflow:auto;
+  background:#4c575e;
+  border:1px solid #2b3238;
+  border-radius:4px;
+  color:#d8e0e4;
+  font-size:10px;
+  font-variant-numeric:tabular-nums;
+  display:grid;
+  grid-template-rows:repeat(3,1fr) 42px;
+}
+.daw .dw-osc-row {
+  display:grid;
+  grid-template-columns:23px minmax(96px,2.6fr) minmax(70px,1.45fr) repeat(4,minmax(41px,1fr));
+  align-items:center;
+  padding-right:4px;
+  column-gap:4px;
+  border-bottom:1px solid #51606966;
+  box-shadow:inset 0 1px #ffffff14;
+  background:linear-gradient(77deg,#718189,#94a4ac 52%,#77868e 92%,#6e7c84);
+  min-width:366px;
+}
+.daw .dw-osc-row>b {
+  background:#344047;
+  padding:7px 6px 7px 3px;
+  clip-path:polygon(0 0,72% 0,100% 50%,72% 100%,0 100%);
+  text-align:center;
+  color:#abbac2;
+  font-size:13px;
+  font-weight:700;
+}
+.daw .dw-osc-waves {
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  grid-template-rows:repeat(2,28px);
+  align-items:center;
+  gap:2px;
+  justify-items:center;
+}
+.daw .dw-osc-waves button {
+  display:grid;
+  place-content:center;
+  width:100%;
+  max-width:27px;
+  padding:0;
+  color:#334149;
+  font-size:15px;
+  font-weight:600;
+  border-radius:50%;
+  background:none;
+  border:1px solid transparent;
+  aspect-ratio:1;
+}
+.daw .dw-osc-waves button { max-height:27px; }
+.daw .dw-osc-waves button svg {width:18px;height:16px}
+.daw .dw-osc-waves button:hover {background:#48545b;color:#f7f9fa}
+.daw .dw-osc-waves button[aria-pressed=true] {
+  color:#ffbc63;
+  background:#324048;
+  box-shadow:inset 0 1px 2px #15191c99,0 1px #ffffff24;
+  border-color:#37444b;
+}
+.daw .dw-osc-sliders {display:grid;grid-template-columns:1fr 1fr;align-items:center}
+.daw .dw-osc-slider,.daw .dw-osc-dial {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:end;
+  white-space:nowrap;
+  color:#23323b;
+  position:relative;
+  height:66px;
+  gap:1px;
+  font-size:10px;
+  line-height:12px;
+  font-weight:500;
+  text-shadow:0 1px #29313788;
+}
+.daw .dw-osc-dial .dw-knob {margin-block:auto}
+.daw .dw-osc-slider small,.daw .dw-osc-dial small {
+  color:#1d2b33;
+  font-size:9px;
+  font-weight:400;
+  line-height:11px;
+}
+.daw .dw-osc-slider input[type=range] {
+  writing-mode:vertical-lr;
+  direction:rtl;
+  margin:0 auto 3px;
+  padding:0;
+  appearance:none;
+  border:none;
+  border-radius:0;
+  width:22px;
+  height:41px;
+  min-height:0;
+  cursor:ns-resize;
+  background:linear-gradient(90deg,transparent 40%,#424c52 40%,#283238 48%,#3d494f 55%,#89959b 60%,transparent 60%),
+    linear-gradient(transparent 48%,#a8b2b788 48% 52%,transparent 52%);
+}
+.daw .dw-osc-slider input::-webkit-slider-thumb {
+  appearance:none;
+  border-radius:1px;
+  width:15px;
+  height:9px;
+  box-shadow:0 1px 2px #20272b;
+  background:linear-gradient(#81898b,#333c40 39%,#c9d2d6 45%,#323a40 62%,#4b565a);
+  border:1px solid #30393e;
+}
+.daw .dw-osc-foot,.daw .dw-osc-editor>div {
+  background:#39464d;
+  display:flex;
+  align-items:center;
+  padding:4px 10px;
+  gap:7px;
+  white-space:nowrap;
+  min-width:346px;
+}
+.daw .dw-osc-foot span {margin-right:6px}
+.daw .dw-osc-foot select {
+  color:inherit;
+  background:#283238;
+  margin-left:auto;
+  width:27%;min-width:60px;
+  max-width:220px;
+  font-size:11px;
+  height:24px;
+  border-radius:3px;
+  border:1px solid #263037;
+  padding:0 5px;
+}
+.daw .dw-osc-foot button:last-child,.daw .dw-osc-editor button {
+  display:grid;
+  place-content:center;
+  background:#536068;
+  border:1px solid #29343b;
+  border-radius:3px;
+  padding:0 6px;
+  height:24px;
+  color:#e1e8ea;
+  font-size:11px;
+}
+.daw .dw-osc-foot button:last-child:hover,.daw .dw-osc-editor button:hover {background:#687780}
+.daw .dw-osc-editor {
+  grid-row:1/4;
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+}
+.daw .dw-osc-editor span {margin-right:auto;color:#bac7ce}
+.daw .dw-osc-draw {
+  display:block;
+  touch-action:none;
+  flex:1;
+  min-height:0;
+  width:100%;
+  cursor:crosshair;
+  color:#9dd8ac;
+  background-color:#263136;
+  background-image:linear-gradient(#70818933 1px,transparent 1px),linear-gradient(90deg,#70818933 1px,transparent 1px);
+  background-size:6.25% 25%;
+}
+/* Machined rings, separate pointers and the numbered coarse dial. */
+.daw .dw-osc-row .dw-knob,.daw .dw-mod-filter .dw-knob {
+  background:conic-gradient(from -36deg,#777f84,#c0c6ca 12%,#7e868c 29%,#545b60 42%,#879197 61%,#666f76 76%,#7e878c);
+  border:3px solid #374248;
+  box-shadow:inset 0 1px 1px #e0e9ef94,inset 0 -1px 2px #3c484e8a,0 1px 3px #1520248c,0 0 0 4px #38474f44;
+}
+.daw .dw-osc-row .dw-knob:hover,.daw .dw-mod-filter .dw-knob:hover {border-color:#4f606b}
+.daw .dw-osc-row .dw-knob>span,.daw .dw-mod-filter .dw-knob>span {inset:-9px}
+.daw .dw-osc-row .dw-knob>span:before,.daw .dw-mod-filter .dw-knob>span:before {
+  height:7px;background:#d8ff89;box-shadow:0 0 1px #506136;
+}
+.daw .dw-osc-row .mix .dw-knob>span:before,.daw .dw-mod-filter .dw-knob>span:before{background:#ffca68}
+.daw .dw-osc-row .dw-knob:before,.daw .dw-mod-filter .dw-knob:before{
+  content:"";position:absolute;inset:-10px;border-radius:50%;pointer-events:none;
+  background:repeating-conic-gradient(from -1deg,#303e4785 0 2deg,transparent 2deg 36deg);
+  mask:radial-gradient(farthest-side,transparent 76%,#000 82%);
+}
+.daw .dw-osc-row .coarse .dw-knob:before{
+  background:repeating-conic-gradient(from -1deg,#303e476b 0 2deg,transparent 2deg 6deg);
+}
+.daw .dw-osc-row .coarse>b{
+  position:absolute;pointer-events:none;top:16px;color:#21323b;font-size:11px;line-height:10px;
+  text-shadow:0 1px 1px #ffffff38;font-weight:600;
+}
+.daw .dw-osc-dial>span,.daw .dw-osc-slider>span {
+  font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:-.02em;line-height:11px;
+}
+.daw .dw-osc-dial>span {margin-top:4px}
+.daw .dw-osc-foot {gap:6px;padding-inline:8px}
+.daw .dw-osc-foot>span {margin-right:4px}
+.daw .dw-osc-foot .dw-light.on {background:radial-gradient(circle at 48% 45%,#ffe983,#ff9047 60%,#ff7131)}
+@container (max-width:420px) {
+  .daw .dw-osc-row {column-gap:2px}
+  .daw .dw-osc-waves button svg {width:14px}
+  .daw .dw-osc-foot {gap:4px}
+}

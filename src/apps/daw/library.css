@@ -1,0 +1,50 @@
+.daw .dw-file-filters, .daw .dw-preview-buttons, .daw .dw-file-player label, .daw .dw-preview-name {
+  display: flex; gap: 3px; align-items: center; padding: 2px 4px; color: #b3c5d1;
+}
+.daw .dw-file-filters { padding: 3px; background: #2b373f; border-bottom: 1px solid #1a2229; }
+.daw .dw-file-filters select { flex: 1; }
+.daw .dw-file-filters button, .daw .dw-preview-buttons button { height: 21px; width: 22px; border-radius: 3px; }
+.daw :is(.dw-file-filters,.dw-preview-buttons) button:hover { background: #44545d; color: #fff; }
+.daw :is(.dw-file-filters,.dw-preview-buttons) button[aria-pressed=true] { color: var(--dw-amber); background: #20272e; box-shadow: var(--dw-groove); }
+.daw :is(.dw-file-filters,.dw-preview-buttons) select { padding: 3px; font-size: 11px; background: #1c252b; border-radius: 3px; color: #dce7ec; box-shadow: var(--dw-groove); }
+.daw .dw-file-player { flex: none; background: #1a2329; padding: 4px 3px; border-top: 1px solid #3d474d; }
+.daw .dw-file-player [role=alert] { color: var(--dw-amber); }
+.daw .dw-file-player label { gap: 6px; }
+.daw .dw-file-player input { flex: 1; min-width: 0; height: 10px; accent-color: #9ab6c4; }
+.daw .dw-preview-wave { position: relative; height: 56px; width: 100%; color: #b7d9e7; overflow: hidden; cursor: crosshair; background: #111a20; }
+.daw .dw-preview-wave svg { width: 100%; height: 100%; }
+.daw .dw-preview-wave div { width: 1px; position: absolute; inset: 0 auto 0 0; background: var(--dw-amber); }
+.daw .dw-preview-name { font-size: 10.5px; }
+.daw .dw-preview-name span { overflow: hidden; flex: 1; white-space: nowrap; text-overflow: ellipsis; color: #e5eef3; }
+.daw .dw-preview-name small { font-size: inherit; color: #9eafb8; }
+.daw .dw-preview-buttons { padding: 1px 2px; gap: 1px; }
+.daw .dw-preview-buttons select { margin-left: auto; }
+.daw .dw-library-tree.files:focus-visible { outline: 1px solid #77858a; }
+
+
+/* Keep the virtual file list and the catalog at the same zoom level. */
+.daw .dw-browser > .dw-cap > b { cursor: grab; }
+.daw .dw-browser > .dw-cap > b:active { cursor: grabbing; }
+.daw .dw-browser.right { order: 2; border-left: 2px solid #374248; border-right: none; }
+.daw .dw-browser.right .dw-browser-grab { right: auto; left: -2px; }
+.daw .dw-browser-grab { z-index: 42; }
+.daw .dw-work { position: relative; }
+.daw .dw-browser.auto {
+  position: absolute; z-index: 55; inset: 0 auto 0 0;
+  transform: translateX(calc(9px - 100%)); box-shadow: 1px 0 3px #12192088;
+}
+.daw .dw-browser.auto.right { inset: 0 0 0 auto; transform: translateX(calc(100% - 9px)); }
+.daw .dw-browser.auto:hover, .daw .dw-browser.auto:focus-within { transform: none; }
+.daw .dw-browser.auto:not(:hover,:focus-within) .dw-browser-grab { pointer-events: none; }
+.daw .dw-browser.auto:not(.right) + .dw-stage { margin-left: 9px; }
+.daw .dw-browser.auto.right + .dw-stage { margin-right: 9px; }
+.daw .dw-browser .dw-library-tree button {
+  height: var(--dw-item-size,22px); font-size: clamp(10px,calc(var(--dw-item-size,22px)*.53),15px);
+}
+.daw .dw-browser .dw-folder { font-weight: 500; letter-spacing: .2px; font-size: clamp(10px,calc(var(--dw-item-size,22px)*.565),16px); }
+.daw .dw-browser .dw-folder > span { display: inline-flex; }
+.daw .dw-browser .dw-folder span svg { width: 14px; height: 14px; stroke-width: 1.8px; }
+.daw .dw-browser .dw-browser-item { padding-left: 30px; }
+.daw .dw-browser .dw-browser-item > svg { flex: none; }
+.daw .dw-browser .dw-library-tree button.selected { background: #495964; color: #eef5fa; }
+.daw .dw-browser .dw-library-tree button:focus-visible { outline: 1px solid #efbb76; outline-offset: -1px; }

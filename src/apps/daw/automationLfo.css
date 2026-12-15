@@ -1,0 +1,27 @@
+.daw dialog.daw-clip-mod {
+  margin: auto; padding: 0; width: min(436px,95vw); max-height: 95vh;
+  background: #3a4854; color: #e5eff3; border: 1px solid #19252d; border-radius: 6px;
+  box-shadow: 0 12px 28px #10161d88; font-size: 12px;
+  &::backdrop { background: #121b2466; }
+  & main { display: grid; grid-template-columns: minmax(0,1fr); gap: 7px; padding: 10px 13px; }
+  & :is(header,footer,.mod-actions,label) { display: flex; align-items: center; gap: 6px; }
+  & header { padding: 6px 10px; background: #546675; font-weight: 600; border-bottom: 1px solid #24303b; }
+  & :is(.mod-actions,footer) span, & header select { margin-left: auto; }
+  & .mod-actions { flex-wrap: wrap; }
+  & .mod-actions span { font-size: 11px; color: #aee3bf; }
+  & .mod-view { height: 84px; width: 100%; fill: none; background: #20303b; border-radius: 3px; }
+  & label.mod-parameter { display: grid; grid-template-columns: 74px minmax(0,1fr) 58px; }
+  & label.mod-parameter output { color: #ffcf8a; text-align: right; font-variant-numeric: tabular-nums; }
+  & input { accent-color: #ffc36c; }
+  & :is(button,select) { border-radius: 3px; padding: 2px 6px; border: 1px solid #27343d; background: #4c606d; color: #ecf3f8; font-size: 11px; }
+  & :is(button,select):hover { background: #647a89; }
+  & :is(button,input):disabled { opacity: .5; }
+  & .mod-actions select { max-width: 112px; }
+  & label.mod-parameter button { color: #ace3b6; }
+  & button[aria-pressed=true], & footer button:last-child { color: #22343f; background: #acd6b1; }
+  & footer button { padding: 5px 12px; }
+  & .depth-editor { --curve: #ffc36c; --grid: linear-gradient(transparent,transparent); background: #22353f; }
+  & .depth-editor .daw-auto-graph { position: relative; overflow: hidden; color: var(--curve); }
+  & .depth-editor .daw-ed-centre { position: absolute; top: 50%; left: 0; right: 0; border-top: 1px dashed #9bbace55; }
+  & small { color: #cbdae1; font-size: 11px; }
+}

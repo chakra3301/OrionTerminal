@@ -1,7 +1,7 @@
 import { Cpu, MemoryStick } from "lucide-react";
 import { ProviderLogo, providerBrand } from "./ProviderLogo";
 import type { Provider } from "@/features/agents/agentTypes";
-import { usageSummary, type UsageRecord } from "@/features/agents/providerUsage";
+import { hasNativeUsage, usageSummary, type UsageRecord } from "@/features/agents/providerUsage";
 import type { ReactNode } from "react";
 import type { useMonitorReadings } from "../useMonitorReadings";
 import { providerMetricId, type Metric } from "./notchPreferences";
@@ -18,6 +18,26 @@ function Meter({ label, value, reset }: { label: string; value: number | null; r
     <div className="ot-notch-track" aria-hidden="true"><div style={{ width: `${value ?? 0}%`, background: value != null && value >= 90 ? "#ff4d00" : value != null && value >= 70 ? "#e5f52b" : undefined }} /></div>
     <div className="ot-notch-used">{value == null ? "Unavailable" : `${Math.round(value)}% used`}</div>
   </div>;
+}
+
+function size(n: number) {
+  return n >= 1024 ** 2 ? `${(n / 1024 ** 2).toFixed(2)} MiB` : n >= 1024 ? `${(n / 1024).toFixed(1)} KiB` : `${n} B`;
+}
+
+function RequestBreakdown({ run }: { run: UsageRecord }) {
+  const rounds = run.contextBytes;
+  const last = rounds?.at(-1);
+  if (!last || !rounds) return <p className="ot-notch-note">Request size unavailable</p>;
+  const { snapshot, snapshotLimit } = last;
+  return <>
+    <div className="ot-notch-row"><span>Last run · {rounds.length} measured {rounds.length === 1 ? "request" : "requests"}</span><span>{size(rounds.reduce((sum, r) => sum + r.total, 0))}</span></div>
+    <div className="ot-notch-row"><span>Round {last.round} · request</span><strong title={`${last.total} bytes`}>{size(last.total)}</strong></div>
+    <div className="ot-notch-row"><span>Instructions / tools</span><span>{size(last.instructions)} / {size(last.schemas)}</span></div>
+    <div className="ot-notch-row"><span>Messages</span><span>{size(last.messages)} incl. {size(last.toolResults)} results</span></div>
+    <div className="ot-notch-row"><span>Images / framing</span><span>{size(last.images)} / {size(last.framing)}</span></div>
+    <div className="ot-notch-row"><span>Recovery snapshot</span><span>{snapshot == null ? "Unavailable" : `${size(snapshot)} / ${size(snapshotLimit)}`}</span></div>
+    {snapshot != null && snapshot > snapshotLimit && <p className="ot-notch-note" role="status">Snapshot exceeded the recovery limit. This step cannot be resumed.</p>}
+  </>;
 }
 
 export function providerCells(providers: Provider[], records: UsageRecord[], active: Record<string, string>, now: number, saveError: string | null, limitedUntil: number): MonitorCell[] {
@@ -42,6 +62,7 @@ export function providerCells(providers: Provider[], records: UsageRecord[], act
         {day.tokens?.cacheWrite != null && <div className="ot-notch-row"><span>Cache writes · 24h</span><span>{tokens(day.tokens.cacheWrite)}</span></div>}
         <div className="ot-notch-row"><span>Runs with token reports</span><span>{day.reported} / {day.turns}</span></div>
         {last && <div className="ot-notch-row ot-notch-model"><span>Last model</span><span title={last.model}>{last.model}</span></div>}
+        {last && hasNativeUsage(last.kind) && <RequestBreakdown run={last} />}
         <p className="ot-notch-note">{day.turns ? "Chat/agent reports only, not a quota or bill. Image generation, inline edits and external activity aren't included." : "Tracking begins with your next Orion run. No account history is imported."}</p>
         {limitedUntil > now && <p className="ot-notch-note">History limit reached; totals cover retained runs only.</p>}
         {saveError && <p className="ot-notch-note" role="status">{saveError}</p>}

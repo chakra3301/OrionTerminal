@@ -19,13 +19,18 @@ try {
       parent_id TEXT, kind TEXT, location TEXT, collection_id TEXT, created_at INTEGER, updated_at INTEGER);`);
   const file = join(scratch, "read.txt");
   writeFileSync(file, "SCOPED_READ_OK", { mode: 0o600 });
+  const context = join(scratch, "context.json");
+  writeFileSync(context, JSON.stringify({ active_project: { root_path: scratch } }));
+  writeFileSync(join(scratch, "fixture.ts"), "// filler\n".repeat(8000) + "export const ProbeSymbol = 42;\n");
+  const symbol = { method: "tools/call", params: { name: "orion_read_file", arguments: { symbol: "ProbeSymbol" } } };
+  const delegated = { ...symbol, params: { ...symbol.params, name: "orion_code_read_file" } };
   const list = { method: "tools/list", params: {} };
   const read = { method: "tools/call", params: { name: "orion_read_file", arguments: { path: file } } };
   const create = { method: "tools/call", params: { name: "orion_create_note", arguments: { title: "SCOPED_WRITE_PROBE", body: "Synthetic fixture only." } } };
   const invoke = (grants, requests) => {
     const run = spawnSync(binary, ["--mcp-serve"], {
       cwd: scratch,
-      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: scratch, ORION_DB_PATH: dbPath, ORION_TOOL_GRANTS: grants },
+      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: scratch, ORION_DB_PATH: dbPath, ORION_CONTEXT_PATH: context, ORION_TOOL_GRANTS: grants },
       input: requests.map((r, i) => JSON.stringify({ jsonrpc: "2.0", id: i + 1, ...r })).join("\n") + "\n",
       encoding: "utf8", timeout: 20000, maxBuffer: 8000000,
     });
@@ -43,7 +48,23 @@ try {
     assert.equal(allowed.isError, false);
     assert.equal(text(allowed), "SCOPED_READ_OK");
     denied(forbidden);
-    results.push({ grants, read: "allowed", createNote: "denied" });
+    const [lookup, forbiddenDelegate] = invoke(grants, [symbol, delegated]);
+    denied(forbiddenDelegate);
+    const hit = JSON.parse(text(lookup)).matches[0];
+    assert.equal(hit.kind, "definition");
+    assert.equal(hit.path, "fixture.ts");
+    const [page] = invoke(grants, [{ ...read, params: { ...read.params,
+      arguments: { path: hit.path, startLine: hit.line, revision: hit.revision } } }]);
+    assert.equal(JSON.parse(text(page)).content, "export const ProbeSymbol = 42;\n");
+    assert(Buffer.byteLength(text(page)) <= 8192);
+    results.push({ grants, read: "allowed", excerptBytes: Buffer.byteLength(text(page)), createNote: "denied" });
+  }
+  for (const grants of ['["Glob","Grep"]', '["orion_code_search_files"]']) {
+    const [tools, directDenied, delegatedDenied] = invoke(grants, [list, symbol, delegated]);
+    assert.equal(tools.tools.length, 1);
+    assert(!tools.tools[0].inputSchema.properties.symbol);
+    denied(directDenied); denied(delegatedDenied);
+    results.push({ grants, symbol: "denied" });
   }
   for (const grants of ["[]", "malformed", "{}", '["--dangerously-skip-permissions"]']) {
     const [tools, forbiddenRead, forbiddenWrite] = invoke(grants, [list, read, create]);
@@ -60,7 +81,9 @@ try {
   assert(all.tools.length > 1);
   results.push({ explicitWholeServerGrant: all.tools.length });
   db.prepare("INSERT INTO app_state VALUES ('plugins.state', ?)").run(JSON.stringify({ version: 1, disabled: ["@orion/editor"] }));
-  const [disabledTools, disabledRead] = invoke('["Read"]', [list, read]);
+  const [disabledTools, disabledRead, disabledSymbol, disabledDelegate] =
+    invoke('["Read","orion_code_read_file"]', [list, read, symbol, delegated]);
+  for (const result of [disabledSymbol, disabledDelegate]) assert.match(text(result), /plugin disabled/);
   assert.deepEqual(disabledTools.tools, []);
   assert.equal(disabledRead.isError, true);
   assert.match(text(disabledRead), /plugin disabled/);

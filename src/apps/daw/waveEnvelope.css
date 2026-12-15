@@ -1,0 +1,29 @@
+.daw .daw-wave.dw-env {
+  & .dw-wav-tools input[type=number] { width: 70px; }
+  & .dw-wav-tools input[type=range] { width: 96px; height: 14px; padding: 0; accent-color: #fac374; }
+  & .dw-wav-tools select { width: 106px; }
+  & .dw-wav-tools select[aria-label="Envelope divisions"] { width: 58px; }
+  & .dw-wav-block button > i {
+    background: #212f3d; border-radius: 50%; height: 6px; width: 6px; box-shadow: 0 1px #9ba3aa5c;
+  }
+  & .dw-wav-block span { padding: 0 7px; }
+  & .dw-env-ruler {
+    display: flex; font-size: 10px; background: #313d49; color: #bcc9d7; border-bottom: 1px solid #1a222d;
+    & > span { width: 12.5%; padding: 4px; overflow: hidden; white-space: nowrap; border-left: 1px solid #5d6b78; }
+  }
+  & .dw-env-plot {
+    touch-action: none; user-select: none; -webkit-user-select: none; position: relative; flex: 1 0 190px; margin: 0 6px;
+    background: linear-gradient(to right,#192533 1px,transparent 1px), linear-gradient(#1d2836 1px,transparent 1px), #2b3744;
+    cursor: crosshair;
+    & > canvas, & > svg { position: absolute; inset: 0; }
+    & > svg { overflow: visible; }
+    & circle { cursor: move; }
+    & circle:hover { stroke: white; }
+    & > canvas { opacity: .38; }
+    & .dw-env-span {
+      position: absolute; top: 0; bottom: 0; border: 1px solid #b2d6d352; background: #afdaea0a;
+      & > i { position:absolute; top:0; bottom:0; border-left:1px solid #d0ff91; box-shadow: 0 0 6px #cbee9f; }
+    }
+  }
+}
+.daw .daw-wave .dw-wav-plot.pencil { cursor: crosshair; outline: 1px solid #fac374; outline-offset: -1px; }

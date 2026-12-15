@@ -1,0 +1,81 @@
+.daw .dw-font-heading {
+  margin-bottom: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.daw .dw-font-heading b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.daw .dw-font-heading span { color: #c8d4da; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.daw select.dw-font-list {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 155px;
+  border-radius: 3px;
+  border: 1px solid #27333a;
+  margin: 9px 0;
+  padding: 2px;
+  color: #d7e0e6;
+  font: 12px/1.5 ui-monospace, monospace;
+  background: #303b42;
+  box-shadow: var(--dw-groove);
+}
+.daw .dw-font-list option { padding: 3px 6px; }
+.daw .dw-font-list option:checked { background: #627681; color: white; }
+.daw .dw-font-list:focus { outline: 1px solid #b7cd9b; }
+.daw .dw-font-play, .daw .dw-font-match {
+  color: #d2f0a4;
+  border-radius: 3px;
+  border: 1px solid #27333a;
+  box-shadow: var(--dw-lip);
+  background: var(--dw-metal);
+  padding: 3px 8px;
+  gap: 5px;
+  min-height: 26px;
+}
+.daw .dw-font-play:hover, .daw .dw-font-match:hover { filter: brightness(1.18); }
+.daw .dw-font-match { width: 100%; margin-top: 5px; }
+.daw .dw-font-keys {
+  display: flex;
+  height: 52px;
+  border: 2px solid #253038;
+  background: #253038;
+  margin-bottom: 10px;
+  border-radius: 3px;
+}
+.daw .dw-font-keys button {
+  flex: 1;
+  position: relative;
+  background: linear-gradient(#99a8af, #ecf0ee);
+  color: #384951;
+  border-right: 1px solid #4e5d64;
+  border-radius: 0 0 2px 2px;
+  font-size: 9px;
+  align-items: flex-end;
+  padding: 0;
+}
+.daw .dw-font-keys button.sharp {
+  height: 63%;
+  flex: 0 0 3.9%;
+  border: 1px solid #12181d;
+  background: linear-gradient(#11191f, #37424a);
+  margin-inline: -1.95%;
+  z-index: 1;
+}
+.daw .dw-font-keys button:enabled:hover { background: #c7db9f; }
+.daw .dw-font-keys button:enabled:active { background: #d7996c; }
+.daw .dw-font-actions { flex-wrap: wrap; }
+.daw .dw-font-toolbar, .daw .dw-font-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  min-width: 0;
+}
+.daw .dw-font-toolbar { margin-bottom: 5px; }
+.daw .dw-font-toolbar button { background: var(--dw-metal); box-shadow: var(--dw-lip); border-radius: 3px; width: 22px; height: 19px; }
+.daw .dw-font-toolbar label { margin-left: auto; }
+.daw .dw-font-toolbar input { width: 91px; min-width: 20px; accent-color: #b7d987; }
+.daw .dw-font-toolbar output { width: 22px; color: #c3dfa8; }
+.daw .dw-font-toolbar span { white-space: nowrap; font-variant-numeric: tabular-nums; }

@@ -12,6 +12,8 @@
 //! DB path comes from the `ORION_DB_PATH` env var that the main process
 //! sets when spawning claude-code.
 
+pub(crate) mod code_reader;
+
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -321,16 +323,17 @@ pub fn tool_definitions() -> Value {
         },
         {
             "name": "orion_read_file",
-            "description": "Read the full contents of a file in the user's \
-                project (absolute path or relative to the active project \
-                root). Read-only; capped at 64 KB. Use before editing a file \
-                with orion_apply_edit so old_string matches exactly.",
+            "description": "Read a file by path (first 65,536 characters). Or pass only symbol to locate an exact identifier in the bound project, preferring TS, TSX and Rust declarations. For excerpts use project-relative path, startLine and the matched revision. Continue with path plus the returned next fields.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "path": { "type": "string" }
-                },
-                "required": ["path"]
+                    "path": { "type": "string" },
+                    "symbol": { "type": "string", "description": "Exact identifier, used alone." },
+                    "startLine": { "type": "integer", "description": "One-based, inclusive." },
+                    "lineCount": { "type": "integer", "description": "1 to 25 lines, up to 8 KiB." },
+                    "revision": { "type": "string", "description": "SHA-256 from lookup or previous range." },
+                    "byteOffset": { "type": "integer", "description": "Continuation within a line, requires revision." }
+                }
             }
         },
         {
@@ -1653,9 +1656,12 @@ fn tool_write_file(args: &Value) -> Result<String, String> {
     .to_string())
 }
 
-/// Read a file's contents (absolute or project-relative). Read-only,
-/// char-capped at 64 KB so a large file can't blow the model's context.
-fn tool_read_file(args: &Value) -> Result<String, String> {
+pub(crate) fn tool_read_file(args: &Value) -> Result<String, String> {
+    if code_reader::extended(args) {
+        let project = project_root_from_context().ok_or("Open a project to look up code or read ranges.")?;
+        let root = std::fs::canonicalize(project).map_err(|e| e.to_string())?;
+        return code_reader::read(&root, args).map(|result| result.to_string());
+    }
     let path = args
         .get("path")
         .and_then(|v| v.as_str())
@@ -2737,6 +2743,7 @@ mod tests {
         assert!(!names.contains(&"orion_read_note"));
         assert!(!names.contains(&"orion_search_assets"));
         assert!(!names.contains(&"orion_read_file"));
+        assert!(!names.contains(&"orion_code_read_file"));
         assert!(!names.contains(&"orion_run_in_terminal"));
         assert!(!names.contains(&"orion_xdesign_apply"));
         assert!(!names.contains(&"orion_fx_get_scene"));

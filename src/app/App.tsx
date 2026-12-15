@@ -16,10 +16,8 @@ import { appRegistry } from "@/plugins/appRegistry";
 import { usePluginManager, type PluginEnablementV1 } from "@/store/pluginManagerStore";
 import { useCommunityPlugins } from "@/store/communityPluginStore";
 import { HotkeyHost } from "@/lib/hotkeys";
-import { getAppState, getDb } from "@/lib/db";
+import { getAppState, getDb, readAppStateGroup } from "@/lib/db";
 import { initializeFirstLaunchDefaults } from "@/lib/firstLaunchDefaults";
-import { useHermes } from "@/store/hermesStore";
-import { useCommand } from "@/store/commandStore";
 import { useProvidersStore } from "@/store/providersStore";
 import { useSkillsStore } from "@/store/skillsStore";
 import { useAgentsStore } from "@/store/agentsStore";
@@ -61,6 +59,7 @@ import { useAuth } from "@/features/auth/authStore";
 import { LockScreen } from "@/features/auth/LockScreen";
 import { useWelcomePreview } from "@/features/welcome/welcomePreviewStore";
 import { useShell, type WindowState } from "@/shell/store/useShell";
+import { useStudioLayout } from "@/shell/store/studioLayout";
 import { loadOrionPluginData } from "@/apps/orion/pluginContributions";
 
 const WelcomeFlow = lazy(() => import("@/features/welcome/WelcomeFlow").then(m => ({ default: m.WelcomeFlow })));
@@ -72,45 +71,26 @@ installSpotifyCommands();
 async function hydrate() {
   await getDb();
   await initializeFirstLaunchDefaults();
-  const [
-    theme,
-    windowSize,
-    wallpaper,
-    characters,
-    modelPrefs,
-    reduceGlass,
-    themeExtras,
-    themeColors,
-    customThemes,
-    appConfigs,
-    pluginState,
-  ] = await Promise.all([
-    getAppState<string>("theme"),
-    getAppState<{ width: number; height: number }>("window_size"),
-    getAppState<WallpaperState>("wallpaper"),
-    getAppState<Parameters<ReturnType<typeof useCharacterStore.getState>["hydrate"]>[0]>(
-      "characters",
-    ),
-    getAppState<Record<string, string>>("models"),
-    getAppState<boolean>("reduce_glass"),
-    getAppState<unknown>("theme_extras", true).catch(() => undefined),
-    getAppState<unknown>("theme_colors", true).catch(() => undefined),
-    getAppState<unknown>("custom_themes", true).catch(() => undefined),
-    getAppState<AppConfigsPersist>("appconfig"),
-    getAppState<PluginEnablementV1>("plugins.state"),
+  const settings = await readAppStateGroup([
+    "theme", "window_size", "wallpaper", "characters", "models", "reduce_glass", "theme_extras",
+    "theme_colors", "custom_themes", "appconfig", "plugins.state", "shell.layout",
   ]);
+  const windowSize = settings.get<{ width: number; height: number }>("window_size");
+  const wallpaper = settings.get<WallpaperState>("wallpaper");
+  const characters = settings.get<Parameters<ReturnType<typeof useCharacterStore.getState>["hydrate"]>[0]>("characters");
 
-  useThemeStore.getState().hydrateCustom(customThemes);
-  useThemeStore.getState().hydrate(theme ?? null);
-  useThemeStore.getState().hydrateGlass(reduceGlass);
-  useThemeExtras.getState().hydrate(themeExtras);
-  useThemeColors.getState().hydrate(themeColors);
+  useStudioLayout.getState().hydrate(settings.get("shell.layout"));
+  useThemeStore.getState().hydrateCustom(settings.optional("custom_themes"));
+  useThemeStore.getState().hydrate(settings.get<string>("theme"));
+  useThemeStore.getState().hydrateGlass(settings.get<boolean>("reduce_glass"));
+  useThemeExtras.getState().hydrate(settings.optional("theme_extras"));
+  useThemeColors.getState().hydrate(settings.optional("theme_colors"));
   if (wallpaper) useWallpaperStore.getState().hydrate(wallpaper);
   if (characters) useCharacterStore.getState().hydrate(characters);
-  usePluginManager.getState().hydrate(pluginState);
+  usePluginManager.getState().hydrate(settings.get<PluginEnablementV1>("plugins.state"));
   await useCommunityPlugins.getState().hydrate();
-  useModelPrefs.getState().hydrate(modelPrefs);
-  useAppConfig.getState().hydrate(appConfigs);
+  useModelPrefs.getState().hydrate(settings.get<Record<string, string>>("models"));
+  useAppConfig.getState().hydrate(settings.get<AppConfigsPersist>("appconfig"));
 
   if (usePluginManager.getState().isEnabled(BUILTIN_APP_PLUGIN_IDS.orion)) {
     try {
@@ -132,20 +112,6 @@ async function hydrate() {
       await loadXDesignPluginData();
     } catch (err) {
       log.warn("xdesign load failed", err);
-    }
-  }
-  if (usePluginManager.getState().isEnabled(BUILTIN_APP_PLUGIN_IDS.hermes)) {
-    try {
-      await useHermes.getState().load();
-    } catch (err) {
-      log.warn("hermes load failed", err);
-    }
-  }
-  if (usePluginManager.getState().isEnabled(BUILTIN_APP_PLUGIN_IDS.command)) {
-    try {
-      await useCommand.getState().load();
-    } catch (err) {
-      log.warn("command center load failed", err);
     }
   }
   try {
@@ -176,13 +142,10 @@ async function hydrate() {
   // Restore in-canvas window state from the last session. If nothing was
   // persisted (first launch, or last session ended with no windows open),
   // fall back to the "auto-open Orion when a project exists" default.
-  const [savedWindows, savedFocused] = await Promise.all([
-    getAppState<WindowState[]>("shell.windows"),
-    getAppState<string>("shell.focusedWindowId"),
-  ]);
-  const restored = useShell
-    .getState()
-    .restoreWindows(savedWindows ?? [], savedFocused ?? null);
+  const saved = await readAppStateGroup(["shell.windows", "shell.focusedWindowId"]);
+  const restored = useShell.getState().restoreWindows(
+    saved.get<WindowState[]>("shell.windows") ?? [], saved.get<string>("shell.focusedWindowId"),
+  );
   if (
     !restored &&
     usePluginManager.getState().isEnabled(BUILTIN_APP_PLUGIN_IDS.orion) &&
@@ -216,23 +179,33 @@ async function hydrate() {
 function useWindowSizePersistence() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let disposed = false;
+    let revision = 0;
     let unlisten: (() => void) | null = null;
 
     (async () => {
       const win = getCurrentWindow();
-      unlisten = await win.onResized(({ payload }) => {
+      const stop = await win.onResized(({ payload }) => {
+        const id = ++revision;
         if (timer) clearTimeout(timer);
         timer = setTimeout(() => {
-          const factor = window.devicePixelRatio || 1;
-          void setAppState("window_size", {
-            width: Math.round(payload.width / factor),
-            height: Math.round(payload.height / factor),
-          });
+          void Promise.all([win.isMaximized(), win.isFullscreen()])
+            .then(([maximized, fullscreen]) => {
+              if (disposed || id !== revision || maximized || fullscreen) return;
+              const factor = window.devicePixelRatio || 1;
+              return setAppState("window_size", {
+                width: Math.round(payload.width / factor),
+                height: Math.round(payload.height / factor),
+              });
+            }).catch((err) => log.warn("failed to save window size", err));
         }, 400);
       });
+      if (disposed) stop();
+      else unlisten = stop;
     })().catch((err) => log.warn("window listener failed", err));
 
     return () => {
+      disposed = true;
       if (timer) clearTimeout(timer);
       unlisten?.();
     };
@@ -253,7 +226,8 @@ function useShellWindowsPersistence() {
       void setAppState("shell.windows", state.windows);
       void setAppState("shell.focusedWindowId", state.focusedWindowId);
     };
-    const unsubscribe = useShell.subscribe(() => {
+    const unsubscribe = useShell.subscribe((state, previous) => {
+      if (state.windows === previous.windows && state.focusedWindowId === previous.focusedWindowId) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(flush, 400);
     });

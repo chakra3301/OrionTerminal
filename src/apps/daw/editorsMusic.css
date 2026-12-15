@@ -1,0 +1,55 @@
+.daw dialog.daw-note-dialog.daw-music {
+  width: min(622px,96vw);
+  & .daw-note-body { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  & .daw-note-controls { gap: 9px; padding: 0 4px; }
+  & .daw-note-controls small { color: #cfdae2; line-height: 1.35; }
+  & .daw-note-controls button { min-width: 0; }
+  & input:not([type=file]) {
+    min-width: 0; width: 100%; color: #e4eff3; padding: 3px 6px; font: inherit;
+    background: #35444f; border: 1px solid #26343e; border-radius: 3px; height: 24px;
+    box-shadow: inset 0 1px 3px #22303b8c;
+  }
+  & input::placeholder { color: #98a8b8; }
+  & input:focus { border-color: #e8b874; outline: none; }
+  & [role=alert] { color: #ffcbaf; white-space: normal; }
+  & .daw-music-library {
+    display: flex; gap: 5px; align-items: center; padding: 7px 9px;
+    background: #414f59; border-bottom: 1px solid #2d3944;
+    & label { display: flex; align-items: center; gap: 6px; flex: 1 1 180px; min-width: 0; }
+    & label select { min-width: 0; max-width: none; flex: 1; }
+    & input { flex: 1 1 140px; }
+    & button { flex: none; }
+  }
+  & .daw-music-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+  & .daw-step-buttons {
+    display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 3px;
+    border: 1px solid #27343d; border-radius: 4px; background: #34434e; padding: 5px;
+    & button { height: 34px; color: #334556; background: linear-gradient(#b4c4cd,#899aa7); font-weight: 600; }
+    & button.black { color: #c4d1d9; background: linear-gradient(#354551,#22323d); }
+    & button[aria-pressed=true] { background: linear-gradient(#b9eda2,#91cd8c); color: #29402b; border-color: #243d29; }
+    & button[aria-pressed=true]:first-child { background: linear-gradient(#ffd38a,#d89f61); color: #4d341c; }
+    & button:hover:not(:disabled) { filter: brightness(1.18); background: #a5b6c2; color: #2b414f; }
+  }
+  & .daw-label-panel {
+    padding: 8px;
+    & > div:first-child { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+    & > div:first-child > input { flex: 1; }
+    & span { color: #c8d6df; font-size: 10px; }
+  }
+  & .daw-label-list {
+    position: relative; display: block; height: min(44vh,350px); overflow: auto;
+    background: #33424d; border: 1px solid #202d38;
+    & label { display: flex; gap: 6px; align-items: center; padding: 2px; border-bottom: 1px solid #263641; }
+    & label:focus-within { background: #5e7180; }
+    & label button { background: linear-gradient(90deg,#90a1af,#ced6d8); color:#293945; width: 65px; flex: none; }
+    & label button.black { background: linear-gradient(90deg,#19232d,#39464f); color: #d5e4eb; }
+    & label button:hover:not(:disabled) { background: #f0c589; color: #50381b; }
+    & label small { width: 20px; text-align: right; color: #b8c6d2; font-variant-numeric: tabular-nums; }
+    & label input { flex: 1; }
+  }
+  @container (max-width:500px) {
+    & .daw-note-body { grid-template-columns: minmax(0,1fr); }
+    & .daw-music-library { flex-wrap: wrap; }
+    & .daw-music-library label { flex: 1 1 70%; }
+  }
+}

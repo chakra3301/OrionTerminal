@@ -6,7 +6,7 @@ import { useXDProjects, snapshotActiveDoc } from "../projectsStore";
 import { useHtmlArtifact } from "../htmlArtifactStore";
 import { serializeGraph, deserializeGraph, validatePencilDocument } from "./document";
 import { startPencilSession, commitPencilPhoto, pencilPhotoDocumentId, currentPencilSnapshot, executeDesignTool, executeDesignToolAsync, usePencilWorkspace } from "./runtime";
-import { ingestPencilPlans } from "./designPlans";
+import { ingestPencilPlans, placePencilPlans } from "./designPlans";
 import type { PhotoDocument } from "../photo/types";
 import { runPencilCommandsAsync } from "./legacyCommands";
 import { setVariableAlias } from "./variableAliases";
@@ -30,6 +30,21 @@ describe("combined design workspace",()=>{
     const graph=session.editor.graph;const root=[...graph.nodes.values()].find(n=>n.name==="Generated screen")!;const card=[...graph.nodes.values()].find(n=>n.name==="Token card")!;
     expect(root.layoutMode).toBe("VERTICAL");expect(card.boundVariables["fills/0/color"]).toBeTruthy();expect(card.layoutAlignSelf).toBe("STRETCH");expect(useXDesign.getState().shapes).toHaveLength(0);
     session.editor.undoAction();expect(graph.nodes.size).toBe(2);expect(graph.variables.size).toBe(0);session.editor.redoAction();expect(graph.variables.size).toBe(1);expect(graph.getNode(card.id)).toBeTruthy();
+  });
+  it("lets generated headings and wrapped copy fit while preserving explicit text boxes", () => {
+    const graph = session.editor.graph;
+    placePencilPlans(graph, session.editor.state.currentPageId, [{ tokens: { colors: [] }, screen: {
+      name: "Poster", w: 500, h: 680, layout: { mode: "vertical", padding: 38, gap: 28 },
+      children: [
+        { type: "text", name: "Title", text: "JAZZ NIGHT", fontSize: 52 },
+        { type: "text", name: "Copy", text: "Doors open at eight", w: 240 },
+        { type: "text", name: "Badge", text: "VIP", w: 60, h: 25 },
+      ],
+    } }], undefined, 0);
+    const find = (name: string) => [...graph.nodes.values()].find(n => n.name === name)!;
+    expect(find("Title")).toMatchObject({ textAutoResize: "WIDTH_AND_HEIGHT" });
+    expect(find("Copy")).toMatchObject({ textAutoResize: "HEIGHT", width: 240 });
+    expect(find("Badge")).toMatchObject({ textAutoResize: "NONE", width: 60, height: 25 });
   });
   it("places a layered asset as one undo step and restores it on redo",async()=>{
     const doc=photo();const id=await commitPencilPhoto(doc);expect(pencilPhotoDocumentId(id)).toBe(doc.id);

@@ -1,3 +1,4 @@
+import { PartialRun } from "./workflowBudget";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { dispatchSend, dispatchAppResume, dispatchCancel, forgetDispatch, type DispatchSendArgs } from "./dispatchSend";
 import { AssistantTextAccumulator, type AssistantTextEvent } from "./assistantText";
@@ -9,6 +10,7 @@ type Event = AssistantTextEvent & {
   is_error?: boolean;
   errors?: string[];
   saved_answer?: string;
+  partial?: boolean;
   text?: string;
 };
 
@@ -24,6 +26,7 @@ export function runAgentTurn(
     const textStream = new AssistantTextAccumulator();
     let resultError = "";
     let sawResult = false;
+    let partial: PartialRun | undefined;
     const unlisteners: UnlistenFn[] = [];
     const keep = (u: UnlistenFn) => { if (settled) u(); else unlisteners.push(u); };
     const finish = (error?: Error) => {
@@ -58,6 +61,9 @@ export function runAgentTurn(
       } catch (error) { stop(String(error)); return; }
       if (payload.event.type === "result") {
         sawResult = true;
+        if (payload.event.partial === true) {
+          partial = new PartialRun(payload.event.saved_answer || output || "Partial result. Review progress before continuing.");
+        }
         if (options.resumeTurnId && !output && typeof payload.event.saved_answer === "string") output = payload.event.saved_answer;
         if (payload.event.is_error) resultError = payload.event.errors?.join("\n") || "The selected model failed.";
       }
@@ -66,7 +72,7 @@ export function runAgentTurn(
       if (settled || payload.chatId !== args.chatId) return;
       const error = payload.error || resultError || (payload.code !== null && payload.code !== 0 ? `Connector exited with code ${payload.code}` : "") ||
         (options.requireResult && (!sawResult || payload.code !== 0) ? "The model exited before confirming the reply." : "");
-      finish(error ? new Error(error) : undefined);
+      finish(error ? new Error(error) : partial);
     }).then(keep);
     void Promise.all([events, exits]).then(async () => {
       if (settled) return;

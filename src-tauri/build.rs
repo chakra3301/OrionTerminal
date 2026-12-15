@@ -10,37 +10,58 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         use std::process::Command;
         let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
-        let object = out.join("rosie_web_capture.o");
-        let archive = out.join("librosie_web_capture.a");
+        let archive = out.join("liborion_webkit.a");
         let arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap();
         let arch = if arch == "aarch64" { "arm64" } else { &arch };
-        let compiled = Command::new("xcrun")
-            .args([
-                "clang",
-                "-arch",
-                arch,
-                "-mmacosx-version-min=11.0",
-                "-fobjc-arc",
-                "-c",
-                "src/rosie_web_capture.m",
-                "-o",
-            ])
-            .arg(&object)
-            .status()
-            .expect("run the macOS Objective-C compiler");
-        assert!(compiled.success(), "compile the macOS website renderer");
+        let mut objects = Vec::new();
+        for name in ["rosie_web_capture", "orion_browser", "studio_window_chrome", "daw_midi", "daw_midi_out", "daw_au", "daw_capture", "daw_au_plugins"] {
+            let cpp = name == "daw_au_plugins";
+            let source = format!("src/{name}.{}", if cpp { "mm" } else { "m" });
+            let object = out.join(format!("{name}.o"));
+            let mut compiler = Command::new("xcrun");
+            if cpp {
+                compiler.args(["clang++", "-std=c++17"]);
+            } else {
+                compiler.arg("clang");
+            }
+            let compiled = compiler.args([
+                    "-arch",
+                    arch,
+                    "-mmacosx-version-min=11.0",
+                    "-fobjc-arc",
+                    "-c",
+                ])
+                .arg(&source)
+                .arg("-o")
+                .arg(&object)
+                .status()
+                .expect("run the macOS Objective-C compiler");
+            assert!(compiled.success(), "compile {source}");
+            objects.push(object);
+            println!("cargo:rerun-if-changed={source}");
+        }
         let archived = Command::new("xcrun")
             .args(["ar", "crs"])
             .arg(&archive)
-            .arg(&object)
+            .args(&objects)
             .status()
             .expect("run the macOS archiver");
-        assert!(archived.success(), "archive the macOS website renderer");
-        println!("cargo:rerun-if-changed=src/rosie_web_capture.m");
+        assert!(archived.success(), "archive the macOS WebKit objects");
         println!("cargo:rustc-link-search=native={}", out.display());
-        println!("cargo:rustc-link-lib=static=rosie_web_capture");
+        println!("cargo:rustc-link-lib=static=orion_webkit");
+        for header in ["daw_pitch.h", "daw_au_plugins.h", "daw_au_vst3.hpp", "daw_au_clap.hpp"] {
+            println!("cargo:rerun-if-changed=src/{header}");
+        }
+        println!("cargo:rustc-link-lib=c++");
         println!("cargo:rustc-link-lib=framework=AppKit");
+        println!("cargo:rustc-link-lib=framework=QuartzCore");
         println!("cargo:rustc-link-lib=framework=WebKit");
+        println!("cargo:rustc-link-lib=framework=CoreMIDI");
+        println!("cargo:rustc-link-lib=framework=AudioToolbox");
+        println!("cargo:rustc-link-lib=framework=AudioUnit");
+        println!("cargo:rustc-link-lib=framework=CoreAudio");
+        println!("cargo:rustc-link-lib=framework=AVFoundation");
+        println!("cargo:rustc-link-lib=framework=Foundation");
     }
     tauri_build::build();
 }

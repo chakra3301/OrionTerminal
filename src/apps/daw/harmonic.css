@@ -1,0 +1,56 @@
+.daw .dw-sampler-body:has(> .dw-hm) { padding:4px; gap:4px; }
+.daw .dw-hm {
+  container:harmonic / inline-size; flex:1 0 254px; min-width:0;
+  overflow:auto; display:flex; flex-direction:column; border-radius:4px;
+  border:1px solid #29353c; background:#364149; font-size:10px;
+}
+.daw .dw-hm-top,.daw .dw-hm-heading,.daw .dw-hm-options {
+  display:flex; align-items:center; gap:3px; padding:3px; min-width:0;
+}
+.daw .dw-hm-top {
+  background:linear-gradient(#607079,#48555d); padding:3px 6px; box-shadow:var(--dw-lip); flex:none;
+}
+.daw .dw-hm-top strong { font-size:12px; letter-spacing:.1px; margin-right:8px; }
+.daw .dw-hm-top > svg,.daw .dw-hm-parts i[data-on=true] { color:#bafa98; }
+.daw .dw-hm select {
+  background:#303c43; text-transform:capitalize; padding:2px 5px; border-radius:3px;
+  color:#dfeae8; height:21px; box-shadow:var(--dw-groove); min-width:0;
+}
+.daw .dw-hm-top select { flex:1; font-size:11px; }
+.daw .dw-hm-top .dw-knob { margin-inline:6px; }
+.daw .dw-hm-top .dw-knob output { top:calc(100% + 3px); bottom:auto; }
+.daw .dw-hm-page {
+  flex:1; min-height:222px; display:grid; grid-template-columns:52px minmax(0,1fr); padding:4px; gap:5px;
+}
+.daw .dw-hm-grid { display:grid; grid-template-rows:24px minmax(104px,1fr) 26px 60px; }
+.daw .dw-hm-parts { display:flex; flex-direction:column; gap:4px; }
+.daw .dw-hm-parts .dw-tool { background:var(--dw-metal); height:25px; gap:3px; box-shadow:var(--dw-lip); }
+.daw .dw-hm-parts .dw-tool:nth-child(-n+2) { font-size:16px; font-weight:600; height:42px; gap:5px; }
+.daw .dw-hm-parts i { background:currentColor; color:#34414a; width:6px; height:6px; border-radius:50%; }
+.daw .dw-hm-parts .dw-tool.on { color:var(--dw-amber); background:#263239; box-shadow:var(--dw-groove); }
+.daw .dw-hm-parts small { text-align:center; overflow-wrap:anywhere; color:var(--dw-amber); }
+.daw .dw-hm-parts button:last-of-type { flex-direction:column; height:42px; }
+.daw .dw-hm-heading,.daw .dw-hm-options { background:#495760; border-radius:3px 3px 0 0; }
+.daw .dw-hm-options select,.daw .dw-hm-options .dw-tool:last-child:nth-child(5) { margin-left:auto; }
+.daw .dw-hm-heading span { margin-left:auto; color:#d7e2e8; white-space:nowrap; }
+.daw .dw-hm-heading b { width:32px; color:var(--dw-amber); text-align:right; }
+.daw .dw-hm-spectrum {
+  display:block; width:100%; height:100%; cursor:crosshair; color:#9dcbb1; touch-action:none;
+  box-shadow:var(--dw-groove); background:#202c32 repeating-linear-gradient(to bottom,#48566055 0 1px,transparent 1px 25%);
+}
+.daw .dw-hm-spectrum.phase { color:#e5af70; }
+.daw .dw-hm-knobs {
+  display:flex; align-items:center; justify-content:space-around; gap:3px; box-shadow:var(--dw-lip);
+  border-radius:0 0 3px 3px; background:var(--dw-metal);
+}
+.daw .dw-hm-knobs > i { height:70%; width:1px; background:#35444b; box-shadow:1px 0 #74838a; }
+.daw .dw-hm-dial { display:grid; justify-items:center; gap:2px; white-space:nowrap; }
+.daw .dw-hm-dial small { font-size:9px; color:#ffd59a; }
+@container harmonic (max-width: 400px) {
+  .daw .dw-hm-top strong,.daw .dw-hm-heading span { display:none; }
+  .daw .dw-hm-page { grid-template-columns:38px minmax(0,1fr); gap:3px; }
+  .daw .dw-hm-heading b { margin-left:auto; }
+  .daw .dw-hm-options { gap:1px; padding-inline:1px; }
+  .daw .dw-hm-options .dw-tool { padding-inline:2px; font-size:9px; }
+  .daw .dw-hm-dial { font-size:9px; }
+}

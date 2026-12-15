@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -29,6 +30,7 @@ import type { Asset } from "@/store/assetsStore";
 import { isDesignDialogOpen } from "./useDesignDialog";
 import { editImage, usePhotoWorkspace } from "./photo/runtime";
 import { toast } from "@/store/toastStore";
+import { WindowOcclusionContext } from "@/shell/WindowOcclusionContext";
 import { useXDProjects } from "./projectsStore";
 import { DesignBuildPreview } from "./pencil/DesignBuildPreview";
 
@@ -223,6 +225,7 @@ function computeSnap(
 }
 
 export function XDesignCanvas() {
+  const occluded = useContext(WindowOcclusionContext);
   const storedShapes = useXDesign((s) => s.shapes);
   const photoDocuments = useXDesign((s) => s.photoDocuments);
   const shapes = useMemo(() => storedShapes.map(shape => shape.kind === "image" && shape.photoDocumentId && photoDocuments[shape.photoDocumentId]
@@ -452,6 +455,10 @@ export function XDesignCanvas() {
 
   // ── Keyboard: delete + escape + arrow-nudge + zoom + space-pan ─
   useEffect(() => {
+    if (occluded) {
+      setSpaceDown(false);
+      return;
+    }
     const isEditing = (el: EventTarget | null): boolean => {
       const node = el as HTMLElement | null;
       if (!node) return false;
@@ -715,6 +722,7 @@ export function XDesignCanvas() {
     deleteShapes,
     duplicateShapes,
     groupAsFrame,
+    occluded,
     pasteShapes,
     patchMany,
     penAnchors,

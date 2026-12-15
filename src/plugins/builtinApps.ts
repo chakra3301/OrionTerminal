@@ -1,25 +1,60 @@
 import { lazy } from "react";
-import { Archive, Atom, Code2, Palette, Radar, Workflow } from "lucide-react";
+import { Archive, Atom, AudioLines, Code2, Palette } from "lucide-react";
+import { BrowserIcon } from "@/apps/browser/BrowserIcon";
 import { registry, type Command } from "@/commands/registry";
 import { useShell } from "@/shell/store/useShell";
 import { appRegistry, type AppDescriptor } from "@/plugins/appRegistry";
 import { internalPluginHost } from "@/plugins/host";
 import type { InternalPlugin } from "@/plugins/contracts";
-import { registerCommandCenterEventContributions } from "@/apps/command/pluginContributions";
 import { registerArchivesContributions } from "@/apps/archives/pluginContributions";
 import { registerXDesignContributions } from "@/apps/xdesign/pluginContributions";
+import { ensureOrionTheme } from "@/apps/orion/monacoTheme";
 import { registerOrionContributions } from "@/apps/orion/pluginContributions";
 
 export const BUILTIN_APP_PLUGIN_IDS = {
   archives: "@orion/archives",
   orion: "@orion/editor",
   xdesign: "@orion/xdesign",
-  command: "@orion/command-center",
-  hermes: "@orion/hermes",
   incubator: "@orion/incubator",
+  browser: "@orion/browser",
+  daw: "@orion/daw",
 } as const;
 
 export const BUILTIN_APP_DESCRIPTORS: readonly AppDescriptor[] = [
+  {
+    id: "browser",
+    name: "Orion Browser",
+    order: 35,
+    renderer: {
+      kind: "trusted-react",
+      component: lazy(() => import("@/apps/browser/BrowserApp").then(module => ({ default: module.BrowserApp }))),
+    },
+    window: { title: "ORION BROWSER", subtitle: "", defaultSize: { w: 1200, h: 760 } },
+    dock: { Icon: BrowserIcon, background: "var(--bg-2)", glow: "none", foreground: "var(--t-primary)" },
+    spotlight: { description: "browse the web with Rosie" },
+    accent: "var(--ui-accent)",
+    menuNames: ["File", "Edit", "View", "Window"],
+    openCommand: { id: "app.openBrowser", label: "Open Orion Browser", keywords: ["browser", "web", "rosie", "tabs"] },
+  },
+  {
+    id: "daw",
+    name: "Orion DAW",
+    order: 32,
+    renderer: {
+      kind: "trusted-react",
+      component: lazy(() => import("@/apps/daw/DawApp").then(module => ({ default: module.DawApp }))),
+    },
+    window: { title: "ORION DAW", subtitle: "", defaultSize: { w: 1490, h: 930 } },
+    dock: { Icon: AudioLines, background: "var(--bg-2)", glow: "none", foreground: "var(--t-primary)" },
+    spotlight: { description: "Make music with patterns, piano roll, samples, playlist and mixer" },
+    accent: "var(--neon-yellow)",
+    menuNames: ["File", "Edit", "View", "Window"],
+    openCommand: {
+      id: "app.openDAW",
+      label: "Open Orion DAW",
+      keywords: ["daw", "fl studio", "flp", "beats", "audio", "music", "sequencer", "midi", "piano roll", "mixer"],
+    },
+  },
   {
     id: "incubator",
     name: "Incubator",
@@ -77,9 +112,10 @@ export const BUILTIN_APP_DESCRIPTORS: readonly AppDescriptor[] = [
     order: 20,
     renderer: {
       kind: "trusted-react",
-      component: lazy(() =>
-        import("@/apps/orion/OrionApp").then((module) => ({ default: module.OrionApp })),
-      ),
+      component: lazy(async () => {
+        const [module] = await Promise.all([import("@/apps/orion/OrionApp"), ensureOrionTheme()]);
+        return { default: module.OrionApp };
+      }),
     },
     window: {
       title: "ORION",
@@ -133,70 +169,6 @@ export const BUILTIN_APP_DESCRIPTORS: readonly AppDescriptor[] = [
       keywords: ["design", "canvas", "figma"],
     },
   },
-  {
-    id: "command",
-    name: "Command Center",
-    order: 40,
-    renderer: {
-      kind: "trusted-react",
-      component: lazy(() =>
-        import("@/apps/command/CommandCenterApp").then((module) => ({
-          default: module.CommandCenterApp,
-        })),
-      ),
-    },
-    window: {
-      title: "COMMAND CENTER",
-      subtitle: "the org",
-      defaultSize: { w: 1280, h: 820 },
-    },
-    dock: {
-      Icon: Radar,
-      hidden: true,
-      background: "linear-gradient(135deg, rgba(255,194,75,0.42), rgba(255,194,75,0.05))",
-      glow: "0 0 14px -2px rgba(255,194,75,0.45)",
-      foreground: "#1c1303",
-    },
-    spotlight: { description: "agent organization" },
-    accent: "var(--neon-yellow)",
-    menuNames: ["File", "Edit", "View", "Window"],
-    openCommand: {
-      id: "app.openCommandCenter",
-      label: "Open Command Center",
-      keywords: ["command", "organization", "agents", "wiki"],
-    },
-  },
-  {
-    id: "hermes",
-    name: "Hermes",
-    order: 50,
-    renderer: {
-      kind: "trusted-react",
-      component: lazy(() =>
-        import("@/apps/hermes/HermesApp").then((module) => ({ default: module.HermesApp })),
-      ),
-    },
-    window: {
-      title: "HERMES",
-      subtitle: "agent board",
-      defaultSize: { w: 1760, h: 1080 },
-    },
-    dock: {
-      Icon: Workflow,
-      hidden: true,
-      background: "linear-gradient(135deg, rgba(255,138,61,0.42), rgba(255,138,61,0.05))",
-      glow: "0 0 14px -2px rgba(255,138,61,0.45)",
-      foreground: "#1c0e03",
-    },
-    spotlight: { description: "agent orchestration board" },
-    accent: "var(--neon-violet)",
-    menuNames: ["Board", "Task", "Agents", "View"],
-    openCommand: {
-      id: "app.openHermes",
-      label: "Open Hermes",
-      keywords: ["hermes", "agents", "orchestration", "board"],
-    },
-  },
 ];
 
 export type BuiltinAppPluginInfo = {
@@ -209,6 +181,22 @@ export type BuiltinAppPluginInfo = {
 };
 
 export const BUILTIN_APP_PLUGIN_CATALOG: readonly BuiltinAppPluginInfo[] = [
+  {
+    pluginId: BUILTIN_APP_PLUGIN_IDS.browser,
+    appId: "browser",
+    version: "1.0.0",
+    description: "Native web tabs with a separate workspace for Rosie and explicit tab sharing.",
+    capabilities: ["Browsing", "Rosie tab sharing"],
+    disableable: true,
+  },
+  {
+    pluginId: BUILTIN_APP_PLUGIN_IDS.daw,
+    appId: "daw",
+    version: "0.1.0",
+    description: "Sequence beats and melodies, arrange clips, mix effects and export your music.",
+    capabilities: ["Audio", "Sequencing", "MIDI", "FLP import"],
+    disableable: true,
+  },
   {
     pluginId: BUILTIN_APP_PLUGIN_IDS.incubator,
     appId: "incubator",
@@ -241,22 +229,6 @@ export const BUILTIN_APP_PLUGIN_CATALOG: readonly BuiltinAppPluginInfo[] = [
     capabilities: ["Design", "Media", "Generation"],
     disableable: true,
   },
-  {
-    pluginId: BUILTIN_APP_PLUGIN_IDS.command,
-    appId: "command",
-    version: "1.0.0",
-    description: "Agent organization, reusable profiles, run history, and operational knowledge.",
-    capabilities: ["Agents", "Automation", "Wiki"],
-    disableable: true,
-  },
-  {
-    pluginId: BUILTIN_APP_PLUGIN_IDS.hermes,
-    appId: "hermes",
-    version: "1.0.0",
-    description: "Parallel agent orchestration with a live operations floor and task board.",
-    capabilities: ["Orchestration", "Task board", "Reports"],
-    disableable: true,
-  },
 ];
 
 export function builtinAppDescriptor(appId: string): AppDescriptor | undefined {
@@ -283,8 +255,6 @@ function pluginFor(descriptor: AppDescriptor): InternalPlugin {
         registerOrionContributions(ownerId, subscriptions);
       } else if (descriptor.id === "xdesign") {
         registerXDesignContributions(ownerId, subscriptions);
-      } else if (descriptor.id === "command") {
-        registerCommandCenterEventContributions(ownerId, subscriptions);
       }
     },
   };

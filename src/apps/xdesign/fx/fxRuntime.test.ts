@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { createFxRuntime, fxRuntime } from "./fxRuntime";
+import { createFxRuntime, createPreviewResolver, fxRuntime } from "./fxRuntime";
 import { defaultParams, emptyScene, FX_EVENT_EASES, type FxEvent, type FxScene } from "./fxModel";
 import { fxEffect } from "./fxRegistry";
 import { sanitizeEvents } from "./fxProperties";
@@ -120,4 +120,18 @@ describe("pointer momentum and springs",()=>{
   expect(run(60)).toBeCloseTo(1-Math.exp(-2.1),9);
  });
  it("adds opacity offsets to the layer opacity",()=>{const s=scene([event({channels:[{key:"$opacity",from:0,to:-.3,mode:"add"}]})]);s.layers[0]!.opacity=.7;expect(fxRuntime.motion().tick(s,2,{},0).get("a")!.$opacity).toBeCloseTo(.4);});
+});
+
+it("reuses the resolved scene only until an edit, breakpoint or variation changes", () => {
+  const resolve = createPreviewResolver();
+  const source = scene();
+  const original = resolve(source, 1280);
+  expect(resolve(source, 1280)).toBe(original);
+  const narrower = resolve(source, 640);
+  expect(narrower).not.toBe(original);
+  const variant = resolve(source, 640, "alt");
+  expect(variant).not.toBe(narrower);
+  const edited = { ...source, layers: [] };
+  expect(resolve(edited, 640, "alt")).toEqual(fxRuntime.resolve(edited, 640, "alt"));
+  expect(resolve(edited, 640, "alt").layers).toHaveLength(0);
 });

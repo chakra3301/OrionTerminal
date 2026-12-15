@@ -1,0 +1,51 @@
+.daw .dw-sampler-body:has(> .dw-midiout) { padding:4px; gap:4px; }
+.daw .dw-midiout {
+  flex:1 0 247px; min-width:0; color:#d5e3e8; border-radius:4px; padding:6px;
+  display:flex; flex-direction:column; justify-content:space-between; gap:5px; font:10px/1.2 system-ui;
+  background:linear-gradient(135deg,#4b5963,#384750); box-shadow:var(--dw-lip); container: midiout / inline-size;
+}
+.daw .dw-midiout .dw-mo-line { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
+.daw .dw-midiout .dw-mo-btn {
+  height:21px; padding:0 6px; background:linear-gradient(#657782,#465861); box-shadow:var(--dw-lip);
+  border-radius:3px; font-size:10px; line-height:1; color:#e1edf2; gap:4px; white-space:nowrap;
+}
+.daw .dw-midiout .dw-mo-btn[aria-pressed=true] { color:#20303b; background:#a3d7ba; }
+.daw .dw-midiout .dw-mo-btn.panic { color:#ffbbad; }
+.daw .dw-midiout .dw-mo-btn:disabled { opacity:.48; }
+.daw .dw-midiout .dw-mo-btn:not(:disabled):hover { filter:brightness(1.15); }
+.daw .dw-midiout select,.daw .dw-midiout input {
+  height:21px; min-width:0; width:50px; font-size:10.5px; padding:0 4px; border:0;
+  color:#d2e2ea; border-radius:3px; background:#2b3b44; box-shadow:var(--dw-groove); outline-offset:-1px;
+}
+.daw .dw-midiout .dw-mo-grow { flex:1; min-width:68px; }
+.daw .dw-midiout .dw-mo-port,.daw .dw-midiout .dw-mo-settings { gap:7px; }
+.daw .dw-midiout .dw-mo-port select { font-size:11px; color:#abe5ce; }
+.daw .dw-midiout .dw-mo-settings label { display:flex; gap:5px; align-items:center; min-width:0; }
+.daw .dw-midiout .dw-mo-settings select { width:42px; }
+.daw .dw-midiout .dw-mo-page .dw-mo-btn { width:20px; padding:0; }
+.daw .dw-midiout .dw-mo-page input { margin-left:3px; }
+.daw .dw-midiout .dw-mo-page .dw-mo-wide { width:auto; padding:0 6px; }
+.daw .dw-midiout .dw-mo-dials {
+  flex:1; min-height:76px; display:grid; grid-template-columns:repeat(9,minmax(0,1fr)); gap:2px;
+  background:linear-gradient(#25333c,#26353f 54%,#304049); border-radius:4px; box-shadow:var(--dw-groove); padding:4px;
+}
+.daw .dw-midiout .dw-mo-dials > div {
+  display:flex; flex-flow:column; justify-content:center; align-items:center; gap:5px; min-width:0; border-radius:3px;
+}
+.daw .dw-midiout .dw-mo-dials > div.selected { background:#52626b; box-shadow:var(--dw-lip); }
+.daw .dw-midiout .dw-mo-dials .dw-mo-label {
+  display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 2px;
+  font:10px/14px system-ui; color:#9fb4c1;
+}
+.daw .dw-midiout .dw-mo-dials .dw-mo-label[aria-pressed=true] { color:#ffc77e; }
+.daw .dw-midiout .dw-mo-dials output { font:10px/1.2 ui-monospace,monospace; color:#aac2d0; }
+.daw .dw-midiout .dw-mo-dials .dw-knob > output { color:#e8eff3; }
+.daw .dw-midiout .dw-mo-edit select.kind { width:69px; }
+.daw .dw-midiout .dw-mo-edit input[type=number] { width:51px; }
+.daw .dw-midiout .dw-mo-help { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#afc4cf; line-height:15px; }
+.daw .dw-midiout .dw-mo-help.error { color:#ffbf9c; }
+.daw .dw-midiout .dw-mo-help.live { color:#a8e8b3; }
+@container midiout (max-width:446px){
+  .daw .dw-midiout .dw-mo-dials { grid-template-columns:repeat(5,minmax(0,1fr)); min-height:147px; }
+  .daw .dw-midiout .dw-mo-settings,.daw .dw-midiout .dw-mo-page { gap:3px; }
+}

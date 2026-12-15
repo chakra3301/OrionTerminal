@@ -36,6 +36,7 @@ import { PluginManagerPanel } from "@/features/controlpanel/PluginManagerPanel";
 import { useThemeStore, THEMES, isLightTheme } from "@/store/themeStore";
 import { useBootSound } from "@/shell/boot/preferences";
 import { ThemeColorsSection } from "./ThemeColorsSection";
+import { StudioLayoutSection } from "./StudioLayoutSection";
 import { ThemeExtrasSection } from "./ThemeExtrasSection";
 import { CustomThemeSection } from "./CustomThemeSection";
 import { SettingsSlider } from "./SettingsSlider";
@@ -412,8 +413,9 @@ export function ThemeSection() {
   return (
     <>
       <div className="cp-appearance-intro"><h2 className="ot-settings-h2">Your workspace, your way.</h2>
-        <p className="ot-settings-p">Choose a theme, then personalize its colours and surface finish. Your documents and artwork keep their own colors.</p>
+        <p className="ot-settings-p">Choose a layout and theme, then personalize its colours and surface finish. Your documents and artwork keep their own colors.</p>
       </div>
+      <StudioLayoutSection />
       {reduceGlass && (isLightTheme(theme) || theme === "liquid") && (
         <div className="ot-settings-glass-notice" role="status">
           <span>Glass is off because Reduce transparency is enabled.</span>

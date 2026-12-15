@@ -1,0 +1,41 @@
+.daw .daw-editor {
+  & .daw-ed-tools select.daw-audio-edge { max-width: 85px; }
+  & .daw-ed-tools select.daw-audio-edge.copy { max-width: 119px; }
+  & .daw-ed-tools select.daw-audio-edge.active { color: #ffd37c; }
+  & .daw-ed-clip.filtered { opacity: .22; }
+  & .daw-ed-clip.filtered, & .daw-ed-clip.filtered * { pointer-events: none; }
+  & .daw-ed-audio {
+    overflow-x: auto; scrollbar-width: none;
+    display: flex; flex: 0 0 28px; gap: 3px; padding: 0 6px; align-items: center;
+    border-top: 1px solid #2c3841; box-shadow: inset 0 1px #73828b;
+    background: linear-gradient(#56626b, #48545e); color: #c8d5dd;
+    font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap;
+    & > i { flex: 0 0 1px; height: 15px; background: #33414a; margin: 0 2px; box-shadow: 1px 0 #67747b; }
+    & .source {
+      min-width: 30px; max-width: 220px; flex: 1 1 100px; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis; color: #edf3f6; padding: 2px 4px; border-left: 3px solid;
+    }
+    & .linked { display: flex; gap: 4px; align-items: center; color: #b9dacc; margin-right: 3px; }
+    & .guard { overflow: hidden; text-overflow: ellipsis; color: #ffd387; }
+    & .dw-tool { display: flex; align-items: center; gap: 4px; border: 1px solid #37444d; background: #45535d; color: #d5e2e9; }
+    & .dw-tool:hover { background: #687984; }
+    & .dw-tool.on { background: #37434c; color: #ffd47c; }
+    & .param { margin: 0 2px 0 5px; }
+    & b { font-weight: 500; color: #e8f1d6; }
+    & > b { flex: 0 0 30px; }
+  }
+}
+@container (width < 720px) {
+  .daw .daw-editor .daw-ed-audio {
+    overflow-x: auto; scrollbar-width: none;
+    & .dw-knob output { display: none; }
+    & .source { max-width: 86px; }
+  }
+}
+.daw .daw-editor .daw-ed-audio .duration {
+  flex: none; min-width: 42px; text-align: right; margin-right: 4px;
+  background: #33404a; border-radius: 2px; padding: 2px 4px; color: #cee6d8;
+}
+@container (width < 790px) {
+  .daw .daw-editor .daw-ed-audio .duration { display: none; }
+}

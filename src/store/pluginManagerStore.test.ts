@@ -4,9 +4,6 @@ import { registry } from "@/commands/registry";
 import { appRegistry } from "@/plugins/appRegistry";
 import { BUILTIN_APP_PLUGIN_IDS } from "@/plugins/builtinApps";
 import { internalPluginHost } from "@/plugins/host";
-import { useHermes, type HermesAgent } from "@/store/hermesStore";
-import { useCommand } from "@/store/commandStore";
-import { newRun } from "@/apps/command/ccRun";
 import { internalEventRegistry } from "@/plugins/internalEventRegistry";
 import { internalActionRegistry } from "@/plugins/internalActionRegistry";
 import { overlayRegistry } from "@/plugins/overlayRegistry";
@@ -49,14 +46,6 @@ function reset() {
     disabledIds: [],
     busyIds: [],
     error: null,
-  });
-  useHermes.setState({ tasks: new Map(), agents: new Map(), loaded: false });
-  useCommand.setState({
-    activeRun: null,
-    planning: false,
-    dispatching: false,
-    proposedPlan: null,
-    loaded: false,
   });
   internalEventRegistry.clear();
   internalActionRegistry.clear();
@@ -134,13 +123,13 @@ describe("plugin enablement persistence", () => {
     } finally { vi.useRealTimers(); }
   });
   it("fails closed until persisted state is hydrated", () => {
-    expect(usePluginManager.getState().isEnabled(BUILTIN_APP_PLUGIN_IDS.hermes)).toBe(false);
+    expect(usePluginManager.getState().isEnabled(BUILTIN_APP_PLUGIN_IDS.incubator)).toBe(false);
     expect(appRegistry.list()).toEqual([]);
   });
 
   it("activates only the core apps for the persisted first-install defaults", () => {
-    usePluginManager.getState().hydrate({ version: 1, disabled: [BUILTIN_APP_PLUGIN_IDS.hermes, BUILTIN_APP_PLUGIN_IDS.command, BUILTIN_APP_PLUGIN_IDS.incubator] });
-    expect(appRegistry.list().map(app => app.id).sort()).toEqual(["archives", "orion", "xdesign"]);
+    usePluginManager.getState().hydrate({ version: 1, disabled: [BUILTIN_APP_PLUGIN_IDS.incubator] });
+    expect(appRegistry.list().map(app => app.id).sort()).toEqual(["archives", "browser", "daw", "orion", "xdesign"]);
     expect(registry.has("app.openHermes")).toBe(false);
     expect(registry.has("app.openCommandCenter")).toBe(false);
   });
@@ -156,33 +145,30 @@ describe("plugin enablement persistence", () => {
 
   it("preserves legacy implicit enablement when no first-install defaults were seeded", () => {
     usePluginManager.getState().hydrate(null);
-    expect(appRegistry.has("hermes")).toBe(true);
-    expect(registry.has("app.openHermes")).toBe(true);
+    expect(appRegistry.has("incubator")).toBe(true);
+    expect(registry.has("app.openIncubator")).toBe(true);
     expect(usePluginManager.getState().disabledIds).toEqual([]);
   });
 
-  it("hydrates disabled plugins before shell restore", () => {
-    usePluginManager.getState().hydrate({
-      version: 1,
-      disabled: [BUILTIN_APP_PLUGIN_IDS.hermes],
-    });
-    expect(appRegistry.has("hermes")).toBe(false);
-    expect(registry.has("app.openHermes")).toBe(false);
-    expect(usePluginManager.getState().isEnabled(BUILTIN_APP_PLUGIN_IDS.hermes)).toBe(false);
+  it("ignores retired IDs in old profiles and cannot reactivate their plugins", async () => {
+    const retired = ["@orion/hermes", "@orion/command-center"];
+    usePluginManager.getState().hydrate({ version: 1, disabled: [...retired, BUILTIN_APP_PLUGIN_IDS.incubator] });
+    expect(usePluginManager.getState().disabledIds).toEqual([BUILTIN_APP_PLUGIN_IDS.incubator]);
+    for (const id of retired) {
+      expect(usePluginManager.getState().isEnabled(id)).toBe(false);
+      expect(await usePluginManager.getState().setEnabled(id, true)).toBe(false);
+    }
+    expect(setAppState).not.toHaveBeenCalled();
   });
 
-  it("persists and disposes Hermes immediately", async () => {
+  it("rolls back the app and its command when plugin persistence fails", async () => {
     usePluginManager.getState().hydrate(null);
-    const ok = await usePluginManager
-      .getState()
-      .setEnabled(BUILTIN_APP_PLUGIN_IDS.hermes, false);
-    expect(ok).toBe(true);
-    expect(setAppState).toHaveBeenCalledWith("plugins.state", {
-      version: 1,
-      disabled: [BUILTIN_APP_PLUGIN_IDS.hermes],
-    });
-    expect(appRegistry.has("hermes")).toBe(false);
-    expect(registry.has("app.openHermes")).toBe(false);
+    vi.mocked(setAppState).mockRejectedValueOnce(new Error("disk unavailable"));
+    expect(await usePluginManager.getState().setEnabled(BUILTIN_APP_PLUGIN_IDS.incubator, false)).toBe(false);
+    expect(usePluginManager.getState().disabledIds).toEqual([]);
+    expect(appRegistry.has("incubator")).toBe(true);
+    expect(registry.has("app.openIncubator")).toBe(true);
+    expect(setAppState).toHaveBeenLastCalledWith("plugins.state", { version: 1, disabled: [] });
   });
 
   it("hydrates Archives as disabled before contributions or windows restore", () => {
@@ -364,86 +350,6 @@ describe("plugin enablement persistence", () => {
     expect(ok).toBe(false);
     expect(usePluginManager.getState().error).toBe("XDesign image generation is running.");
     expect(setAppState).not.toHaveBeenCalled();
-  });
-
-  it("persists and disposes Command Center and its event handlers", async () => {
-    usePluginManager.getState().hydrate(null);
-    expect(internalEventRegistry.ownerOf("command-center.event.stream")).toBe(
-      BUILTIN_APP_PLUGIN_IDS.command,
-    );
-
-    const ok = await usePluginManager
-      .getState()
-      .setEnabled(BUILTIN_APP_PLUGIN_IDS.command, false);
-
-    expect(ok).toBe(true);
-    expect(setAppState).toHaveBeenCalledWith("plugins.state", {
-      version: 1,
-      disabled: [BUILTIN_APP_PLUGIN_IDS.command],
-    });
-    expect(appRegistry.has("command")).toBe(false);
-    expect(registry.has("app.openCommandCenter")).toBe(false);
-    expect(internalEventRegistry.has("command-center.event.stream")).toBe(false);
-  });
-
-  it("restores Command Center runtime state when persistence fails", async () => {
-    usePluginManager.getState().hydrate(null);
-    vi.mocked(setAppState).mockRejectedValueOnce(new Error("disk unavailable"));
-
-    const ok = await usePluginManager
-      .getState()
-      .setEnabled(BUILTIN_APP_PLUGIN_IDS.command, false);
-
-    expect(ok).toBe(false);
-    expect(usePluginManager.getState().disabledIds).toEqual([]);
-    expect(appRegistry.has("command")).toBe(true);
-    expect(registry.has("app.openCommandCenter")).toBe(true);
-    expect(internalEventRegistry.has("command-center.event.stream")).toBe(true);
-    expect(useCommand.getState().loaded).toBe(true);
-    expect(setAppState).toHaveBeenLastCalledWith("plugins.state", {
-      version: 1,
-      disabled: [],
-    });
-  });
-
-  it("blocks disable while Command Center is planning or running agents", async () => {
-    usePluginManager.getState().hydrate(null);
-    useCommand.setState({ planning: true });
-    let ok = await usePluginManager
-      .getState()
-      .setEnabled(BUILTIN_APP_PLUGIN_IDS.command, false);
-    expect(ok).toBe(false);
-    expect(setAppState).not.toHaveBeenCalled();
-    expect(usePluginManager.getState().error).toMatch(/planning and agent runs/);
-
-    usePluginManager.setState({ error: null });
-    useCommand.setState({
-      planning: false,
-      activeRun: newRun("run-1", "profile-1", "channel-1"),
-    });
-    ok = await usePluginManager
-      .getState()
-      .setEnabled(BUILTIN_APP_PLUGIN_IDS.command, false);
-    expect(ok).toBe(false);
-    expect(setAppState).not.toHaveBeenCalled();
-    expect(appRegistry.has("command")).toBe(true);
-  });
-
-  it("blocks disable while a Hermes agent is running", async () => {
-    usePluginManager.getState().hydrate(null);
-    const running = {
-      id: "a1",
-      taskId: "t1",
-      status: "running",
-    } as HermesAgent;
-    useHermes.setState({ agents: new Map([[running.id, running]]) });
-    const ok = await usePluginManager
-      .getState()
-      .setEnabled(BUILTIN_APP_PLUGIN_IDS.hermes, false);
-    expect(ok).toBe(false);
-    expect(setAppState).not.toHaveBeenCalled();
-    expect(appRegistry.has("hermes")).toBe(true);
-    expect(usePluginManager.getState().error).toMatch(/Stop every running Hermes task/);
   });
 
   it("hydrates Orion as disabled and ignores unknown plugin ids", () => {

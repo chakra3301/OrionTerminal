@@ -1,0 +1,54 @@
+.daw .dw-sampler-body:has(> .dw-perc) { padding:4px; gap:4px }
+.daw .dw-perc {
+  display:flex; flex:1 0 249px; flex-direction:column; min-width:376px; overflow:auto; color:#e3ecee;
+  background:linear-gradient(160deg,#42515a,#2b353b); border:1px solid #152027;
+  box-shadow:inset 0 1px #6a777e,0 1px #647078; border-radius:5px; font-size:11px;
+}
+.daw .dw-perc header,.daw .dw-perc section,.daw .dw-perc-nav {
+  display:flex; flex:none; align-items:center; justify-content:space-evenly; padding:4px; gap:4px;
+}
+.daw .dw-perc header b { color:#ffca88; font-size:13px; margin:0 7px; letter-spacing:1px; text-transform:uppercase }
+.daw .dw-perc .dw-tool { flex:none; width:21px; height:21px; padding:0; justify-content:center }
+.daw .dw-perc select { flex:1; width:100%; min-width:0; height:21px; background:#19252c; color:#e6edef; padding:0 4px; border-radius:3px; box-shadow:var(--dw-groove) }
+.daw .dw-perc-body { display:flex; flex:1 0 192px; gap:5px; padding:0 5px }
+.daw .dw-perc-right,.daw .dw-perc-left { display:flex; flex-direction:column; min-width:0; flex:1 }
+.daw .dw-perc-left { flex:0 0 38%; gap:4px }
+.daw .dw-perc-left section { padding:0; gap:3px }
+.daw .dw-perc-pads { display:grid; flex:1; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; padding:3px; background:#1b262d; box-shadow:var(--dw-groove); border-radius:4px }
+.daw .dw-perc-pads button,.daw .dw-perc section button,.daw .dw-perc-nav button {
+  background:linear-gradient(#51616b,#39454d); box-shadow:inset 0 1px #667780; color:#e5eced; border-radius:3px;
+  font-size:10px; min-width:0; line-height:13px; padding:2px 4px;
+}
+.daw .dw-perc-pads button { display:flex; flex-direction:column; align-items:center; justify-content:center; box-shadow:inset 0 -3px #2b353c,inset 0 1px #687880 }
+.daw .dw-perc-pads b { font-size:11px }
+.daw .dw-perc-pads span,.daw .dw-perc label span,.daw .dw-perc output {
+  white-space:nowrap; max-width:100%; text-overflow:ellipsis; overflow:hidden;
+}
+.daw .dw-perc-pads span { font-size:9px; opacity:.8 }
+.daw .dw-perc-nav { gap:1px; padding:0; background:#1c272f; margin:4px 0 1px }
+.daw .dw-perc-nav button { flex:1; height:21px; border-radius:0; padding:0 }
+.daw .dw-perc section button { min-height:21px; min-width:18px }
+.daw .dw-perc-right section { padding:4px 0; border-bottom:1px solid #263238; box-shadow:0 1px #54616a; gap:1px }
+.daw .dw-perc-right section>div { flex:1; min-width:0; text-align:center }
+.daw .dw-perc button[aria-pressed=true] { background:#72482d; box-shadow:inset 0 -2px #f7ad61; color:#ffe0b0 }
+.daw .dw-perc button:hover { filter:brightness(1.24) }
+.daw .dw-perc button:active { filter:brightness(1.52) }
+.daw .dw-perc label { display:flex; flex-direction:column; align-items:center; font-size:10px; gap:2px; line-height:12px }
+.daw .dw-perc .dw-knob { background:linear-gradient(#677984,#233036); box-shadow:inset 0 1px #91a6ad,0 2px 2px #1b252b; border:2px solid #17232a }
+.daw .dw-perc .dw-knob >span::before { background:#ffbb70 }
+.daw .dw-perc output { font-size:10px; line-height:11px; color:#ffce96; font-variant-numeric:tabular-nums }
+.daw .dw-perc-screen {
+  position:relative; flex:1 0 32px; box-shadow:var(--dw-groove); border-radius:4px;
+  background:linear-gradient(#e8b37714 1px,transparent 1px),linear-gradient(90deg,#e8b37714 1px,transparent 1px),#162129;
+  background-size:100% 25%,12.5% 100%;
+}
+.daw .dw-perc-screen svg { position:absolute; inset:0; width:100%; height:100%; stroke:#ffbd72; stroke-width:1.1; fill:none }
+.daw .dw-perc-beat { display:flex; flex-direction:column; font-size:10px; gap:6px; min-height:119px }
+.daw .dw-perc-beat section { gap:5px }
+.daw .dw-perc-steps { display:flex; flex:1; gap:2px }
+.daw .dw-perc-steps button { position:relative; flex:1; padding:0; min-width:0; background:#526069; border-radius:2px; box-shadow:var(--dw-groove) }
+.daw .dw-perc-steps button:nth-child(8n+5),.daw .dw-perc-steps button:nth-child(8n+6),
+.daw .dw-perc-steps button:nth-child(8n+7),.daw .dw-perc-steps button:nth-child(8n+8) { background:#715758 }
+.daw .dw-perc-steps button:disabled { opacity:.22 }
+.daw .dw-perc-steps i { position:absolute; left:1px; right:1px; bottom:0; background:#ffbe71; border-radius:2px }
+.daw .dw-perc footer { padding:4px; font-size:10px; text-align:center; color:#bccacf; line-height:12px }

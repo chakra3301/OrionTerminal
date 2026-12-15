@@ -1,0 +1,112 @@
+.daw .daw-editor.is-piano {
+  & .daw-ed-launch {
+    display: flex; align-items: center; justify-content: center; gap: 1px; background: #4e5b65;
+    border-right: 1px solid #26303a; border-bottom: 1px solid #24303a;
+  }
+  & .daw-ed-launch button {
+    padding: 0; margin: 0; height: 20px; width: 18px; border-radius: 2px;
+    background: #3b4852; box-shadow: inset 0 1px #8c9eab3b,0 1px #28343f; color: #b6c7d1;
+  }
+  & .daw-ed-launch button:first-child { width: 40%; color: #213039; font-weight: 700; font-size: 10px; }
+  & .daw-ed-launch button[aria-pressed=true] { background: #27343e; color: var(--dw-amber); }
+  & .daw-ed-launch button:hover { filter: brightness(1.2); }
+  & .daw-ed-tools .daw-ed-corner { flex: none; border: 0; margin-left: 2px; border-radius: 3px; }
+  & .daw-ed-note:not(.selected) {
+    --active-note: var(--note-color);
+    color: color-mix(in srgb,var(--note-color) 23%,#0a1524);
+    border-color: color-mix(in srgb,var(--note-color) 20%,#0c2330);
+  }
+  & .daw-ed-note .daw-note-symbol {
+    position: absolute; height: min(90%,12px); width: min(90%,13px);
+    top: 50%; transform: translateY(-50%); right: 1px; pointer-events: none;
+  }
+  & .daw-ed-note .daw-note-symbol + .daw-note-symbol { right: 14px; }
+  & .daw-ed-stem, & .daw-ed-stem i { background: currentColor; }
+  & .daw-ed-stem i::after { border-color: currentColor; background: color-mix(in srgb,currentColor 35%,#193d48); }
+  & .daw-ed-stem.selected { color: #ff969e; z-index: 1; }
+  & .daw-ed-param output { width: 100%; text-align: center; font-size: 10px; color: #f8d193; }
+}
+.daw dialog.daw-note-props {
+  position: fixed;
+  margin: auto;
+  padding: 0;
+  width: min(462px,96vw);
+  max-height: 94vh;
+  max-width: 100vw;
+  overflow: auto;
+  background: #4c5963;
+  color: var(--dw-ink);
+  border: 1px solid #23313a;
+  border-radius: 4px;
+  box-shadow: 0 12px 32px #0c141c77;
+  font: inherit;
+  container-type: inline-size;
+  &::backdrop { background: #13243463; }
+  & :is(header,footer,.dnp-row) { display: flex; align-items: center; gap: 6px; }
+  & header, & footer { position: sticky; background: var(--dw-metal); padding: 6px 9px; z-index: 2; }
+  & header { top: 0; border-bottom: 1px solid #344049; }
+  & header b { font-size: 12px; font-weight: 550; color: #f3f7fa; }
+  & header span { color: #f6d392; margin-right: auto; }
+  & header button { height: 16px; padding: 0 1px; }
+  & footer { bottom: 0; border-top: 1px solid #323e47; }
+  & footer button:first-child { margin-right: auto; }
+  & section { display: flex; flex-flow: column; gap: 10px; padding: 12px; }
+  & section p { margin: 0; color: #c3d3db; }
+  & .dnp-row { flex-wrap: wrap; }
+  & .dnp-row b { margin-right: auto; font-weight: 500; }
+  & :is(footer,.dnp-row) button {
+    min-height: 23px; padding: 0 8px; background: linear-gradient(#65737f,#505d69);
+    box-shadow: var(--dw-lip); border: 1px solid #34414b; border-radius: 3px;
+    display: inline-flex; gap: 5px;
+  }
+  & .dnp-row button[aria-pressed=true] { color: #ffcc73; background: #34424c; box-shadow: var(--dw-groove); }
+  & .dnp-row button[aria-pressed=mixed] { border-style: dashed; color: #f0cdb7; }
+  & footer button[type=submit] { min-width: 74px; font-weight: 650; color: #253e2b; background: linear-gradient(#c4e99f,#92c591); }
+  & button:hover { filter: brightness(1.11); }
+  & .dnp-colors { display: grid; grid-template-columns: repeat(16,1fr); gap: 3px; }
+  & .dnp-colors button { height: 20px; border-radius: 2px; box-shadow: var(--dw-lip); }
+  & .dnp-colors button[aria-pressed=true] { box-shadow: inset 0 0 0 2px #35434f,0 0 0 1px white; }
+  & .dnp-colors button[aria-pressed=true]::after { content: ''; width: 7px; height: 7px; background: #34414a; border-radius: 50%; }
+  & .dnp-dials {
+    display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 6px;
+    border: 1px solid #34434c; background: #414e58; border-radius: 3px; padding: 10px 5px;
+  }
+  & .dnp-dials > div { display: flex; flex-flow: column; align-items: center; gap: 6px; min-width: 0; }
+  & .dnp-dials > div > span { font-size: 10.5px; color: #e2ebef; }
+  & .dnp-dials small { color: #b8c7d3; font-size: 10px; margin-top: -4px; }
+  & :is(input,select) {
+    appearance: auto; color: #d5e8ee; height: 22px; border: 1px solid #293742;
+    background: #2f3d47; border-radius: 3px; font: inherit; min-width: 0;
+  }
+  & input { width: 100%; padding-inline: 3px; text-align: center; }
+  & input::-webkit-inner-spin-button { display: none; }
+  & .dnp-time { justify-content: space-between; }
+  & .dnp-time label { display: inline-flex; align-items: center; gap: 5px; }
+  & .dnp-time input { width: 78px; }
+  & .dnp-position {
+    display: flex; justify-content: space-between; gap: 8px; color: #c9d9e2;
+    padding: 5px 2px 0; font-size: 10px; font-variant-numeric: tabular-nums;
+  }
+  & .dnp-time input::placeholder { color: #a7bdc9; }
+  @container (max-width: 400px) {
+    & .dnp-dials { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    & .dnp-colors { grid-template-columns: repeat(8,1fr); }
+  }
+}
+.daw dialog.daw-note-props.daw-cut {
+  width: min(455px,96vw);
+  & p { line-height: 1.45; margin: 6px 0; }
+  & .cut-source, & .cut-row { display: grid; gap: 5px; grid-template-columns: minmax(0,1fr) 55px 55px 60px; padding: 3px; align-items: center; }
+  & .cut-source { grid-template-columns: minmax(0,1fr) auto auto; margin-bottom: 8px; }
+  & .cut-row span { text-align: center; }
+  & :is(.cut-row,.cut-source) :is(button,input,select) {
+    width: 100%; padding: 2px 6px; height: 24px; border-radius: 2px; min-width: 0; background: #34454f;
+    color: #dce7ef; border: 1px solid #253640; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;
+  }
+  & :is(.cut-row,.cut-source) button { background: linear-gradient(#657781,#4c5f6d); cursor: pointer; }
+  & .cut-row button:first-child { border-left: 4px solid; text-align: left; }
+  & .cut-row button[aria-pressed=true] { background: #314640; color: #b9f1bd; border-color: #7ea38c; }
+  & .cut-row button:hover, & .cut-source button:hover { color: #ffcf84; }
+  & .cut-table { max-height: min(40vh,325px); overflow-y: auto; scrollbar-width: thin; }
+  & .cut-table .cut-row:nth-child(odd) { background: #324554; }
+}

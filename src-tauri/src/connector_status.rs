@@ -15,7 +15,7 @@ pub struct ClaudeStatus {
 pub(crate) async fn probe(program: &str, args: &[&str]) -> Option<std::process::Output> {
     let mut cmd = Command::new(program);
     cmd.args(args)
-        .env("PATH", crate::claude_cli::augmented_path())
+        .env("PATH", crate::agent_cli::connector_path(program))
         .env_remove("ANTHROPIC_API_KEY")
         .env_remove("ANTHROPIC_AUTH_TOKEN")
         .env_remove("NODE_OPTIONS").env_remove("NODE_PATH")

@@ -1,0 +1,23 @@
+.daw dialog.daw-note-dialog.daw-bounce {
+  width:min(580px,96vw);
+  & header b { display:block; }
+  & .daw-bounce-body { display:grid; grid-template-columns:1.1fr 1fr; gap:8px; padding:9px; }
+  & .daw-bounce-settings { display:flex; flex-flow:column; gap:6px; }
+  & .daw-bounce-settings label { display:flex; gap:6px; align-items:center; }
+  & .daw-bounce-settings label > select:first-of-type { margin-left:auto; }
+  & .daw-bounce-settings label > select:only-of-type { width:62%; }
+  & .daw-bounce-output {
+    display:flex; flex-flow:column; gap:6px; padding:7px; border:1px solid #273540; border-radius:3px;
+    background:#35434d; min-width:0;
+  }
+  & .daw-bounce-output b { display:flex; align-items:center; gap:5px; font-weight:600; color:#ffd393; }
+  & .daw-bounce-output ul { margin:0; padding:0; flex:1; max-height:180px; overflow:auto; }
+  & .daw-bounce-output li { display:flex; gap:6px; padding:4px 0; align-items:center; border-bottom:1px solid #29363ead; }
+  & .daw-bounce-output li > span { width:5px; align-self:stretch; border-radius:1px; }
+  & .daw-bounce-output li > div { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  & .daw-bounce-output li output { color:#b8ebbb; font-variant-numeric:tabular-nums; }
+  & .daw-bounce-output small { display:block; font-size:10.5px; line-height:1.35; }
+  & .daw-bounce-output small:not([role]) { color:#c3d4df; }
+  & .daw-bounce-output [role] { padding:0; }
+  @container (max-width:540px) { & .daw-bounce-body { grid-template-columns:1fr; } }
+}

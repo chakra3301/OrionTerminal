@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
@@ -25,15 +25,17 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { useModelPrefs } from "@/store/modelPrefsStore";
 import { prettyToolName, formatToolResult } from "@/lib/toolFormat";
 import { useFileDropZone } from "@/lib/fileDrop";
+import { useAssistantDrag, type AssistantPosition } from "@/lib/useAssistantDrag";
 import { ModelCapabilities, ModelSelect } from "@/components/ModelSelect";
 import { useContextMenu } from "@/components/ContextMenu";
 import { ThemeBorder } from "@/components/effects/ThemeBorder";
-import { OrionOrb } from "@/components/effects/OrionOrb";
 import { useVisualActivity } from "@/components/effects/useVisualActivity";
-import { RosieOrb } from "@/shell/dock/RosieOrb";
+import { RosieMark, RosieOrb } from "@/shell/dock/RosieOrb";
 import { SharedMemoryPanel, useSharedMemoryPanel } from "@/features/memory/SharedMemoryPanel";
 import { useAgentFollowUp } from "@/features/agents/useAgentFollowUp";
 import { AgentFollowUpNotice } from "@/features/agents/AgentFollowUpNotice";
+import { CodeChecks, recordCodeReview, reviewCodeOutputs } from "./CodeChecks";
+import { scheduledCodeTask } from "./checkEvidence";
 import { listRecentTasks, taskPresentation, taskStatus, type RecentTask } from "./taskPresentation";
 import { scheduledResearchIntent } from "./scheduledResearchIntent";
 import { RosieCommandGuide, RosieCommandList } from "./RosieCommands";
@@ -220,7 +222,14 @@ function MessageBody({ msg }: { msg: RosieMessage }) {
   );
 }
 
-function TaskHeader({ message }: { message: RosieMessage }) {
+export function RecentTaskStatus({ task }: { task: RecentTask }) {
+  return <>
+    <div className="ot-shared-memory-meta">{task.app}{task.source === "emp" && task.project ? ` · ${task.project}` : ""} · {taskStatus[task.state] ?? task.state}</div>
+    {task.source === "rosie" && task.codeTask !== undefined && <CodeChecks task={task.codeTask} recent />}
+  </>;
+}
+
+export function TaskHeader({ message }: { message: RosieMessage }) {
   const cancel = useRosie(s => s.cancel);
   const committing = useRosie(s => s.specialistCommitting);
   const task = taskPresentation(message);
@@ -234,6 +243,7 @@ function TaskHeader({ message }: { message: RosieMessage }) {
       {task.model && <span> · {task.model}</span>}
     </div>
     <span>{taskStatus[task.state]}{elapsed !== null && ` · ${elapsed}s`}</span>
+    {message.codeTask && <CodeChecks task={message.codeTask} />}
     {message.pending && !message.empTask && <button type="button" className="ui-button" disabled={committing} onClick={cancel}>Stop task</button>}
   </div>;
 }
@@ -343,7 +353,7 @@ function ArchivesSourceActions({ attachment }: { attachment: ArchivesAttachment 
   </>;
 }
 
-function ScheduledResearchCard({ task }: { task: ScheduledResearch }) {
+export function ScheduledResearchCard({ task }: { task: ScheduledResearch }) {
   const [busy, setBusy] = useState(false);
   const act = async (operation: (task: ScheduledResearch) => Promise<void>) => {
     setBusy(true);
@@ -354,18 +364,23 @@ function ScheduledResearchCard({ task }: { task: ScheduledResearch }) {
   const status = task.state === "scheduled" ? "Scheduled for " + new Date(task.due_at).toLocaleString()
     : task.state === "running" ? scheduledApp[task.kind] + " is working…" : task.answer;
   let attachment: ArchivesAttachment | undefined;
+  const codeTask = useMemo(() => scheduledCodeTask(task), [task.id, task.kind, task.payload_json]);
   let work: import("./scheduledTaskWork").ScheduledWork | undefined;
   try {
-    if (task.payload_json) work = JSON.parse(task.payload_json);
+    if (task.payload_json && task.kind !== "orion") work = JSON.parse(task.payload_json);
     if (task.attachment_json) attachment = JSON.parse(task.attachment_json) ?? undefined;
   } catch { /* The report is still readable if its saved source links were damaged. */ }
   return <>
     <p style={{ whiteSpace: "pre-wrap" }} role="status">{status}</p>
     {task.state === "scheduled" && <p>Runs when Orion Studio is open and unlocked.</p>}
     {task.state === "done" && task.kind === "archives" && <ArchivesTaskActions task={{ id: task.id, question: task.question, state: "done", attachment }} />}
-    {task.state === "done" && work?.kind === "orion" && <CodeTaskActions task={work.task} />}
+    {task.kind === "orion" && <div className="ot-rosie-task-header">
+      <strong>Orion</strong><span>{taskStatus[task.state]}</span>
+      <CodeChecks task={codeTask} />
+    </div>}
+    {(task.state === "done" || task.state === "partial") && codeTask && <CodeTaskActions task={codeTask} />}
     {task.state === "done" && work?.kind === "fx" && <FxTaskActions task={work.task} revision={work.revision} />}
-    {task.state === "done" && work?.kind === "website" && work.result && <WebsiteActions site={work.result} />}
+    {(task.state === "done" || task.state === "partial") && work?.kind === "website" && work.result && <WebsiteActions site={work.result} />}
     <div className="ot-rosie-website-actions">
       {(task.state === "scheduled" || task.state === "running") && (
         <button type="button" disabled={busy} onClick={() => void act(stopScheduledResearch)}>
@@ -422,10 +437,10 @@ function CodeTaskActions({ task }: { task: NonNullable<RosieMessage["codeTask"]>
   const check = async () => {
     setOpening(true);
     try {
-      const { checkCodeOutputs } = await import("./codeTask");
-      const changed = (await checkCodeOutputs(task)).filter(file => file.state !== "current");
-      setStatus(changed.length ? `Review saved files. ${changed.map(file => `${file.path} (${file.state})`).join(", ")}.` : "All Orion files match this result.");
-    } catch (error) { setStatus(error instanceof Error ? error.message : String(error)); }
+      const { changed, mismatch } = await reviewCodeOutputs(task);
+      recordCodeReview(task, mismatch || changed.length > 0);
+      setStatus(mismatch ? "The check results belong to another saved revision. Run the checks again." : changed.length ? `Review saved files. ${changed.map(file => `${file.path} (${file.state})`).join(", ")}.` : "All Orion files match this result.");
+    } catch (error) { recordCodeReview(task, true); setStatus(error instanceof Error ? error.message : String(error)); }
     finally { setOpening(false); }
   };
   if (task.state === "running") return null;
@@ -612,6 +627,14 @@ function DiagnosticStrip() {
   );
 }
 
+function fitToViewport(position: AssistantPosition, panel: HTMLDivElement): AssistantPosition {
+  const { width, height } = panel.getBoundingClientRect();
+  return {
+    left: Math.max(0, Math.min(position.left, window.innerWidth - width)),
+    top: Math.max(0, Math.min(position.top, window.innerHeight - height)),
+  };
+}
+
 export function Rosie() {
   const open = useRosie((s) => s.open);
   const close = useRosie((s) => s.closePanel);
@@ -665,6 +688,28 @@ export function Rosie() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const inputWrapRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<AssistantPosition>();
+  const drag = useAssistantDrag(panelRef, setPosition, fitToViewport);
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!open || !panel) return;
+    const keepVisible = () => {
+      if (!panel.style.left) return;
+      const { left, top } = panel.getBoundingClientRect();
+      const next = fitToViewport({ left, top }, panel);
+      if (left !== next.left || top !== next.top) setPosition(next);
+    };
+    keepVisible();
+    const observer = new ResizeObserver(keepVisible);
+    observer.observe(panel);
+    window.addEventListener("resize", keepVisible);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", keepVisible);
+    };
+  }, [open]);
 
   useEffect(() => { setCommandGuide(null); }, [open, threadId]);
 
@@ -871,11 +916,11 @@ export function Rosie() {
 
   return (
     <div className="ot-rosie-overlay">
-      <div className="ot-rosie-panel">
+      <div ref={panelRef} className="ot-rosie-panel" style={position}>
         <ThemeBorder />
         <div className="ot-rosie-head">
-          <div className="ot-rosie-id">
-            <OrionOrb size={22} />
+          <div className="ot-rosie-id" role="group" aria-label="Move Rosie chat window" {...drag}>
+            <RosieMark size={26} />
             <div className="ot-rosie-title">
               <div className="primary">R.O.S.I.E</div>
               <div className="secondary">recursive oracle · sentient interface entity</div>
@@ -929,7 +974,7 @@ export function Rosie() {
             recentTasks.length === 0 ? <p>App runs and scheduled tasks appear here.</p> : recentTasks.map(task =>
               <article className="ot-shared-memory-entry" key={`${task.source}:${task.chatId}:${task.id}`}>
                 <h3>{task.target}</h3>
-                <div className="ot-shared-memory-meta">{task.app}{task.source === "emp" && task.project ? ` · ${task.project}` : ""} · {taskStatus[task.state] ?? task.state}</div>
+                <RecentTaskStatus task={task} />
                 <div className="ot-shared-memory-actions">
                   <button className="ui-button" type="button" disabled={openingTask || (task.source === "rosie" && running && threadId !== task.chatId)} onClick={() => void actOnTask(task)}>
                     {task.source === "rosie" ? "Open task" : "Open in app"}
@@ -941,7 +986,7 @@ export function Rosie() {
         <div className="ot-rosie-body" ref={scrollRef}>
           {visibleMessages.length === 0 && (
             <div className="ot-rosie-empty">
-              <OrionOrb size={64} />
+              <RosieMark size={72} />
               <div className="title">Ready when you are.</div>
               <div className="subtitle">
                 Choose a connected model, then ask for help with your apps,

@@ -92,7 +92,53 @@ pub fn gemini_args(model: &str, prompt: &str, session_id: Option<&str>) -> Vec<S
     a
 }
 
-pub fn prepare(
+// Gemini 0.61 ignores non-root system files. Give zero-grant requests an
+// empty working directory and a private user profile without inherited tools.
+#[derive(Debug)]
+pub(super) struct ToolFreeHome(std::path::PathBuf);
+
+impl Drop for ToolFreeHome {
+    fn drop(&mut self) {
+        // remove_dir_all unlinks symlinks without following them.
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+impl ToolFreeHome {
+    #[cfg(target_os = "macos")]
+    fn create(parent: &std::path::Path, account: &std::path::Path) -> Result<Self, String> {
+        use std::os::unix::fs::{symlink, DirBuilderExt};
+        let login = account.join("oauth_creds.json");
+        if !login.is_absolute() || !login.symlink_metadata().is_ok_and(|m| m.is_file()) {
+            return Err("Connect Google Gemini in Providers before using this model.".into());
+        }
+        let path = parent.join(format!("gemini-{}", ulid::Ulid::new()));
+        std::fs::DirBuilder::new().mode(0o700).create(&path).map_err(|e| e.to_string())?;
+        let home = Self(path);
+        let config = home.0.join(".gemini");
+        std::fs::create_dir(&config).map_err(|e| e.to_string())?;
+        let settings = serde_json::json!({
+            "security": {"auth": {"selectedType":"oauth-personal", "enforcedType":"oauth-personal", "useExternal":false}},
+            "tools": {"core":[], "discoveryCommand":"", "callCommand":""},
+            "admin": {"mcp":{"enabled":false}, "extensions":{"enabled":false}, "skills":{"enabled":false}},
+            "hooksConfig": {"enabled":false},
+            "privacy": {"usageStatisticsEnabled":false},
+            "general": {"enableAutoUpdate":false}
+        });
+        crate::mcp_config::write_private(&config.join("settings.json"), settings.to_string().as_bytes())
+            .map_err(|e| e.to_string())?;
+        // Share the CLI's existing login in place. Copying it would fork token refreshes.
+        symlink(login, config.join("oauth_creds.json")).map_err(|e| e.to_string())?;
+        Ok(home)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn create(_: &std::path::Path, _: &std::path::Path) -> Result<Self, String> {
+        Err("This Gemini profile is only available on macOS.".into())
+    }
+}
+
+pub(super) fn prepare(
     app: &AppHandle,
     prompt: &str,
     project_root: Option<&str>,
@@ -101,6 +147,7 @@ pub fn prepare(
     system_append: &str,
     allowed_tools: Option<&[String]>,
     ui_run_id: Option<&str>,
+    tool_free: bool,
 ) -> Result<SpawnSpec, String> {
     crate::mcp_grants::orion_only(allowed_tools)?;
     let cwd = project_root
@@ -113,14 +160,25 @@ pub fn prepare(
     let gem_dir = config_dir.join("cli-engines");
     std::fs::create_dir_all(&gem_dir).map_err(|e| e.to_string())?;
 
-    let server = crate::mcp_config::scoped_server(app, allowed_tools, ui_run_id)?;
-    let json = crate::cli_engine::config::gemini_mcp_config(&server, allowed_tools);
-    let settings =
-        crate::mcp_config::ScopedConfig::write(&gem_dir, "gemini-settings", json.as_bytes())?;
-    let envs = vec![(
-        "GEMINI_CLI_SYSTEM_SETTINGS_PATH".into(),
-        settings.path().to_string_lossy().into_owned(),
-    )];
+    let mut configs = Vec::new();
+    let mut home = None;
+    let (cwd, envs) = if tool_free {
+        if allowed_tools != Some(&[]) || session_id.is_some_and(|s| !s.is_empty()) {
+            return Err("This Gemini turn requires a fresh conversation without tools.".into());
+        }
+        let account = crate::cli_auth::cli_auth_scope("gemini_cli".into())?;
+        let profile = ToolFreeHome::create(&gem_dir, std::path::Path::new(&account.directory))?;
+        let path = profile.0.to_string_lossy().into_owned();
+        home = Some(std::sync::Arc::new(profile));
+        (path.clone(), vec![("GEMINI_CLI_HOME".into(), path)])
+    } else {
+        let server = crate::mcp_config::scoped_server(app, allowed_tools, ui_run_id)?;
+        let json = crate::cli_engine::config::gemini_mcp_config(&server, allowed_tools);
+        let settings = crate::mcp_config::ScopedConfig::write(&gem_dir, "gemini-settings", json.as_bytes())?;
+        let path = settings.path().to_string_lossy().into_owned();
+        configs.push(settings);
+        (cwd, vec![("GEMINI_CLI_SYSTEM_SETTINGS_PATH".into(), path)])
+    };
     // A shared GEMINI_SYSTEM_MD file races across app rails and replaces the
     // engine's own system prompt. Keep per-turn context in this turn instead.
     let prompt = if system_append.trim().is_empty() {
@@ -139,13 +197,39 @@ pub fn prepare(
         envs,
         cwd,
         stdin_data: None,
-        _configs: vec![settings],
+        _configs: configs,
+        _gemini_home: home,
     })
 }
 
 #[cfg(test)]
 mod gemini_args_tests {
     use super::gemini_args;
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn neon_home_uses_only_the_existing_login_and_cleans_up() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("orion-gemini-test-{}", ulid::Ulid::new()));
+        std::fs::create_dir(&dir).unwrap();
+        assert!(super::ToolFreeHome::create(&dir, &dir).is_err());
+        let login = dir.join("oauth_creds.json");
+        std::fs::write(&login, "fixture").unwrap();
+        let home = super::ToolFreeHome::create(&dir, &dir).unwrap();
+        let path = home.0.clone();
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o700);
+        let config = path.join(".gemini");
+        assert_eq!(std::fs::read_link(config.join("oauth_creds.json")).unwrap(), login);
+        let json: serde_json::Value = serde_json::from_slice(&std::fs::read(config.join("settings.json")).unwrap()).unwrap();
+        assert_eq!(json["tools"]["core"], serde_json::json!([]));
+        assert_eq!(json["security"]["auth"]["enforcedType"], "oauth-personal");
+        assert_eq!(json["hooksConfig"]["enabled"], false);
+        for name in ["mcp", "extensions", "skills"] { assert_eq!(json["admin"][name]["enabled"], false); }
+        drop(home);
+        assert!(!path.exists());
+        assert_eq!(std::fs::read_to_string(login).unwrap(), "fixture");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn builds_headless_argv() {
         let a = gemini_args("gemini-2.5-pro", "hello", None);

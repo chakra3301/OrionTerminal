@@ -18,6 +18,7 @@ import { ipc } from "@/lib/ipc";
 import { getAppState, setAppState } from "@/lib/db";
 import { inspectMemory } from "@/features/memory/sharedMemory";
 import { dispatchSend, dispatchResolved, dispatchCancel, dispatchOrionResume, providerSessionIdentity, recordDispatchedSession } from "./dispatchSend";
+import { providerModelValue } from "./modelSelection";
 import { rememberSessionOwner } from "./sessionOwnership";
 import { useProvidersStore } from "@/store/providersStore";
 import { BUILTIN_PROVIDER, CODEX_CLI_PROVIDER, GEMINI_CLI_PROVIDER } from "./seedData";
@@ -102,6 +103,26 @@ describe("dispatchSend routing", () => {
     expect(args[4]).toBeNull();
     expect(args[8]).toEqual([]);
     expect(args[2]).toContain("saved restricted context");
+  });
+
+  it.each([
+    [CODEX_CLI_PROVIDER, "gpt-6.3-astra", "/test/composite.png"],
+    [GEMINI_CLI_PROVIDER, "gemini-4-neon", null],
+  ] as const)("sends a fresh Photo request to %s without granting tools", async (provider, model, imagePath) => {
+    const chatId = "xdesign-photo";
+    await dispatchSend({
+      chatId,
+      value: providerModelValue(provider.id, model),
+      prompt: "Current Photo document: fixture",
+      history: [],
+      sessionId: null,
+      imagePath,
+      extra: { toolScope: [], systemAppend: "Photo catalog" },
+    });
+    expect(ipc.cliSend).toHaveBeenCalledWith(provider.kind, chatId, "Current Photo document: fixture",
+      null, null, model, "Photo catalog", imagePath, []);
+    expect(ipc.runtimeSend).not.toHaveBeenCalled();
+    expect(ipc.claudeSend).not.toHaveBeenCalled();
   });
 
   it("forwards narrow Gemini tool grants instead of losing them at IPC", async () => {
@@ -257,6 +278,21 @@ it("intersects coding aliases with agent and app grants without enabling unrestr
 });
 
 describe("dispatchSend CLI routing (Phase 2c)", () => {
+  it.each([
+    [CODEX_CLI_PROVIDER, "gpt-6.3-astra", "openai"],
+    [GEMINI_CLI_PROVIDER, "gemini-4-neon", "google"],
+  ] as const)("sends the selected ID through the chosen CLI or API connection ($1)", async (cli, model, kind) => {
+    const api: Provider = { ...openai, kind, baseUrl: kind === "google" ? "https://generativelanguage.googleapis.com/v1beta" : openai.baseUrl,
+      models: [{ id: model, label: model }] };
+    useProvidersStore.setState({ providers: [cli, api] });
+    await dispatchSend({ chatId: "cli", value: providerModelValue(cli.id, model), prompt: "test", history: [] });
+    expect(ipc.cliSend).toHaveBeenCalledWith(cli.kind, "cli", "test", null, null, model, "", null, null);
+    expect(ipc.runtimeSend).not.toHaveBeenCalled();
+    await dispatchSend({ chatId: "api", value: providerModelValue(api.id, model), prompt: "test", history: [] });
+    expect(vi.mocked(ipc.runtimeSend).mock.calls[0]?.slice(0, 3)).toEqual(["api", api.id, model]);
+    expect(ipc.cliSend).toHaveBeenCalledTimes(1);
+    expect(ipc.claudeSend).not.toHaveBeenCalled();
+  });
   it("a codex model routes to cliSend and never claudeSend/runtimeSend", async () => {
     await dispatchSend({
       chatId: "c3", value: "gpt-5.6-sol", prompt: "PROMPT",
@@ -290,5 +326,31 @@ describe("dispatchSend CLI routing (Phase 2c)", () => {
     expect(ipc.claudeSend).not.toHaveBeenCalled();
     expect(ipc.cliSend).not.toHaveBeenCalled();
     expect(ipc.runtimeSend).not.toHaveBeenCalled();
+  });
+});
+
+describe("workflow dispatch identity", () => {
+  const workflow = { id: "parent", chatId: "rosie" };
+  it("carries one parent across native and CLI children without altering account checks or grants", async () => {
+    const onReady = Object.assign(vi.fn(), { workflow, nativeAccount: "bound-account" });
+    for (const value of ["gpt-4o", "claude-opus-4-8", "gpt-5.6-sol", "gemini-2.5-pro"]) {
+      await dispatchSend({ chatId: "child-" + value, value, prompt: "P", history: [], extra: { toolScope: [] }, onReady });
+    }
+    expect(vi.mocked(ipc.runtimeSend).mock.calls[0]?.slice(5)).toEqual([[], undefined, undefined, undefined, workflow]);
+    expect(vi.mocked(ipc.claudeSend).mock.calls[0]?.slice(7)).toEqual([[], undefined, undefined, "bound-account", workflow]);
+    expect(ipc.cliSend).toHaveBeenCalledTimes(2);
+    for (const call of vi.mocked(ipc.cliSend).mock.calls) {
+      expect(call.slice(8)).toEqual([[], undefined, undefined, "bound-account", workflow]);
+    }
+    expect(onReady).toHaveBeenCalledTimes(4);
+  });
+  it("does not dispatch a cancelled preflight and distinguishes a rejected launch with no allowance", async () => {
+    const args = { chatId: "child", value: "gpt-5.6-sol", prompt: "P", history: [] };
+    const abort = Object.assign(() => { throw new Error("Cancelled"); }, { workflow });
+    await expect(dispatchSend({ ...args, onReady: abort })).rejects.toThrow("Cancelled");
+    expect(ipc.cliSend).not.toHaveBeenCalled();
+    vi.mocked(ipc.cliSend).mockRejectedValueOnce("The shared workflow model allowance is exhausted.");
+    await expect(dispatchSend({ ...args, onReady: Object.assign(() => {}, { workflow }) })).rejects.toMatchObject({ name: "PartialRun" });
+    expect(ipc.cliSend).toHaveBeenCalledTimes(1);
   });
 });

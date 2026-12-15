@@ -121,15 +121,10 @@ impl Provider for Gemini {
                 }
             }
         }
-        if let Some(usage) = v.get("usageMetadata").filter(|u| u.is_object()) {
-            let in_tokens = usage
-                .get("promptTokenCount")
-                .and_then(|x| x.as_u64())
-                .unwrap_or(0);
-            let out_tokens = usage
-                .get("candidatesTokenCount")
-                .and_then(|x| x.as_u64())
-                .unwrap_or(0);
+        let usage = &v["usageMetadata"];
+        if let (Some(in_tokens), Some(out_tokens)) = (
+            usage["promptTokenCount"].as_u64(), usage["candidatesTokenCount"].as_u64()
+        ) {
             out.push(StreamItem::Usage(TokenUsage {
                 input_tokens: in_tokens,
                 output_tokens: out_tokens,

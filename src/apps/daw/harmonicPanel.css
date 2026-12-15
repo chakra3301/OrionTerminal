@@ -1,0 +1,161 @@
+.daw .dw-hm.imported { flex-basis:334px }
+.daw .dw-hm.imported .dw-hm-page { min-height:302px }
+.daw .dw-hm.imported .dw-hm-top strong { color:#f2dfcc }
+.daw .dw-hm.imported .dw-hm-top > small { color:#cedce2;white-space:nowrap;font-size:10px }
+.daw .dw-hmp {
+  min-width:706px; min-height:291px; font-size:10px; line-height:1.16; color:#d8d9df;
+  display:grid; gap:3px; padding:4px; border:1px solid #202127; border-radius:4px;
+  background:linear-gradient(178deg,#774d56,#65414a 49%,#483740 66%,#444751 67%,#34363e);
+  box-shadow:inset 0 1px #fff2,0 2px 4px #1516206b; --tone:#79cbf4;
+}
+.daw .dw-hmp-full {
+  grid-template-columns:minmax(0,1fr) clamp(74px,14%,176px);
+  grid-template-rows:minmax(178px,1.8fr) minmax(103px,1fr);
+}
+.daw .dw-hmp-light {
+  min-width:707px;min-height:350px;grid-template-rows:minmax(105px,1.17fr) minmax(89px,1fr) minmax(89px,1fr) minmax(53px,.55fr);
+  background:linear-gradient(#292931 0%,#303039 32%,#34232d 33%,#61414b 38%,#422e39 81%,#272630 82%);
+}
+.daw .dw-hmp-rack,.daw .dw-hmp-tone,.daw .dw-hmp-filter,.daw .dw-hmp-light-top,
+.daw .dw-hmp-light-filters,.daw .dw-hmp-light-base,.daw .dw-hmp-base { display:grid; gap:3px; min-width:0; min-height:0 }
+.daw .dw-hmp-rack { grid-template-columns:1.07fr 1fr }
+.daw .dw-hmp-tone { grid-template-columns:1fr 1fr;grid-template-rows:1.33fr 1fr }
+.daw .dw-hmp-filter { grid-template-rows:1fr 1fr 1fr }
+.daw .dw-hmp-strip,.daw .dw-hmp-modes,.daw .dw-hmp-mod { display:flex; gap:2px; align-items:stretch; min-height:0; min-width:0 }
+.daw .dw-hmp-strip > .dw-hmp-bank { flex:1 }
+.daw .dw-hmp-strip > .dw-hmp-bank:first-child:not(:only-child){flex:0 0 25%}
+.daw .dw-hmp-base { grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(122px,1.16fr) minmax(106px,1fr) 3.5fr; background:#373941; border-radius:3px; padding:3px }
+.daw .dw-hmp-light-top { grid-template-columns:1.35fr 2fr 52px 1.05fr }
+.daw .dw-hmp-light-filters { grid-template-columns:2fr .85fr 1.21fr }
+.daw .dw-hmp-light-fx { display:grid; grid-template-columns:1fr 1.45fr 1fr 1fr; gap:3px; min-width:0 }
+.daw .dw-hmp-light-fx .dw-hmp-bank select { max-width:100px }
+.daw .dw-hmp-light-base { grid-template-columns:1.44fr 1fr 1fr }
+.daw .dw-hmp-bank {
+  min-width:0; min-height:0; position:relative; display:flex; flex-direction:column;
+  background:linear-gradient(112deg,#fff1,#6b606606); border-radius:3px;
+  box-shadow:inset 0 1px #fff2,inset -1px -1px #130a172e; padding:1px 3px 2px;
+}
+.daw .dw-hmp-bank > b {
+  font-size:10px; font-weight:500; line-height:12px; padding-left:3px; font-style:italic; color:#f2dee6;
+  text-shadow:0 1px 1px #160b1866; display:flex;align-items:center; gap:5px;
+}
+.daw .dw-hmp-bank > b::after { content:'';height:1px;background:#ffefef23;flex:1 }
+.daw .dw-hmp-bank > div { display:flex; flex-wrap:wrap; justify-content:space-evenly; align-items:center; gap:1px; flex:1;min-height:0 }
+.daw .dw-hmp-bank select {
+  min-width:45px; max-width:min(100%,95px);height:17px;flex:1 0 50px;
+  padding:0 2px; font:500 9px var(--dw-font,system-ui);background:#252831; color:#d0d4db;
+}
+.daw .dw-hmp-dial { display:flex; flex-direction:column; align-items:center; justify-content:center;min-width:26px;gap:2px }
+.daw .dw-hmp small { color:#d6d5db; font-size:9px; line-height:10px; text-shadow:0 1px 1px #0006; font-style:normal; white-space:nowrap }
+.daw .dw-hmp-dial > i {
+  display:block; padding:2px;border-radius:50%; background:conic-gradient(from 215deg,var(--tone) var(--arc),#1d2027 var(--arc) 290deg,transparent 290deg);
+}
+.daw .dw-hmp .dw-knob {
+  border:1px solid #24232a; background:linear-gradient(145deg,#565964,#1d2027 86%);
+  box-shadow:inset 0 1px #fff2,0 1px 2px #15151c94;
+}
+.daw .dw-hmp .dw-knob:hover {border-color:#fff8}
+.daw .dw-hmp .dw-knob > span::before { background:var(--tone);width:1px;height:31% }
+.daw .dw-hmp .dw-hmp-dial.main .dw-knob {
+  border:2px solid #25262b; background:conic-gradient(from 14deg,#87939e,#e2edf0,#8b929f,#d6dfe5,#75848e);
+  box-shadow:inset 0 0 0 1px #ebf3f847,0 2px 2px #15151ca1;
+}
+.daw .dw-hmp-dial.main .dw-knob > span::before {background:#353942;width:2px}
+.daw .dw-hmp-rails { height:100%; display:flex; justify-content:space-around; min-height:38px; flex:1; align-items:stretch; min-width:0 }
+.daw .dw-hmp-slider { display:flex; flex-direction:column; align-items:center; gap:3px; min-width:10px; flex:1 }
+.daw .dw-hmp-slider input {
+  --track:linear-gradient(#212027,#292933);
+  writing-mode:vertical-lr;direction:rtl;appearance:none;-webkit-appearance:none;border:0;cursor:ns-resize;
+  flex:1 1 0; min-height:10px; width:14px; touch-action:none; padding:0; margin:0;
+  background:var(--track) center/3px 100% no-repeat,repeating-linear-gradient(#fff2 0 1px,transparent 1px 5px);
+}
+.daw .dw-hmp-slider input::-webkit-slider-thumb {
+  appearance:none; -webkit-appearance:none; width:12px; height:8px;border:1px solid #22252b;
+  border-radius:2px;box-shadow:0 1px 1px #101215ab; background:linear-gradient(#828692,#5f6371 38%,var(--tone) 38% 56%,#494b59 56%);
+}
+.daw .dw-hmp-base .dw-hmp-rails {min-width:54px}
+.daw .dw-hmp-tone .dw-hmp-bank:nth-child(2) .dw-hmp-rails {min-width:79px}
+.daw .dw-hmp-tone .dw-hmp-bank:nth-child(2) select {max-width:61px}
+.daw .dw-hmp-tone .dw-hmp-bank:nth-child(2) .dw-hmp-slider small {font-size:8px}
+.daw .dw-hmp-more {min-width:0; min-height:0; display:flex;flex-direction:column; background:#3c4552; border-radius:3px;box-shadow:var(--dw-groove)}
+.daw .dw-hmp-more > .dw-hmp-strip {flex:1}
+.daw .dw-hmp-more .dw-hmp-strip:has(.dw-hmp-bank) .dw-hmp-bank:first-child {flex:5}
+.daw .dw-hmp-more .dw-hmp-strip:has(.dw-hmp-bank) .dw-hmp-bank:last-child:not(:only-child) {min-width:61px}
+.daw .dw-hmp-modes {align-items:center; gap:3px;background:linear-gradient(#565864,#3f404e); padding:2px 4px}
+.daw .dw-hmp-modes .dw-tool {height:17px;font-size:9px}
+.daw .dw-hmp-modes small { margin-left:auto }
+.daw .dw-hmp-env,.daw .dw-hmp-pad {
+  background-color:#363f50;background-image:linear-gradient(#fff1 1px,transparent 1px),linear-gradient(90deg,#fff1 1px,transparent 1px);
+  background-size:10% 20%; box-shadow:inset 0 0 6px #0006;
+}
+.daw .dw-hmp-env {flex:1;min-height:0;min-width:0; height:100%; touch-action:none}
+.daw .dw-hmp-env circle {fill:#95d7fc; stroke:#314b5f;stroke-width:.8;cursor:ew-resize}
+.daw .dw-hmp-env circle:hover {fill:#fff}
+.daw .dw-hmp-adsr { display:grid;grid-template-columns:1fr 1fr; gap:1px; padding:2px 6px }
+.daw .dw-hmp-pad {height:57%;width:80%; margin:1px 6px; touch-action:none;cursor:crosshair; position:relative}
+.daw .dw-hmp-pad i {position:absolute;width:9px;height:9px;border-radius:50%;transform:translate(-50%,50%);background:#a1e3fc;box-shadow:0 0 7px #5acdff}
+.daw .dw-hmp-mod {gap:1px;justify-content:space-evenly}
+.daw .dw-hmp-mod .dw-hmp-dial {flex-direction:row;min-width:0}
+.daw .dw-hmp-view { grid-column:2;grid-row:1/3;width:100%;height:100%; background:#100c18; border:3px solid #2e2e37; border-radius:4px }
+.daw .dw-hmp-preview {min-width:0;min-height:0}
+.daw .dw-hmp-empty {display:grid;place-items:center;color:#bec9d0}
+@container harmonic (max-width:840px) {
+  .daw .dw-hmp-full {grid-template-columns:minmax(0,1fr) 83px}
+  .daw .dw-hmp-rack {grid-template-columns:1fr 1.1fr}
+  .daw .dw-hmp-dial {min-width:23px}
+  .daw .dw-hmp small {font-size:8px}
+  .daw .dw-hmp-bank > div {gap:0}
+  .daw .dw-hmp-filter .dw-hmp-bank > b {position:absolute;top:1px;left:0}
+  .daw .dw-hmp-filter .dw-hmp-bank > div {margin-top:8px}
+}
+@container harmonic (max-width:768px) {
+  .daw .dw-hm.imported .dw-hm-page {overflow:auto}
+  .daw .dw-hmp-full {grid-template-columns:minmax(0,1fr); min-width:615px}
+  .daw .dw-hmp-full > .dw-hmp-view {display:none}
+}
+.daw .dw-hmp-fx { display:grid;grid-template-rows:20px minmax(0,1fr);flex:1;min-height:0 }
+.daw .dw-hmp-fx > div:first-child { display:flex;align-items:center;gap:3px;padding:1px 5px }
+.daw .dw-hmp-fx .dw-tool { height:17px; font-size:9px }
+.daw .dw-hmp-fx select {max-width:72px}
+.daw .dw-hmp-fx .dw-hmp-bank {flex-direction:row;align-items:center}
+.daw .dw-hmp-fx .dw-hmp-bank > b{ position:absolute;top:2px;left:4px;font-size:9px}
+.daw .dw-hmp-fx .dw-hmp-bank > div {margin-top:8px}
+
+.daw .dw-hmp-light .dw-hmp-bank > div { align-content:space-around }
+.daw .dw-hmp-light .dw-hmp-bank > div:has(> div[class^="dw-lt-"]) {display:grid; grid-template:100% / 100%; align-content:stretch}
+.daw .dw-hmp-light select { max-width:min(97px,100%); flex:0 1 90px }
+.daw .dw-hmp-light .dw-hmp-slider small { font-size:8px }
+.daw .dw-lt-timbre,.daw .dw-lt-stack,.daw .dw-lt-pitch,.daw .dw-lt-unison,.daw .dw-lt-gain {
+  display:grid;grid-template-rows:1fr 1fr;min-width:0;min-height:0;align-items:center; height:100%;justify-items:stretch;gap:2px;
+}
+.daw .dw-lt-stack > div,.daw .dw-lt-timbre > div,.daw .dw-lt-pitch > div:last-child,
+.daw .dw-lt-unison > div:first-child,.daw .dw-lt-toggles {
+  display:flex;align-items:center;justify-content:space-evenly;min-width:0;min-height:0;height:100%;gap:1px;
+}
+.daw .dw-lt-timbre {grid-template-rows:minmax(46px,1fr) 35px}
+.daw .dw-lt-timbre > div:first-child {gap:7px}
+.daw .dw-lt-timbre .dw-hmp-rails:first-child {flex:4}
+.daw .dw-lt-timbre .dw-hmp-rails:nth-child(2) {flex:6}
+.daw .dw-lt-pitch {grid-template-columns:43% 1fr;grid-template-rows:1fr}
+.daw .dw-lt-pitch > div:last-child {flex-wrap:wrap}
+.daw .dw-lt-pitch .dw-hmp-rails {min-width:57px}
+.daw .dw-lt-unison {grid-template-columns:39% 1fr;grid-template-rows:1fr}
+.daw .dw-lt-toggles,.daw .dw-lt-unison > div:first-child {flex-direction:column}
+.daw .dw-lt-gain {grid-template-rows:1fr 17px;justify-items:center}
+.daw .dw-lt-stack > select {justify-self:center;width:100%}
+.daw .dw-lt-unison select {width:95%;flex:0 0 17px}
+.daw .dw-hmp-light .dw-lt-mask {gap:7px}
+.daw .dw-hmp-light .dw-lt-mask .dw-hmp-rails {flex:1}
+.daw .dw-hmp-light-filters .dw-lt-stack,.daw .dw-hmp-light-base .dw-lt-stack {grid-template-rows:1.21fr 1fr}
+.daw .dw-hmp-light-filters .dw-lt-stack > div:last-child .dw-hmp-dial,
+.daw .dw-hmp-light-base .dw-lt-stack > div:last-child .dw-hmp-dial {flex-direction:row;gap:3px}
+.daw .dw-hmp .dw-hmp-led {
+  border:1px solid #0004; background:#211f274d; color:#d9d2d7; height:16px; font-size:9px; font-style:italic;
+  padding:0 3px; display:flex; align-items:center; justify-content:center; border-radius:3px; gap:3px;
+}
+.daw .dw-hmp .dw-hmp-led i {display:block;width:7px;height:7px;border-radius:50%;background:#26262f;border:1px solid #14151b;box-shadow:0 1px #fff4}
+.daw .dw-hmp .dw-hmp-led[aria-pressed=true] {color:#fff;background:#10101560}
+.daw .dw-hmp .dw-hmp-led[aria-pressed=true] i {background:var(--tone);box-shadow:0 0 4px var(--tone)}
+.daw .dw-hmp .dw-hmp-led:hover {background:#0006}
+.daw .dw-hm.imported:has(.dw-hmp-light) {flex-basis:397px; min-height:395px}
+.daw .dw-hm.imported .dw-hm-page:has(.dw-hmp-light) {min-height:359px}

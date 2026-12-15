@@ -1,3 +1,4 @@
+import { PartialRun } from "@/features/agents/workflowBudget";
 import { invoke } from "@tauri-apps/api/core";
 import { computeAllLayouts } from "@open-pencil/core/layout";
 import { SceneGraph } from "@open-pencil/scene-graph";
@@ -54,7 +55,7 @@ type Artwork = { name: string; alt: string; dataUrl: string };
 export type WebsiteBuild = {
   brief: string;
   archives?: ArchivesAttachment;
-  state: "running" | "paused" | "failed" | "done";
+  state: "running" | "paused" | "failed" | "done" | "partial";
 };
 type Research = {
   evidence: string;
@@ -77,7 +78,7 @@ type BuildCheckpoint = (
   | { step: "screenshots"; research: Research; handoff: Handoff; site: Site }
   | { step: "publish"; research: Research; handoff: Handoff; site: Site }
   | { step: "done"; result: WebsiteResult; answer: string }
-) & { bindings?: Partial<Record<WebsiteSurface, TaskBinding>> };
+) & { bindings?: Partial<Record<WebsiteSurface, TaskBinding>>; partialReport?: string };
 
 const stopWords = new Set("after about archive archives based build could create design from generate into landing make named note notes page please responsive Rosie site that their them this using want website what when where with would".toLowerCase().split(" "));
 
@@ -436,7 +437,9 @@ export async function runWebsiteWorkflow(
 ): Promise<string> {
   const { id, chatId, build: { brief, archives } } = task;
   const journal = await openWorkflowTask<BuildCheckpoint>({ id, chatId, kind: "website" }, { step: "research" });
+  const workflow = { id, chatId };
   let checkpoint = journal.checkpoint;
+  if (checkpoint.partialReport) throw new PartialRun(checkpoint.partialReport);
   let stage: Stage = "Archives";
   const save = async (next: BuildCheckpoint) => {
     const saved = { bindings: checkpoint.bindings, ...next };
@@ -449,7 +452,7 @@ export async function runWebsiteWorkflow(
       surface, signal, prior, scope: () => [id, "website-analysis-v1:no-tools"],
     });
     if (!prior || prior.nativeAccount !== binding.nativeAccount) await save({ ...checkpoint, bindings: { ...checkpoint.bindings, [surface]: binding } });
-    return Object.assign(() => { checkRun?.(); check(); }, { nativeAccount: check.nativeAccount });
+    return Object.assign(() => { checkRun?.(); check(); }, { nativeAccount: check.nativeAccount, workflow });
   };
   try {
     for (;;) {
@@ -488,9 +491,10 @@ export async function runWebsiteWorkflow(
             if (saved) return { dataUrl: saved.dataUrl, bytes: Uint8Array.from(atob(saved.dataUrl.split(",")[1]!), byte => byte.charCodeAt(0)) };
             const image = await generate(async () => {
               signal.throwIfAborted();
+              checkRun?.();
               generated[key] = "requested";
               await save({ ...artworkStep, generated });
-            });
+            }, workflow);
             generated[key] = { dataUrl: image.dataUrl };
             await save({ ...artworkStep, generated });
             return image;
@@ -557,6 +561,7 @@ export async function runWebsiteWorkflow(
                 (review.reduced !== "still" || checked.reduced === "still")) next = { ...candidate, review: checked };
           } catch (error) {
             signal.throwIfAborted();
+            if (error instanceof PartialRun) throw error;
             report(stage, "error", error instanceof Error ? error.message : String(error));
           }
           check();
@@ -594,6 +599,16 @@ export async function runWebsiteWorkflow(
       }
     }
   } catch (error) {
+    if (!signal.aborted && error instanceof PartialRun) {
+      const design = "handoff" in checkpoint && checkpoint.step !== "save-design"
+        ? "XDesign saved " + checkpoint.handoff.title + "." : "No saved design was confirmed.";
+      const review = "site" in checkpoint && checkpoint.site.review ? reviewSummary(checkpoint.site.review)
+        : "Visual checks were not completed.";
+      const partialReport = [error.message, design, review, "Unfinished stage · " + stage + ". The website was not published."].join("\n\n");
+      await save({ ...checkpoint, partialReport });
+      report(stage, "error", partialReport);
+      throw new PartialRun(partialReport);
+    }
     report(stage, "error", signal.aborted ? "Stopped" : error instanceof Error ? error.message : String(error));
     throw error;
   }

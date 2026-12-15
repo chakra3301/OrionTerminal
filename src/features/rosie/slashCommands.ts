@@ -19,6 +19,8 @@ export const ROSIE_COMMANDS: RosieCommand[] = [
   { name: "/research-code", description: "Research in Archives, then apply the findings in Orion",
     examples: [RESEARCH_CODE_EXAMPLE] },
   { name: "/emp", description: "Delegate a task to an existing EMP agent and project", examples: [EMP_TASK_EXAMPLE] },
+  { name: "/browse", description: "Share a tab in Orion Browser with Rosie",
+    examples: ["/browse Summarize this page", "/browse --visual Describe the layout", "/browse https://tauri.app/ Find the macOS installation guide"] },
   { name: "/website", description: "Build a website from a brief",
     examples: ["/website Build a portfolio with a motion hero and a contact page"] },
   { name: "/revise", description: "Revise a website Rosie built in this conversation",
@@ -41,4 +43,9 @@ export function matchingRosieCommands(draft: string) {
 export function rosieCommandGuide(draft: string) {
   const command = draft.trim().toLowerCase();
   return command === "/help" ? "help" : command === "/commands" ? "commands" : null;
+}
+
+export function browserCommand(draft: string): string | null {
+  const match = /^\/browse(?:\s+(.*))?$/is.exec(draft.trim());
+  return match ? match[1]?.trim() ?? "" : null;
 }

@@ -9,6 +9,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { useWindowVisible } from "./WindowOcclusionContext";
 import { useSpotify } from "@/store/spotifyStore";
 
 const REDIRECT_URI = "http://127.0.0.1:8765/callback";
@@ -39,12 +40,23 @@ export function SpotifyWidget() {
   const polledAt = useRef(Date.now());
   const basePos = useRef(0);
 
+  const visible = useWindowVisible();
   useEffect(() => {
+    if (!visible) return;
     void refreshStatus();
     void poll();
-    const id = setInterval(() => void poll(), 2500);
+  }, [poll, refreshStatus, visible]);
+
+  useEffect(() => {
+    if (!visible || !linked) return;
+    let pending = false;
+    const id = setInterval(() => {
+      if (pending) return;
+      pending = true;
+      void poll().finally(() => { pending = false; });
+    }, 2500);
     return () => clearInterval(id);
-  }, [poll, refreshStatus]);
+  }, [visible, linked, poll]);
 
   const playing = now?.is_playing ?? false;
 
@@ -54,10 +66,10 @@ export function SpotifyWidget() {
   }, [now?.position_s, now?.track]);
 
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || !open || !visible) return;
     const id = setInterval(() => setTick((t) => t + 1), 500);
     return () => clearInterval(id);
-  }, [playing]);
+  }, [playing, open, visible]);
 
   useEffect(() => {
     if (!open) return;

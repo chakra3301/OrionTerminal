@@ -1,0 +1,51 @@
+.daw .daw-editor {
+  & .daw-ed-envelope {
+    position: absolute; top: 15px; left: 0; width: 100%; height: calc(100% - 15px); pointer-events: none;
+  }
+  & .daw-ed-handle, & .daw-ed-copy {
+    position: absolute; display: grid; place-items: center; padding: 0; z-index: 2;
+    color: #ffe0a1; background: #334550; border-radius: 2px;
+    border: 1px solid #26323d; opacity: 0; pointer-events: none;
+  }
+  & .daw-ed-copy { top: 0; right: 7px; width: 16px; height: 15px; cursor: copy; }
+  & .daw-ed-handle {
+    cursor: ew-resize; width: 8px; height: 8px; margin-left: -4px; top: 15px;
+    border-radius: 50%; background: #e6e8e4; box-shadow: 0 1px 2px #172026aa;
+  }
+  & .daw-ed-handle.curve { margin-top: -4px; cursor: ns-resize; background: #fac477; }
+  & .daw-ed-handle.gain {
+    top: auto; bottom: 0; width: 17px; height: 6px; margin-left: -8px;
+    border-radius: 3px; background: linear-gradient(#f9faf8,#9daaa9); cursor: ns-resize;
+  }
+  & .tool-draw .daw-ed-clip:is(:hover,:focus-within) :is(.daw-ed-copy,.daw-ed-handle) {
+    opacity: 1; pointer-events: auto;
+  }
+  & .daw-ed-handle:hover, & .daw-ed-handle:active { background: #ffcb71; }
+  & .daw-ed-level {
+    position: absolute; bottom: 7px; right: 1px; padding: 0 3px; pointer-events: none;
+    font-size: 9px; font-weight: 600; line-height: 14px;
+    border-radius: 2px; background: #1a2833cb; color: #ffe1af;
+  }
+}
+
+.daw .daw-editor {
+  & .daw-ed-handle:is(.fadeIn,.fadeOut) {
+    width: 13px; height: 13px; margin-left: -6.5px; top: 13px;
+    border: 0; border-radius: 0; background: none; box-shadow: none;
+    filter: drop-shadow(0 1px 1px #121b23);
+    &::before { content: ''; background: #f2f2eb; width: 8px; height: 8px; clip-path: polygon(0 0,100% 0,0 100%); }
+    &.fadeIn::before { transform: scaleX(-1); }
+    &.manual::before { width: 11px; height: 11px; }
+    &:hover::before, &:focus::before { background: #ffc56d; }
+    &:is(:hover,:focus,:active)::after { content: ''; position: absolute; top: 9px; height: 400px; width: 1px; background: #fff7cc70; pointer-events: none; }
+  }
+  & .daw-ed-handle.gain {
+    border-radius: 20px 20px 0 0; height: 8px; width: 19px; margin-left: -9.5px;
+    background: linear-gradient(#f4f7f7,#aebbc0);
+    &:hover, &:active { background: #ffcb71; }
+  }
+  & .daw-ed-level {
+    right: auto; transform: translateX(-50%); bottom: 9px;
+    white-space: nowrap; font-size: 10px;
+  }
+}

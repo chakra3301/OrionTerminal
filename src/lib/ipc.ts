@@ -1,3 +1,4 @@
+import type { WorkflowRef } from "@/features/agents/workflowBudget";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { currentUiRun } from "@/features/agents/uiActionRuns";
 
@@ -235,9 +236,11 @@ export const ipc = {
     checkpointTurnId?: string,
     cliRecovery?: { scope: string; projectId?: string },
     expectedAccount?: string,
+    workflow?: WorkflowRef,
   ): Promise<void> =>
     invoke("claude_send", {
       chatId,
+      ...(workflow && { workflow }),
       uiRunId: currentUiRun(chatId),
       prompt,
       projectRoot,
@@ -262,9 +265,11 @@ export const ipc = {
     reviewedProviderIdentity?: string,
     checkpointTurnId?: string,
     recoveryPreamble?: string,
+    workflow?: WorkflowRef,
   ): Promise<void> =>
     invoke(reviewedProviderIdentity === undefined ? "runtime_send" : "runtime_send_reviewed", {
       chatId,
+      ...(workflow && { workflow }),
       uiRunId: currentUiRun(chatId),
       providerId,
       model,
@@ -303,8 +308,10 @@ export const ipc = {
     checkpointTurnId?: string,
     cliRecovery?: { scope: string; projectId?: string; resumeChat?: boolean },
     expectedAccount?: string,
+    workflow?: WorkflowRef,
   ): Promise<void> =>
     invoke("cli_send", {
+      ...(workflow && { workflow }),
       uiRunId: currentUiRun(chatId),
       engine,
       chatId,
@@ -523,8 +530,9 @@ export const ipc = {
     model: string,
     prompt: string,
     size: string,
+    workflow?: WorkflowRef,
   ): Promise<{ b64: string; mime: string }> =>
-    invoke("xdesign_image_gen", { providerKind, baseUrl, keyRef, model, prompt, size }),
+    invoke("xdesign_image_gen", { providerKind, baseUrl, keyRef, model, prompt, size, ...(workflow && { workflow }) }),
   xdesignGenerateCanvasImage: (request: {
     chatId: string; turnId: string; providerKind: string; baseUrl: string;
     keyRef: string; model: string; prompt: string; size: string;

@@ -13,12 +13,31 @@ mod process_group;
 mod cli_engine;
 mod cli_auth;
 mod codex_subscription;
+#[cfg(not(xdesign_app))]
+mod code_index;
 pub mod db_backup;
 mod draft_recovery;
 mod quit_guard;
 #[cfg(target_os = "macos")]
 mod quit_guard_macos;
 mod fs_ops;
+#[cfg(not(xdesign_app))]
+pub mod daw_au;
+#[cfg(not(xdesign_app))]
+mod daw_capture;
+#[cfg(not(xdesign_app))]
+mod daw_encode;
+#[cfg(not(xdesign_app))]
+mod daw_files;
+#[cfg(not(xdesign_app))]
+mod daw_library;
+mod daw_keys;
+#[cfg(not(xdesign_app))]
+mod flex_catalog;
+#[cfg(not(xdesign_app))]
+mod daw_midi;
+#[cfg(not(xdesign_app))]
+mod daw_midi_out;
 mod fx_tool_output;
 mod fs_watch;
 mod git_ops;
@@ -53,6 +72,8 @@ mod xdesign_state;
 mod xdesign_archive;
 mod rosie_sites;
 mod rosie_web_capture;
+mod orion_browser;
+mod studio_window_chrome;
 mod rosie_code;
 mod xdesign_preview;
 mod xdesign_project_imports;
@@ -477,6 +498,7 @@ pub fn run() {
             quit_guard::app_quit_decide,
             fs_ops::read_dir_tree,
             fs_ops::read_file,
+            code_index::replace_code_chunks,
             fs_ops::theme_read_markdown,
             intake::intake_discover,
             intake::intake_inspect,
@@ -508,6 +530,29 @@ pub fn run() {
             fs_ops::count_files,
             fs_ops::save_file_atomic,
             fs_ops::write_file_base64,
+            daw_au::daw_audio_unit,
+            daw_capture::daw_input_devices,
+            daw_capture::daw_capture_start,
+            daw_capture::daw_capture_poll,
+            daw_capture::daw_capture_finish,
+            daw_files::daw_read_file,
+            daw_files::daw_write_file,
+            daw_files::daw_decode_audio,
+            daw_encode::daw_encode_audio,
+            daw_library::daw_music_library,
+            daw_library::daw_visual_image,
+            daw_keys::daw_keys_bank,
+            flex_catalog::daw_flex_catalog,
+            daw_midi::daw_midi_start,
+            daw_midi::daw_midi_stop,
+            daw_midi::daw_midi_clock_watch,
+            daw_midi_out::daw_midi_clock_list,
+            daw_midi_out::daw_midi_clock_open,
+            daw_midi_out::daw_midi_out_list,
+            daw_midi_out::daw_midi_out_open,
+            daw_midi_out::daw_midi_out_send,
+            daw_midi_out::daw_midi_out_panic,
+            daw_midi_out::daw_midi_out_close,
             fs_ops::analysis_work_dir,
             fs_ops::path_exists,
             fs_ops::search_in_files,
@@ -687,6 +732,8 @@ pub fn run() {
             rosie_code::rosie_code_open_file,
             rosie_code::rosie_code_open_preview,
             rosie_sites::rosie_site_save,
+            orion_browser::orion_browser,
+            studio_window_chrome::set_studio_window_chrome,
             rosie_web_capture::rosie_website_capture,
             rosie_web_capture::rosie_website_capture_remove,
             rosie_sites::rosie_site_preview,

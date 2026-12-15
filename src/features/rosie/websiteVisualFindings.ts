@@ -1,3 +1,4 @@
+import { PartialRun } from "@/features/agents/workflowBudget";
 import type { TaskCheck } from "@/features/agents/taskPreflight";
 import { invoke } from "@tauri-apps/api/core";
 import { prepareHtmlPreview } from "@/apps/xdesign/htmlPreviewBridge";
@@ -42,6 +43,7 @@ export async function reviewWebsiteScreenshots(html: string, signal: AbortSignal
     return { state: "reviewed", observations: readVisualObservations(reply) };
   } catch (error) {
     signal.throwIfAborted();
+    if (error instanceof PartialRun) throw error;
     log.warn("Website screenshot review unavailable", error);
     return { state: "unavailable", reason: "The desktop screenshot or visual model review could not finish." };
   } finally {

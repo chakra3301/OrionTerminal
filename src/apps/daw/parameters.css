@@ -1,0 +1,59 @@
+.daw .dw-pm {
+  --pm-wire: #e47375;
+  & .pm-lines, & .pm-modules { position: absolute; inset: 0; overflow: visible; pointer-events: none; transform-origin: 0 0; }
+  & .pm-lines path { fill: none; stroke-linecap: round; }
+  & .pm-lines .hit { stroke: transparent; stroke-width: 12; pointer-events: stroke; cursor: pointer; }
+  & .pm-lines .outline { stroke: #151c2499; stroke-width: 4; }
+  & .pm-lines .wire { stroke: #c55a61; stroke-width: 1.85; }
+  & .pm-lines .related .wire { stroke: #ff8383; stroke-width: 2.5; }
+  & .pm-lines :is(g:hover, .active) > .wire { stroke: #ffd496; stroke-width: 3; }
+  & .pm-lines .pm-pending { stroke: #ffc3bb; stroke-width: 2.5; stroke-dasharray: 8 4; }
+  & .pm-module {
+    position: absolute; pointer-events: auto; cursor: move; touch-action: none;
+    color: #e1e8ec; background: linear-gradient(#53606c,#414d56);
+    border-radius: 6px; box-shadow: inset 0 1px #90a1ad68, 0 0 0 1px #18232b, 0 3px 6px #131c2459;
+  }
+  & .pm-module.current { box-shadow: 0 0 0 1.5px #efbd79, 0 3px 9px #121a23aa; }
+  & .pm-module.over { box-shadow: 0 0 0 2px #b4ee86; }
+  & .pm-module.off { filter: saturate(.3); opacity: .68; }
+  & .fade { opacity: .18; }
+  & .pm-head {
+    display: flex; height: 29px; align-items: center; gap: 4px; padding: 0 4px 0 7px;
+    border-radius: 6px 6px 0 0; background: linear-gradient(#65727e,#53616c); border-bottom: 1px solid #323d46;
+  }
+  & .pm-head > svg { color: #fa8b86; flex: none; }
+  & .pm-head div { min-width: 0; flex: 1; }
+  & :is(.pm-head,.pm-selected) :is(b,small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  & :is(.pm-head,.pm-selected) small { font-size: 9.5px; color: #c1cfd9; font-weight: 400; }
+  & .pm-head b { font-size: 11px; color: #f2f7fa; letter-spacing: -.12px; }
+  & .pm-head button {
+    background: #41505b; border-radius: 3px; width: 16px; height: 17px; display: grid; place-items: center;
+    padding: 0; color: #dfebef; cursor: pointer; border: 0; flex: none;
+  }
+  & .pm-head button:hover { background: #778793; }
+  & .pm-ports { display: flex; }
+  & .pm-ports > div { min-width: 0; flex: 1; }
+  & .pm-ports > div:empty { flex: 0; }
+  & .pm-ports button {
+    color: #d4dee6; width: 100%; border: 0; font-size: 10.5px; font-weight: 500;
+    position: relative; display: block; background: transparent; height: 18px; cursor: crosshair;
+    padding: 0 3px; line-height: 18px; text-align: left;
+  }
+  & .pm-ports button span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  & .pm-output button { text-align: right; padding-right: 10px; }
+  & .pm-input button { padding-left: 10px; }
+  & .pm-ports button:not(.pm-more)::after {
+    content: ''; position: absolute; display: block; width: 10px; height: 10px; top: 5px;
+    background: var(--pm-wire); border-radius: 50%; box-shadow: inset 0 1px 2px #fff6, inset 0 -2px 2px #492c3466, 0 0 0 1px #212730;
+  }
+  & .pm-input button::after { left: -5px; }
+  & .pm-output button::after { right: -5px; }
+  & .pm-ports .pm-more { color: #a8d8e8; cursor: pointer; }
+  & .pm-ports button:is(:hover,[aria-pressed=true],.over) { background: #26353e88; color: #fff5ce; --pm-wire: #ffce85; }
+  & .pm-ports button.compatible { --pm-wire: #b0ed83; }
+  & .route-inspector { min-height: 42px; }
+  & .route-inspector .pm-selected { flex: 1; min-width: 96px; text-align: left; background: transparent; border: 0; color: #d2dfe7; font-weight: 500; }
+  & .route-inspector output { font-size: 11px; color: #c9ef9a; min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; }
+  & .route-status i { background: var(--pm-wire); }
+  & .route-status small { max-width: 30%; text-overflow: ellipsis; overflow: hidden; }
+}

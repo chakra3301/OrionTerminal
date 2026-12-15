@@ -1,0 +1,74 @@
+.daw .dw-gross {
+  display:grid; flex:1; min-height:386px; grid-template-columns:minmax(210px,29%) 1fr; gap:7px;
+  --profile:#a3e8b4; font-size:10.5px; color:#c7d8e0;
+}
+.daw .dw-gross.volume { --profile:#f7bd80; }
+.daw .dw-gross-banks,.daw .dw-gross-right,.daw .dw-gross-bank {
+  display:flex; flex-direction:column; gap:5px; min-width:0;
+}
+.daw .dw-gross-bank {
+  flex:1; background:#25333d; padding:4px; box-shadow:var(--dw-groove); border-radius:5px;
+  --pulse:#a3e8b4;
+}
+.daw .dw-gross-bank.volume { --pulse:#f7bd80; }
+.daw .dw-gross-bank header {
+  display:flex; align-items:center; color:var(--pulse); gap:8px; padding:0 4px;
+  height:15px; font-size:10px;
+}
+.daw .dw-gross-bank header button { color:inherit; cursor:pointer; font-weight:700; background:none; }
+.daw .dw-gross-bank header button[aria-pressed=true] { text-decoration:underline; }
+.daw .dw-gross-bank header span,.daw .dw-gross-cells button span {
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis; pointer-events:none;
+}
+.daw .dw-gross-cells {
+  display:grid; grid-template-columns:repeat(4,1fr); grid-template-rows:repeat(9,1fr);
+  gap:2px; flex:1; min-height:0;
+}
+.daw .dw-gross-cells button {
+  min-width:0; min-height:0; padding:0 3px; border-radius:2px; overflow:hidden;
+  color:#97aebd; cursor:pointer; font-size:9.5px; line-height:1.2; background:linear-gradient(#435461,#384954);
+}
+.daw .dw-gross-cells button[data-filled=true] { color:var(--pulse); }
+.daw .dw-gross-cells button[data-target=true] { background:#546b75; }
+.daw .dw-gross-cells button[aria-pressed=true] { box-shadow:inset 0 0 0 1px #f5fcff; color:#fff; }
+.daw .dw-gross-cells button[data-queued] { box-shadow:inset 0 0 0 2px var(--pulse); }
+.daw .dw-gross-cells button[data-sounding] { color:#17272b; background:var(--pulse); font-weight:700; }
+.daw .dw-gross-cells button:hover,.daw .dw-gross-options button:hover { filter:brightness(1.24); }
+.daw .dw-gross-options { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.daw .dw-gross-options label { display:flex; gap:4px; align-items:center; }
+.daw .dw-gross-options select { padding:0 3px; }
+.daw .dw-gross-options button {
+  cursor:pointer; border-radius:3px; padding:3px 7px; font-size:10px;
+  background:linear-gradient(#5a6c76,#40505d); box-shadow:var(--dw-lip); color:#dce7eb;
+}
+.daw .dw-gross-options button[aria-pressed=true],
+.daw .dw-gross.volume .dw-studio-tabs button[aria-pressed=true] { background:var(--profile); color:#17272b; }
+.daw .dw-gross-options span { font-size:10px; color:#a8c2d2; margin-left:auto; }
+.daw .dw-gross .dw-wave-grid {
+  inset:22px 9px 7px 26px;
+  background-image:linear-gradient(to right,#9cb3c533 1px,transparent 1px),
+    linear-gradient(to bottom,#9cb3c533 1px,transparent 1px),
+    linear-gradient(to right,#9cb3c50d 1px,transparent 1px),
+    linear-gradient(to bottom,#9cb3c50d 1px,transparent 1px);
+  background-size:25% 12.5%,25% 12.5%,6.25% 3.125%,6.25% 3.125%;
+}
+.daw .dw-gross-grid,.daw .dw-gross-grid svg {
+  position:absolute; inset:0; width:100%; height:100%; pointer-events:none;
+  color:#91acbb; font:9px/1 system-ui; font-variant-numeric:tabular-nums;
+}
+.daw .dw-gross-grid span { position:absolute; top:-15px; transform:translateX(-50%); }
+.daw .dw-gross-grid small { position:absolute; right:calc(100% + 7px); transform:translateY(-50%); font-size:inherit; }
+.daw .dw-gross .dw-fxp-guide { display:none; }
+.daw .dw-gross[data-read] .dw-gross-playhead {
+  position:absolute; top:0; bottom:0; left:var(--head-x); width:1px; pointer-events:none;
+  background:#f5fbff96; box-shadow:0 0 4px #afc3d7;
+}
+.daw .dw-gross[data-read] .dw-gross-playhead::after {
+  content:''; position:absolute; left:-3px; top:var(--head-y); margin-top:-3.5px;
+  width:7px; height:7px; border-radius:50%; background:#fff; box-shadow:0 0 6px var(--profile);
+}
+@container plugin (max-width:715px){
+  .daw .dw-gross { grid-template-columns:1fr; min-height:570px; grid-template-rows:220px 1fr; }
+  .daw .dw-gross-banks { flex-direction:row; }
+  .daw .dw-gross-options span { display:none; }
+}

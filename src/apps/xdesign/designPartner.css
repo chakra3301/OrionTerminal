@@ -57,61 +57,7 @@
   font-weight: 600;
 }
 
-.xd-claude-rail .xd-rail-tools {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 28px;
-  padding: 4px 8px;
-  border: 1px solid var(--work-line);
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--work-secondary);
-  font: 500 11px var(--f-display);
-  cursor: pointer;
-}
-.xd-claude-rail .xd-rail-tools:hover:not(:disabled) { background: var(--work-hover); color: var(--work-text); }
-.xd-claude-rail .xd-rail-tools[aria-expanded="true"]:not(:disabled) {
-  border-color: var(--work-line-strong);
-  background: var(--work-selected);
-  color: var(--work-text);
-}
-.xd-claude-rail .xd-rail-tools:disabled { opacity: .45; cursor: default; }
-:root body .xd-claude-rail .xd-rail-tools + .xd-menu {
-  --xd-panel: color-mix(in srgb, var(--xd-window-backing) 94%, var(--work-text));
-  --xd-text: var(--work-text);
-  --xd-text-2: var(--work-secondary);
-  --xd-text-3: var(--work-muted);
-  --xd-accent: var(--work-selected);
-  --t-on-accent: var(--work-text);
-  min-width: 176px;
-  border-color: var(--work-line-strong);
-  border-radius: var(--r-md);
-  background: var(--xd-panel);
-  box-shadow: var(--work-shadow-popup);
-}
-
-:root body .xd-claude-rail .xd-rail-tools + .xd-menu > .xd-menu-scroll { background: var(--xd-panel); }
-.xd-rail-tools + .xd-menu > [role="separator"] { margin: 4px; border-color: var(--work-line); }
-.xd-rail-tools + .xd-menu > .xd-menu-item {
-  display: block;
-  padding-inline: var(--space-2);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.25;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.xd-rail-tools + .xd-menu > .xd-menu-item::before,
-.xd-rail-tools + .xd-menu > .xd-menu-item::after { content: none; }
-.xd-rail-tools + .xd-menu > .xd-menu-item:disabled { cursor: default; }
-:root body .xd-claude-rail .xd-rail-tools + .xd-menu > .xd-menu-item:focus-visible {
-  outline: 1px solid color-mix(in srgb, var(--work-text) 55%, transparent);
-  outline-offset: -1px;
-}
-
 .xd-rail-button,
-.xd-tool-mode-clear,
 .xd-claude-rail .ot-claude-action {
   display: inline-grid;
   place-items: center;
@@ -126,7 +72,7 @@
   cursor: pointer;
 }
 
-.xd-claude-rail :is(.xd-rail-button, .xd-tool-mode-clear, .ot-claude-action):hover:not(:disabled) {
+.xd-claude-rail :is(.xd-rail-button, .ot-claude-action):hover:not(:disabled) {
   color: var(--work-text);
   background: var(--work-hover);
 }
@@ -139,29 +85,9 @@
 .xd-rail-button:disabled { opacity: .45; cursor: default; }
 .xd-claude-rail-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
-.xd-tool-mode-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex: none;
-  padding: 2px 8px 2px 12px;
-  border-bottom: 1px solid var(--work-line);
-  background: var(--work-selected);
-  color: var(--ui-accent-ink);
-  font-size: 11px;
-}
-
 .xd-rail-error {
-  flex: none;
   max-height: 72px;
   overflow: auto;
-  overflow-wrap: anywhere;
-  margin: 0;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--work-line);
-  color: var(--work-secondary);
-  font-size: 12px;
 }
 
 :root body .xd-claude-rail .ot-claude-rail { background: transparent; }

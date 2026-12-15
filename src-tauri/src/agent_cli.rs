@@ -65,6 +65,24 @@ pub fn agent_path() -> String {
     agent_path_from(LOGIN_PATH.as_deref(), &crate::claude_cli::augmented_path())
 }
 
+// Finder's default PATH can put a stale Homebrew Codex ahead of the user's
+// installation. Use the same lookup as agent tabs unless the launcher pinned a PATH.
+fn use_codex_login_path(program: &str, path: &str) -> bool {
+    program == "codex" && path.split(':').all(|dir| {
+        matches!(dir, "" | "/usr/bin" | "/bin" | "/usr/sbin" | "/sbin")
+    })
+}
+
+pub(crate) fn connector_path(program: &str) -> String {
+    if cfg!(target_os = "macos")
+        && use_codex_login_path(program, &std::env::var("PATH").unwrap_or_default())
+    {
+        agent_path()
+    } else {
+        crate::claude_cli::augmented_path()
+    }
+}
+
 fn agent_path_from(login: Option<&str>, fallback: &str) -> String {
     let mut seen = HashSet::new();
     login
@@ -374,6 +392,17 @@ pub async fn agent_cli_info(agent: String) -> Result<AgentInfo, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finder_codex_follows_the_login_shell_and_respects_pinned_launches() {
+        let finder = "/usr/bin:/bin:/usr/sbin:/sbin";
+        assert!(use_codex_login_path("codex", finder));
+        assert!(use_codex_login_path("codex", ""));
+        assert!(!use_codex_login_path("gemini", finder));
+        assert!(!use_codex_login_path("claude", finder));
+        assert!(!use_codex_login_path("codex", "/private/pinned cli/bin:/usr/bin"));
+        assert!(!use_codex_login_path("codex", "/opt/homebrew/bin:/bin"));
+    }
 
     #[test]
     fn agent_path_drops_node_modules_and_keeps_login_order() {

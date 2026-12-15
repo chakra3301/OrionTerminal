@@ -44,8 +44,6 @@ vi.mock('@/store/pluginManagerStore', () => ({ usePluginManager: Object.assign((
 vi.mock('@/store/communityPluginStore', () => ({ useCommunityPlugins: vi.fn(() => null) }));
 vi.mock('@/lib/hotkeys', () => ({ HotkeyHost: vi.fn(() => null) }));
 vi.mock('@/lib/firstLaunchDefaults', () => ({ initializeFirstLaunchDefaults: vi.fn() }));
-vi.mock('@/store/hermesStore', () => ({ useHermes: vi.fn(() => null) }));
-vi.mock('@/store/commandStore', () => ({ useCommand: vi.fn(() => null) }));
 vi.mock('@/store/providersStore', () => ({ useProvidersStore: vi.fn(() => null) }));
 vi.mock('@/store/skillsStore', () => ({ useSkillsStore: vi.fn(() => null) }));
 vi.mock('@/store/agentsStore', () => ({ useAgentsStore: vi.fn(() => null) }));

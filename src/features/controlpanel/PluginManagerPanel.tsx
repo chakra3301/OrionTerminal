@@ -30,8 +30,6 @@ const ACCENT_RGB: Record<string, string> = {
   archives: "var(--neon-green-rgb)",
   orion: "var(--neon-cyan-rgb)",
   xdesign: "var(--neon-magenta-rgb)",
-  command: "var(--neon-yellow-rgb)",
-  hermes: "255, 138, 61",
 };
 
 const PERMISSION_LABELS: Record<string, string> = {

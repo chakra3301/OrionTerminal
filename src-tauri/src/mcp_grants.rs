@@ -140,6 +140,15 @@ mod tests {
         assert!(!scope.permits("orion_fx_get_scene_extra"));
     }
     #[test]
+    fn path_search_never_grants_symbol_or_range_reads() {
+        for grants in [r#"["Glob","Grep"]"#, r#"["orion_search_files","orion_code_search_files"]"#] {
+            let scope = Scope::from_json(Some(grants)).unwrap();
+            assert!(!scope.permits("orion_read_file"));
+            assert!(!scope.permits("orion_code_read_file"));
+        }
+    }
+
+    #[test]
     fn full_server_grants_are_explicit_and_other_servers_are_not_broadened() {
         assert!(Scope::from_json(Some(r#"["mcp__orion"]"#))
             .unwrap()

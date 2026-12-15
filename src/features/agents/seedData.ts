@@ -18,9 +18,10 @@ export const CODEX_CLI_PROVIDER: Provider = {
   name: "OpenAI (ChatGPT subscription)",
   kind: "codex_cli",
   baseUrl: "",
-  // Listed by codex-cli 0.169 (`codex debug models`, 2026-11-25).
+  // Keep the existing first choice for connections without a saved selection.
   models: [
     { id: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
+    { id: "gpt-6.3-astra", label: "GPT-6.3 Astra" },
     { id: "gpt-6.2-astra", label: "GPT-6.2 Astra" },
     { id: "gpt-6.1-terra", label: "GPT-6.1 Terra" },
     { id: "gpt-6.1-sol", label: "GPT-6.1 Sol" },
@@ -43,6 +44,7 @@ export const GEMINI_CLI_PROVIDER: Provider = {
   baseUrl: "",
   models: [
     { id: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro Preview" },
+    { id: "gemini-4-neon", label: "Gemini 4 Neon" },
     { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash" },
     { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash" },
     { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite" },

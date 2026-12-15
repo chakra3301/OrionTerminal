@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 const deps = vi.hoisted(() => ({ reason: vi.fn((): string | null => null), busyIds: [] as string[] }));
 vi.mock("@/store/pluginManagerStore", () => ({ pluginDisableReason: deps.reason, usePluginManager: { getState: () => ({ busyIds: deps.busyIds }) } }));
-vi.mock("@/plugins/builtinApps", () => ({ BUILTIN_APP_PLUGIN_IDS: { orion: "orion", archives: "archives", xdesign: "xdesign", hermes: "hermes", command: "command" } }));
+vi.mock("@/plugins/builtinApps", () => ({ BUILTIN_APP_PLUGIN_IDS: { orion: "orion", archives: "archives", xdesign: "xdesign" } }));
 vi.mock("@/lib/db", () => ({ updateNote: vi.fn(async () => { throw new Error("disk full"); }) }));
 vi.mock("@/lib/embeddingIndexer", () => ({ scheduleReindex: vi.fn() }));
 vi.mock("@/components/workspace/workspaceStore", () => ({ useWorkspace: { getState: () => ({ root: {} }) }, allTabs: () => [] }));
@@ -32,5 +32,5 @@ it("detects XDesign names and documents independent of active save tasks", () =>
 it("warns during startup/plugin transitions and includes known runtime guards", () => {
   deps.busyIds = ["a"]; deps.reason.mockReturnValue("Wait before disabling the plugin.");
   const risks = quitRisks(false); expect(risks.join()).toContain("Startup"); expect(risks.join()).toContain("plugin change");
-  expect(risks).toContain("Wait before quitting."); expect(deps.reason).toHaveBeenCalledTimes(5);
+  expect(risks).toContain("Wait before quitting."); expect(deps.reason).toHaveBeenCalledTimes(3);
 });

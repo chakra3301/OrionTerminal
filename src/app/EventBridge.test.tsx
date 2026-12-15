@@ -215,3 +215,41 @@ it.each(["archives", "xdesign"] as const)("acknowledges native steering for the 
     vi.unstubAllGlobals();
   }
 });
+
+it("forwards delegated lookups and excerpts only to the live run with the editor enabled", async () => {
+  subscriptions.clear();
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const root = createRoot(document.createElement("div"));
+  const { usePluginManager } = await import("@/store/pluginManagerStore");
+  const { bindCodeTask } = await import("@/features/rosie/codeTaskRuns");
+  const prior = usePluginManager.getState();
+  const stop = beginUiRun("inactive-project");
+  const runId = currentUiRun("inactive-project");
+  const handler = vi.fn(async (_kind, payload, guard) => { guard(); return payload; });
+  const unbind = bindCodeTask("inactive-project", handler);
+  const reply = vi.spyOn(ipc, "uiBridgeRespond").mockResolvedValue(undefined);
+  try {
+    await act(async () => root.render(<EventBridge />));
+    for (const entries of subscriptions.values()) for (const entry of entries) entry.ready();
+    const emit = (requestId: string, payload: object) => subscriptions.get("ui:action")![0]!.handle({
+      event:"ui:action",id:1,payload:{kind:"code_read_file",requestId,runId,payload},
+    });
+    usePluginManager.setState({hydrated:true,disabledIds:[]});
+    const lookup = {symbol:"FxEditor"};
+    const excerpt = {path:"editor.tsx",startLine:12,revision:"original"};
+    await act(async () => { emit("lookup", lookup); emit("range", excerpt); });
+    expect(reply).toHaveBeenCalledWith("lookup", true, lookup, null);
+    expect(reply).toHaveBeenCalledWith("range", true, excerpt, null);
+    usePluginManager.setState({disabledIds:["@orion/editor"]});
+    await act(async () => emit("disabled",lookup));
+    expect(reply).toHaveBeenCalledWith("disabled",false,null,expect.stringMatching(/disabled/));
+    stop();
+    await act(async () => emit("expired",lookup));
+    expect(reply).toHaveBeenCalledWith("expired",false,null,expect.stringMatching(/ended|cancelled/));
+    expect(handler).toHaveBeenCalledTimes(2);
+  } finally {
+    await act(async () => root.unmount());
+    unbind(); stop(); usePluginManager.setState(prior);
+    vi.restoreAllMocks(); vi.unstubAllGlobals();
+  }
+});

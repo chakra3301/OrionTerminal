@@ -23,7 +23,7 @@ pub(crate) fn tool_definitions(existing: &Value) -> Vec<Value> {
                 .find(|tool| tool["name"] == original).unwrap().clone();
             schema["name"] = json!(format!("orion_code_{name}"));
             schema["description"] = json!(match name {
-                "read_file" => "Read a text file in the delegated project. Use a project-relative path.",
+                "read_file" => "Use a delegated project-relative path (65,536 characters), or symbol alone for exact TS, TSX and Rust declarations. Read a match with path, startLine and revision. Continue with path and the next fields.",
                 "search_files" => "Find files by relative path substring in the delegated project.",
                 "apply_edit" => "Replace an exact string in a project-relative file and save the edit.",
                 _ => "Create a text file in the delegated project. Use apply_edit for existing files.",
@@ -84,7 +84,7 @@ fn project_root(app: &tauri::AppHandle, target: &Target) -> Result<PathBuf, Stri
     Ok(root)
 }
 
-fn file_path(root: &Path, raw: &str) -> Result<PathBuf, String> {
+pub(crate) fn file_path(root: &Path, raw: &str) -> Result<PathBuf, String> {
     verify_root(root)?;
     let rel = Path::new(raw);
     if raw.is_empty()
@@ -113,7 +113,7 @@ fn file_path(root: &Path, raw: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn verify_root(root: &Path) -> Result<(), String> {
+pub(crate) fn verify_root(root: &Path) -> Result<(), String> {
     if root.canonicalize().ok().as_deref() != Some(root) || !root.is_dir() {
         return Err("The coding task's project folder moved or is unavailable.".into());
     }
@@ -185,6 +185,12 @@ pub async fn rosie_code_begin(
     }
     runs.insert(run_id, run);
     Ok(root_path)
+}
+
+pub(crate) fn active_root(run_id: &str) -> Option<String> {
+    let runs = RUNS.lock().ok()?;
+    let run = runs.get(run_id)?;
+    run.root.to_str().map(str::to_owned)
 }
 
 #[tauri::command]
@@ -494,8 +500,11 @@ pub async fn rosie_code_tool(
     }
     match kind.as_str() {
         "code_read_file" => {
-            let path = file_path(&run.root, arg(&args, "path")?)?;
-            Ok(json!(crate::mcp_server::read_tool_file(&path)?))
+            tokio::task::spawn_blocking(move || {
+                let result = crate::mcp_server::code_reader::read(&run.root, &args)?;
+                if *run.cancelled.borrow() { return Err("Coding task stopped.".into()); }
+                Ok(result)
+            }).await.map_err(|_| "The project read was interrupted.".to_string())?
         }
         "code_search_files" => {
             verify_root(&run.root)?;
@@ -551,6 +560,7 @@ pub async fn rosie_code_open_preview(
 #[cfg(test)]
 mod tests {
     use super::*;
+    mod reader;
 
     struct Project(PathBuf);
 

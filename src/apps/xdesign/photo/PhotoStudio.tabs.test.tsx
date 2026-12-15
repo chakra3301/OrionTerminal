@@ -15,7 +15,7 @@ import { finishGenerationApplication, generationApplication, rejectPhotoGenerati
 import { XDesignApp } from "../XDesignApp";
 import type { PhotoBuildStep } from "../buildPreviewStore";
 import { emptyInfinity } from "../infinity/model";
-import { useInfinity } from "../infinity/runtime";
+import { closeInfinityEditor, useInfinity } from "../infinity/runtime";
 import { serializeGraph } from "../pencil/document";
 import { addPhotoTabs, editImage, runPhotoCommand, usePhotoWorkspace } from "./runtime";
 import { loadImageBitmap } from "../previewImage";
@@ -136,6 +136,8 @@ async function openPartner(mode: "focused" | "inline") {
   expect(panel.parentElement).toBe(document.body);
   expect(panel.querySelector("textarea")?.placeholder).toBe("Ask about this image or describe an edit…");
   expect(panel.textContent).toContain("Portrait");
+  expect(panel.querySelector(".xd-rail-tools, .xd-tool-mode-bar, [aria-label='Cancel tool']")).toBeNull();
+  expect([...panel.querySelectorAll("button")].some(button => button.textContent?.trim() === "Tools")).toBe(false);
   return panel;
 }
 
@@ -161,6 +163,29 @@ it.each(["focused", "inline"] as const)("sends the Photo composite and applies r
   expect(panel.textContent).not.toContain("<photo-edit>");
   await act(async () => panel.querySelector<HTMLButtonElement>('button[aria-label="Hide design partner"]')!.click());
   expect(document.body.querySelector(".xd-claude-rail.floating")).toBeNull();
+});
+
+it("opens a selected Infinity image and targets its own Photo layers automatically", async () => {
+  const panel = await openPartner("inline");
+  const selected = useInfinity.getState().selectedId;
+  await act(async () => closeInfinityEditor());
+  expect(useInfinity.getState().editId).toBeNull();
+  expect(panel.querySelector("textarea")?.placeholder).toContain("selected image");
+  vi.mocked(resolveImageProvider).mockClear();
+  vi.mocked(runPhotoCommand).mockClear();
+  vi.spyOn(ipc, "xdesignSnapshotWrite").mockResolvedValue("/snapshots/photo.png");
+  vi.mocked(dispatchSend).mockReset().mockImplementation(async options => {
+    const turn = await options.checkpoint!();
+    useAppChat.getState().appendDelta("xdesign", '<photo-edit>{"operation":"layer","layer":2,"values":{"visible":true}}</photo-edit>');
+    useAppChat.getState().finishAssistant("xdesign", null, false, turn);
+  });
+  await sendPrompt(panel, "Bring back the hidden adjustment layer");
+  expect(useInfinity.getState().editId).toBe(selected);
+  expect(editImage).toHaveBeenCalledWith(a);
+  expect(dispatchSend).toHaveBeenCalledOnce();
+  expect(vi.mocked(dispatchSend).mock.calls[0]![0].prompt).toContain("Current Photo document");
+  expect(resolveImageProvider).not.toHaveBeenCalled();
+  expect(runPhotoCommand).toHaveBeenCalledExactlyOnceWith("layer.setProps", { visible: true, layer: 2 }, expect.any(Function));
 });
 
 it("shows the plan, fabricates the selected icon replacement, and reports saved layers", async () => {
@@ -194,6 +219,7 @@ it("shows the plan, fabricates the selected icon replacement, and reports saved 
   vi.mocked(isTauri).mockReturnValue(true);
   vi.spyOn(ipc, "xdesignSnapshotWrite").mockResolvedValue("/snapshots/photo.png");
   vi.mocked(dispatchSend).mockReset().mockImplementation(async options => {
+    expect(options.extra?.systemAppend).toContain("Choose and combine the necessary native commands yourself");
     expect(options.extra?.systemAppend).toContain("edit.contentAwareFill");
     expect(options.extra?.systemAppend).toContain("studio.replaceSelectedMark");
     expect(options.prompt).toContain('"selectionBounds":[72,105,80,64]');

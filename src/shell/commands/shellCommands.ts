@@ -1,5 +1,6 @@
 import { registry } from "@/commands/registry";
 import { useShell } from "@/shell/store/useShell";
+import { useStudioLayout } from "@/shell/store/studioLayout";
 
 let installed = false;
 
@@ -14,8 +15,16 @@ export function installShellCommands() {
     group: "View",
     when: () => useShell.getState().focusedWindowId !== null,
     run: () => {
-      const id = useShell.getState().focusedWindowId;
-      if (id) useShell.getState().minimizeWindow(id);
+      const shell = useShell.getState();
+      const id = shell.focusedWindowId;
+      if (!id) return;
+      // WindowX's rail close now closes Studio; keep a way to close the
+      // Browser workspace itself without switching layouts.
+      if (useStudioLayout.getState().layout === "windowx" && shell.windows.some((w) => w.id === id && w.app === "browser")) {
+        shell.closeWindow(id);
+      } else {
+        shell.minimizeWindow(id);
+      }
     },
   });
 

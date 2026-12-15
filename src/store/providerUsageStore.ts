@@ -3,7 +3,7 @@ import { getAppState, setAppState } from "@/lib/db";
 import { serialQueue } from "@/lib/serialQueue";
 import { log } from "@/lib/log";
 import type { Provider } from "@/features/agents/agentTypes";
-import { parseProviderTokens, parseUsageHistory, pruneUsage, type UsageRecord } from "@/features/agents/providerUsage";
+import { hasNativeUsage, parseContextBytes, parseProviderTokens, parseUsageHistory, pruneUsage, type UsageRecord } from "@/features/agents/providerUsage";
 
 const enqueue = serialQueue();
 let loadPromise: Promise<void> | null = null;
@@ -95,9 +95,15 @@ export function observeProviderUsage(event: unknown): void {
   const run = runs.get(e.usage_run_id);
   if (!run) return;
   const tokens = parseProviderTokens(run.record.kind, e.usage);
-  if (!tokens) return;
+  const measured = hasNativeUsage(run.record.kind) && parseContextBytes(e.context_bytes);
+  if (!tokens && !measured) return;
+  if (measured) {
+    const rounds = (run.record.contextBytes ?? []).filter(r => r.round !== measured.round);
+    rounds.push(measured);
+    run.record = { ...run.record, contextBytes: rounds.sort((a, b) => a.round - b.round) };
+  }
   // Replace repeated snapshots by run ID, including totals repeated on the final result.
-  run.record = { ...run.record, tokens, updatedAt: Date.now() };
+  run.record = { ...run.record, tokens: tokens ?? run.record.tokens, updatedAt: Date.now() };
   if (run.record.endedAt != null) flush(run);
   else if (!run.timer) run.timer = setTimeout(() => flush(run), 250);
 }

@@ -12,7 +12,6 @@ import {
 } from "@/apps/xdesign/projectsStore";
 import { useFxStore } from "@/apps/xdesign/fx/fxStore";
 import { toast } from "@/store/toastStore";
-import { useHermes } from "@/store/hermesStore";
 
 // Menubar dropdown definitions. Every item maps to a REAL action — a registry
 // command, a window/shell action, an app-store action, or a document edit
@@ -177,6 +176,27 @@ export function appMenu(): MenuItem[] {
 
 /** Build the dropdown for a given focused app (null = Desktop) + menu name. */
 export function buildMenu(app: AppId | null, name: string): MenuItem[] {
+  if (app === "browser" && name === "Window") return windowMenu();
+
+  if (app === "daw") {
+    if (name === "Window") return windowMenu();
+    const action = (label: string, command: string, hint?: string): MenuItem => ({
+      label, hint,
+      onClick: () => { window.dispatchEvent(new CustomEvent("orion:daw", { detail: command })); },
+    });
+    if (name === "File") return [
+      action("New project", "new", "⌘N"), action("Open project or sequence…", "open", "⌘O"),
+      action("Save project…", "save", "⌘S"), sep, action("Import audio…", "sample"),
+      action("Export WAV…", "wav", "⌘R"), action("Export MIDI…", "midi"),
+    ];
+    if (name === "Edit") return [action("Undo", "undo", "⌘Z"), action("Redo", "redo", "⌘⇧Z")];
+    if (name === "View") return [
+      action("Playlist", "playlist", "F5"), action("Channel rack", "rack", "F6"),
+      action("Piano roll", "piano", "F7"), action("Browser", "browser", "⌥F8"),
+      action("Mixer", "mixer", "F9"), sep, action("Arrange windows", "arrange"),
+    ];
+  }
+
   // Desktop (no focused app).
   if (!app) {
     switch (name) {
@@ -362,24 +382,6 @@ export function buildMenu(app: AppId | null, name: string): MenuItem[] {
         return [...EDIT_BLOCK];
       case "Effect":
         return GLOBAL_VIEW;
-      case "View":
-        return GLOBAL_VIEW;
-    }
-  }
-
-  if (app === "hermes") {
-    switch (name) {
-      case "Board":
-      case "Task":
-        return [
-          {
-            label: "New Task",
-            hint: "⌘N",
-            onClick: () => void useHermes.getState().createTask({ title: "New task", column: "backlog" }),
-          },
-        ];
-      case "Agents":
-        return [cmd("rosie.toggle", "Toggle R.O.S.I.E (orchestrator)")];
       case "View":
         return GLOBAL_VIEW;
     }

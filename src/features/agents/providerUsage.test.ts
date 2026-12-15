@@ -59,3 +59,22 @@ describe("bounded local usage history", () => {
     expect(() => parseUsageHistory({ version: 1, since: now, records: [record({ tokens: { ...record().tokens!, total: Infinity } })] })).toThrow();
   });
 });
+
+describe("numeric request diagnostics", () => {
+  const row = { round: 1, total: 120, instructions: 10, schemas: 30, messages: 60, toolResults: 50, images: 15, framing: 5, snapshot: null, snapshotLimit: 4194304 };
+  function restore(contextBytes: unknown, kind: UsageRecord["kind"] = "custom") {
+    return parseUsageHistory({ version: 1, since: now, records: [{ ...record({ kind, tokens: null }), contextBytes }] }).records[0]!;
+  }
+  it("reloads v1 and projects nested readings onto numeric keys only", () => {
+    const saved = restore([{ ...row, round: 2, input: "private" }, { ...row, prompt: "private", image: "private" }, row]);
+    expect(saved.contextBytes).toEqual([row, { ...row, round: 2 }]);
+    expect(saved.tokens).toBeNull();
+    expect(JSON.stringify(saved)).not.toContain("private");
+    expect(restore([row], "gemini_cli").contextBytes).toBeUndefined();
+  });
+  it("ignores oversize, inconsistent or malformed readings without losing the rest of history", () => {
+    for (const data of [Array(25).fill(row), [{ ...row, round: 25 }], [{ ...row, toolResults: 61 }], [{ ...row, total: 170 }], [{ ...row, messages: "60" }], {}, null]) {
+      expect(restore(data)).toEqual(record({ kind: "custom", tokens: null }));
+    }
+  });
+});

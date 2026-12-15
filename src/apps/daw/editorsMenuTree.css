@@ -1,0 +1,15 @@
+.daw .dw-menu.dw-menu-tree {
+  width: max-content;
+  overscroll-behavior: contain;
+  & button { width: auto; }
+  /* WebKit omits an empty flex-basis from the intrinsic menu width. */
+  & button > span:first-child { flex: none; width: 14px; }
+  & button > span.dw-menu-label { flex: 0 1 auto; min-width: 0; color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  & small { display: flex; align-items: center; gap: 6px; }
+  & [aria-expanded=true]:enabled { color: #f8edcd; background: #465b67; }
+  & button.dw-menu-back {
+    display: none; color: #ffd18b; background: #27343d; font-weight: 600;
+    position: sticky; top: 0; z-index: 1;
+  }
+  &.overlay button.dw-menu-back { display: flex; }
+}

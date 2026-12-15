@@ -120,16 +120,8 @@ function VoiceIndicator() {
   );
 }
 
-export function MenuBar() {
+function MenuClock() {
   const time = useClock();
-  const app = useShell(focusedApp);
-  const descriptors = useAppDescriptors();
-  const descriptor = app ? descriptors.find((candidate) => candidate.id === app) : null;
-  const { openUnder, menu } = useContextMenu();
-
-  const items = descriptor?.menuNames ?? DEFAULT_MENU;
-  const appLabel = descriptor?.name ?? "Desktop";
-
   const clockText = time.toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",
@@ -141,6 +133,21 @@ export function MenuBar() {
     month: "short",
     day: "numeric",
   });
+
+  return <>
+    <span style={{ color: "var(--t-tertiary)" }}>{dateText}</span>
+    <span style={{ color: "var(--t-primary)" }}>{clockText}</span>
+  </>;
+}
+
+export function MenuBar() {
+  const app = useShell(focusedApp);
+  const descriptors = useAppDescriptors();
+  const descriptor = app ? descriptors.find((candidate) => candidate.id === app) : null;
+  const { openUnder, menu } = useContextMenu();
+
+  const items = descriptor?.menuNames ?? DEFAULT_MENU;
+  const appLabel = descriptor?.name ?? "Desktop";
 
   return (
     <div className="ot-menubar">
@@ -183,8 +190,7 @@ export function MenuBar() {
           <SlidersHorizontal size={12} aria-hidden />
           AI · SETTINGS
         </button>
-        <span style={{ color: "var(--t-tertiary)" }}>{dateText}</span>
-        <span style={{ color: "var(--t-primary)" }}>{clockText}</span>
+        <MenuClock />
       </div>
     </div>
   );

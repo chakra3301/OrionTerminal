@@ -1,0 +1,25 @@
+import type { EffectType } from './model'
+
+export const effects: Record<EffectType,string> = {
+  visualizer:'Visualizer',notebook:'NoteBook',notebook2:'NoteBook 2',htmlnote:'HTML NoteBook',
+  edison:'Edison',surface:'Control Surface',xyctrl:'X-Y Controller',xyzctrl:'X-Y-Z Controller',
+  peak:'Peak Controller', formula:'Formula Controller',
+  eq:'Parametric EQ', lowpass:'Low pass', highpass:'High pass', delay:'Stereo delay',
+  reverb:'Reverb', drive:'Distortion', compressor:'Compressor', chorus:'Chorus',
+  limiter:'Limiter', clipper:'Soft clipper', phaser:'Phaser', stereo:'Stereo imager', balance:'Balance',
+  multiband:'Multiband Dynamics', convolver:'Convolver', gate:'Beat Gate', panomatic:'PanOMatic',
+  native:'Native plugin', soundgoodizer:'Soundgoodizer', fastdist:'Fast Dist', waveshaper:'WaveShaper',
+  delay3:'Delay 3', stereoshaper:'Stereo Shaper', flangus:'Flangus', delaybank:'Delay Bank',
+  maximus:'Maximus', lovephilter:'Love Philter', grossbeat:'Gross Beat', pitcher:'Pitcher',
+  filter:'Filter', fastlp:'Fast LP', center:'DC Center',
+  transient:'Transient Processor', blood:'Blood Overdrive', spreader:'Spreader', multicomp:'Multiband Compressor',
+  vocoder:'Vocoder', vocodex:'Vocodex', effector:'Effector',
+  equo:'EQUO', luxeverb:'LuxeVerb',
+  flanger:'Flanger', vintagechorus:'Vintage Chorus', hyperchorus:'Hyper Chorus', splitter:'Frequency Splitter',
+  delay1:'Classic Delay', flphaser:'Phaser', frequencys:'Frequency Shifter',
+  flsend:'Send', bassboost:'Bass Boost', mute2:'Mute 2',
+  wavecandy:'Wave Candy',spectroman:'Spectroman',dbmeter:'dB Meter',pitchshift:'Pitch Shifter',
+  distructor:'Distructor',lowlifter:'Low Lifter',emphasis:'Emphasis',squeeze:'Squeeze',
+  hardcore:'Hardcore',vintagephaser:'Vintage Phaser',
+  transporter:'Transporter',emphasizer:'Emphasizer',scratcher:'Scratcher',
+}

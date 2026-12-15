@@ -1,3 +1,5 @@
+import { scheduledCodeTask } from "./checkEvidence";
+import type { CodeTask } from "./codeTask";
 import { listAllChats } from "@/lib/db";
 import { listFocusedTasks, taskTime, type FocusedTask } from "./focusedTasks";
 import { listScheduledResearch, scheduledApp, type ScheduledResearch } from "./scheduledResearch";
@@ -29,7 +31,7 @@ export function taskPresentation(message: RosieMessage) {
 
 export const taskStatus: Record<string, string> = {
   preparing: "Preparing", starting: "Starting", running: "Running", stopping: "Stopping",
-  paused: "Paused", stopped: "Paused", done: "Completed", failed: "Failed",
+  paused: "Paused", stopped: "Paused", partial: "Partial", done: "Completed", failed: "Failed",
   conflict: "Needs review", "needs-input": "Waiting for input", disconnected: "Disconnected",
   unlinked: "Needs review", "taken-over": "Continued in EMP", idle: "Waiting for result",
   scheduled: "Scheduled", cancelled: "Cancelled", resumable: "Saved resume available", saved: "Saved conversation",
@@ -44,6 +46,7 @@ type RosieTask = {
   state: string;
   updatedAt: number;
   empThreadId?: string;
+  codeTask?: CodeTask | null;
 };
 
 export type RecentTask = RosieTask | FocusedTask | EmpRecentThread;
@@ -69,19 +72,20 @@ async function listRecentRosieTasks(activeChatId: string, activeMessages: RosieM
       const updatedAt = message.taskTiming?.finishedAt ?? message.taskTiming?.startedAt ?? taskTime(message.id, chat.updatedAt);
       if (message.scheduledResearch) {
         const task = scheduled.get(message.id);
-        return task ? [{ source: "rosie", id: task.id, chatId: chat.id, app: scheduledApp[task.kind], target: task.question, state: task.state, updatedAt }] : [];
+        return task ? [{ source: "rosie", id: task.id, chatId: chat.id, app: scheduledApp[task.kind], target: task.question, state: task.state, updatedAt,
+          codeTask: task.kind === "orion" ? scheduledCodeTask(task) : undefined }] : [];
       }
       const task = taskPresentation(message);
       if (!task) {
         if (!prompt || typeof prompt.content !== "string" || !prompt.content.trim()) return [];
         if (!message.pending && !message.interrupted && !message.content.length) return [];
         return [{ source: "rosie", id: message.id, chatId: chat.id, app: "Rosie", target: prompt.content.trim().slice(0, 160),
-          state: message.pending ? chat.id === activeChatId ? "running" : "paused" : message.interrupted ? "paused" : "done", updatedAt }];
+          state: message.pending ? chat.id === activeChatId ? "running" : "paused" : message.interrupted ? "paused" : message.partial ? "partial" : "done", updatedAt }];
       }
       const state = chat.id !== activeChatId && message.pending && ["preparing", "starting", "running", "stopping"].includes(task.state)
         ? "paused" : task.state;
       return [{ source: "rosie", id: message.id, chatId: chat.id, app: task.app, target: task.target ?? chat.title,
-        state, updatedAt, empThreadId: message.empTask?.threadId }];
+        state, updatedAt, codeTask: message.codeTask, empThreadId: message.empTask?.threadId }];
     });
   }));
   return byChat.flat();

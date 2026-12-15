@@ -1,3 +1,5 @@
+import { forWorkflow, PartialRun } from "@/features/agents/workflowBudget";
+import { codeProgress } from "./checkEvidence";
 import { create } from "zustand";
 import { ulid } from "ulid";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -29,6 +31,8 @@ import { archivesWorkVersion, codeWorkVersion, scheduledWorkVersion, websiteWork
 import type { WorkVersion } from "@/features/memory/sharedMemory";
 import { AmbiguousTaskTarget } from "./taskTarget";
 import type { openWorkflowTask } from "@/features/agents/workflowTasks";
+import type { Tab as BrowserTab } from "@/apps/browser/browserSession";
+import { browserCommand } from "./slashCommands";
 
 /** Claude Code stream-json content blocks. The subprocess emits these
  * inside `assistant` events; `user` events carry matching tool_result
@@ -49,6 +53,7 @@ export type RosieMessage = {
   /** UI-only flag: assistant is mid-stream. */
   pending?: boolean;
   interrupted?: boolean;
+  partial?: boolean;
   steering?: boolean;
   website?: WebsiteResult;
   websiteBuild?: WebsiteBuild;
@@ -136,7 +141,7 @@ type RosieState = {
   dismissCompanion: () => void;
   newConversation: () => void;
   forkConversation: (messageId: string) => Promise<void>;
-  send: (text: string) => Promise<void>;
+  send: (text: string, browserTab?: BrowserTab) => Promise<void>;
   resumeSavedRun: () => Promise<void>;
   steeringReady: boolean;
   queuedSteering: string | null;
@@ -157,6 +162,7 @@ const SYSTEM_PROMPT = [
   "You are R.O.S.I.E (Recursive Oracle: Sentient Interface Entity), Orion Studio's central organizer and cross-app collaborator.",
   "Archives 47 holds notes, journals, projects, media and mood boards. Orion is the code editor and terminal. XDesign contains design, image and FX workspaces. Installed apps such as EMP have their own capabilities and authority; inspect exposed tools rather than assuming access.",
   "Start cross-app work with orion_get_context, then retrieve relevant archive/project information. Use the supplied Archives Wiki excerpts when they answer the user's question, and open individual sources when their detail is needed. Use orion_recent_activity for recent events, not as a substitute for reading their source. Recent messages, saved records and retrieved evidence provide continuity. Distinguish user preferences from guesses and never claim to remember information you did not retrieve.",
+  "Use /browse with a brief to run a browser task. A leading URL opens a tab in Rosie’s space. Otherwise Rosie uses the selected tab. Use /browse --visual to include screenshots of the visible page.",
   "Use available app tools to act. The orion_fx_* tools can discover controls, build editable layers, transform/group objects, author events, variables, breakpoints and variations, and render previews. For custom FX shaders, preview, inspect the actual image, refine and commit the preview. Inspect the active project/selection before changing it. Preserve existing work and respect locked objects. If you change a breakpoint or variation, restore the user's context.",
   "For a website or other multi-app request, carry one coherent brief across copy, design, assets, FX and implementation. Keep artifact IDs/paths and source attribution so outputs can be reused in another app. Use a real image generation capability when exposed; do not invent assets or claim generation without it. Use existing filesystem/code tools for implementation and verify the result. Make deliberate typography, palette, spacing and motion choices; avoid generic decoration or unrequested neon.",
   `For an explicit EMP delegation, the user can send ${EMP_TASK_EXAMPLE}. The EMP task card tracks a linked chat and supports Stop, checking progress, and Resume. Shared context includes statuses for linked EMP tasks in the current Rosie chat. Ordinary chat cannot independently start EMP work.`,
@@ -263,7 +269,7 @@ export const useRosie = create<RosieState>((set, get) => ({
   },
   resumeRevision: async (id) => {
     const revision = get().messages.find(message => message.id === id)?.revision;
-    if (get().running || specialistRun || !revision || revision.state === "done") return;
+    if (get().running || specialistRun || !revision || revision.state === "done" || revision.state === "partial") return;
     await runRevisionTurn(id, revision);
   },
 
@@ -344,18 +350,18 @@ export const useRosie = create<RosieState>((set, get) => ({
     }
   },
 
-  send: async (text: string) => {
+  send: async (text: string, browserTab?: BrowserTab) => {
     const value = text.trim();
     if (!value || get().running || specialistRun) return;
     threadLoad++;
     const archivesTarget = get().archivesTarget;
     const codeRequest = codeTaskIntent(value);
     const brief = websiteBrief(value);
-    if (archivesTarget?.destination === "website" && !brief) {
+    if (!browserTab && archivesTarget?.destination === "website" && !brief) {
       set({ error: "Start your website brief with /website, or remove the Archives attachment." });
       return;
     }
-    if (archivesTarget?.destination === "code" && (!codeRequest || codeRequest === "invalid")) {
+    if (!browserTab && archivesTarget?.destination === "code" && (!codeRequest || codeRequest === "invalid")) {
       set({ error: CODE_TASK_HELP });
       return;
     }
@@ -415,8 +421,32 @@ export const useRosie = create<RosieState>((set, get) => ({
       title: s.title || value.slice(0, 80),
       error: null,
       resumableTurnId: null,
-      archivesTarget: null,
+      archivesTarget: browserTab ? s.archivesTarget : null,
     }));
+    const browserBrief = browserCommand(value);
+    if (browserBrief !== null) {
+      const controller = new AbortController();
+      specialistRun = controller;
+      set({ running: true, turnStartedAt: Date.now() });
+      try {
+        await persistThread(true);
+        const { runBrowserTask } = await import("@/apps/browser/browserAgent");
+        const result = await runBrowserTask(browserBrief, {
+          tab: browserTab, signal: controller.signal, onOpen: () => set({ open: false }),
+        });
+        const sources = result.sources.map(source => source.url).join("\n");
+        patchTaskMessage(pendingId, { content: [result.answer, sources].filter(Boolean).join("\n\n"), pending: false });
+      } catch (error) {
+        patchTaskMessage(pendingId, { content: error instanceof Error ? error.message : String(error), pending: false });
+      } finally {
+        try { await persistThread(); }
+        finally {
+          if (specialistRun === controller) specialistRun = null;
+          set({ running: false, turnStartedAt: null });
+        }
+      }
+      return;
+    }
     const empRequest = empTaskIntent(value);
     if (empRequest !== null) {
       if (empRequest === "invalid") {
@@ -560,7 +590,7 @@ export const useRosie = create<RosieState>((set, get) => ({
           if (prompt?.role === "user" && typeof prompt.content === "string") {
             recovered = { turnId: message.id, user: prompt.content, assistant: receipt.answer };
           }
-          return { ...message, content: receipt.answer, pending: false, interrupted: false };
+          return { ...message, content: receipt.answer, pending: false, interrupted: false, partial: !!receipt.partial };
         }
         if (!message.pending) return message;
         repaired = true;
@@ -784,6 +814,7 @@ async function runCodeTaskTurn(initial: CodeTask) {
   specialistRun = controller;
   useRosie.setState({ running: true, specialistCommitting: false, turnStartedAt: Date.now(), stderrLines: [], error: null });
   let task: CodeTask = { ...initial, state: "running", targetChoices: undefined };
+  const workflow = { id: initial.id, chatId: useRosie.getState().threadId };
   let journal: Awaited<ReturnType<typeof openWorkflowTask<CodeWorkflowCheckpoint>>> | undefined;
   let report: string | undefined;
   const update = (text: string, pending: boolean) => patchTaskMessage(task.id, {
@@ -798,13 +829,16 @@ async function runCodeTaskTurn(initial: CodeTask) {
     task = { ...task, target };
     if (task.request.research) {
       const { openWorkflowTask } = await import("@/features/agents/workflowTasks");
-      journal = await openWorkflowTask({ id: task.id, chatId: useRosie.getState().threadId, kind: "archives-code" }, { task });
+      journal = await openWorkflowTask({ ...workflow, kind: "archives-code" }, { task });
       const saved = journal.checkpoint;
+      if (saved.task.id !== task.id || saved.task.target?.projectId !== target.projectId || saved.task.target.rootPath !== target.rootPath) {
+        throw new Error("Reopen the original Orion workspace to continue this task.");
+      }
       task = { ...saved.task, state: "running" };
       report = saved.report;
       if (task.pendingWrite) throw new Error(`Studio closed while saving ${task.pendingWrite}. Inspect the file in Orion before starting another task.`);
       if (report !== undefined) {
-        task = { ...task, state: "done" };
+        task = { ...task, state: saved.task.state === "partial" ? "partial" : "done" };
         update(report, false);
         patchTaskMessage(task.id, { workVersion: await codeWorkVersion(task) });
         await persistThread(true);
@@ -830,7 +864,7 @@ async function runCodeTaskTurn(initial: CodeTask) {
       await persistThread(true);
       const { answer, attachment } = await runArchivesResearch(question, controller.signal, () => {
         update(`Archives is reviewing sources for ${target.projectName}…`, true);
-      }, research.check);
+      }, forWorkflow(research.check, workflow));
       if (!attachment?.sources.length) throw new Error(answer);
       task = { ...task, archives: attachment, researchReport: answer };
       await journal.save({ task });
@@ -843,7 +877,7 @@ async function runCodeTaskTurn(initial: CodeTask) {
       await journal?.save({ task });
       update(status, true);
       await persistThread(true);
-    }, guard.check, !!journal);
+    }, journal ? forWorkflow(guard.check, workflow) : guard.check, !!journal);
     task = { ...task, state: "done" };
     await journal?.save({ task, report });
     update(report, false);
@@ -851,10 +885,19 @@ async function runCodeTaskTurn(initial: CodeTask) {
     await persistThread(true);
   } catch (error) {
     const stopped = controller.signal.aborted;
-    task = { ...task, state: stopped ? "paused" : "failed", targetChoices: error instanceof AmbiguousTaskTarget ? error.choices : undefined };
-    update(stopped ? "Coding task paused. Saved files stay in the project. Resume when you’re ready." :
-      error instanceof Error ? error.message : String(error), false);
-    try { await persistThread(true); } catch {
+    const partial = error instanceof PartialRun && !stopped && !task.pendingWrite;
+    task = { ...task, state: stopped ? "paused" : partial ? "partial" : "failed", targetChoices: error instanceof AmbiguousTaskTarget ? error.choices : undefined };
+    const detail = stopped ? "Coding task paused. Saved files stay in the project. Resume when you’re ready." :
+      partial ? [error.message, codeProgress(task), "Review unfinished work before starting another task."].join("\n\n") :
+      error instanceof Error ? error.message : String(error);
+    update(detail, false);
+    try {
+      if (partial) {
+        await journal?.save({ task, report: detail });
+        patchTaskMessage(task.id, { workVersion: await codeWorkVersion(task) });
+      }
+      await persistThread(true);
+    } catch {
       useRosie.setState({ error: "Studio could not save this coding task’s progress." });
     }
   } finally {
@@ -930,14 +973,15 @@ async function runRevisionTurn(messageId: string, initial: WebsiteRevision) {
       revision = { ...revision, ...patch };
       update(status, true);
       await persistThread(true);
-    }, () => useRosie.setState({ specialistCommitting: true }));
+    }, () => useRosie.setState({ specialistCommitting: true }), useRosie.getState().threadId);
     revision = { ...revision, state: "done", previewBefore: revision.id };
     update(summary, false, result);
     await persistThread(true);
   } catch (error) {
     const stopped = controller.signal.aborted;
-    revision = { ...revision, state: stopped ? "paused" : "failed" };
+    revision = { ...revision, state: stopped ? "paused" : error instanceof PartialRun ? "partial" : "failed" };
     update(stopped ? "Revision paused. Resume to continue from the saved step." :
+      error instanceof PartialRun ? error.message + " The website revision is unfinished. No new revision was applied." :
       error instanceof Error ? error.message : String(error), false);
     try { await persistThread(true); } catch {
       useRosie.setState({ error: "Studio could not save this revision’s progress." });
@@ -980,7 +1024,7 @@ async function runWebsiteTurn(pendingId: string, build: WebsiteBuild) {
     }, specialistCommitting => useRosie.setState({ specialistCommitting }));
     blocks.push({ type: "text", text: answer });
   } catch (error) {
-    state = controller.signal.aborted ? "paused" : "failed";
+    state = controller.signal.aborted ? "paused" : error instanceof PartialRun ? "partial" : "failed";
     blocks.push({ type: "text", text: controller.signal.aborted
       ? "Website build paused. Resume to continue from the last saved step."
       : error instanceof Error ? error.message : String(error) });
@@ -1098,6 +1142,7 @@ async function runSubprocessTurn(pendingMessageId: string, userText: string, res
       }
       if (event.type === "result") {
         confirmed = event.checkpoint_turn_id === pendingMessageId && event.is_error !== true;
+        if (confirmed && event.partial === true) patchTaskMessage(pendingMessageId, { partial: true });
         if (event.is_error === true) resultError = "The selected model failed.";
       }
       handleEvent(pendingMessageId, event);
@@ -1167,7 +1212,7 @@ async function runSubprocessTurn(pendingMessageId: string, userText: string, res
     const current = receipt?.turn_id === pendingMessageId ? receipt : null;
     if (current?.state === "completed") {
       // The native result can commit before the renderer receives its final event.
-      patchTaskMessage(pendingMessageId, { content: current.answer, pending: false });
+      patchTaskMessage(pendingMessageId, { content: current.answer, pending: false, partial: !!current.partial });
     } else {
       const reason = stopped || (error instanceof Error ? error.message : String(error));
       patchTaskMessage(pendingMessageId, { content: interruptedChatMessage(current, reason), pending: false, interrupted: true });
@@ -1202,6 +1247,7 @@ type RosieEvent =
       session_id?: string;
       is_error?: boolean;
       checkpoint_turn_id?: string;
+      partial?: boolean;
     }
   | { type: "stderr"; text?: string }
   | { type: string; [k: string]: unknown };

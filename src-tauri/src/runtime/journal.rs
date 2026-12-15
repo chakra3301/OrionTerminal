@@ -6,12 +6,12 @@ use std::path::Path;
 use tauri::{AppHandle, Manager};
 
 use super::provider::{Msg, ToolCall};
-use super::MAX_ROUNDS;
+use super::{failure_guard::FailureGuard, MAX_ROUNDS};
 
 mod cli;
 pub(crate) use cli::{fx_cli_binding, CliProgress, CliRecoveryRequest, RecoveryConnector, CONTINUE};
 
-const SNAPSHOT_BYTES: usize = 4 * 1024 * 1024;
+pub(super) const SNAPSHOT_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub(super) enum Step {
@@ -72,13 +72,15 @@ pub(super) struct Snapshot<H, T> {
     pub(super) step: Step,
     pub(super) history: H,
     pub(super) answer: T,
+    #[serde(default)]
+    pub(super) guard: FailureGuard,
 }
 
 pub(super) type SavedRun = Snapshot<Vec<Msg>, String>;
 
 pub(crate) struct Journal {
     db: Connection,
-    _lease: Option<File>,
+    _lease: Option<RunLease>,
     chat: String,
     turn: String,
     project: Option<(String, String)>,
@@ -130,7 +132,17 @@ impl Journal {
     }
 }
 
-fn take_lease(path: &Path) -> Result<File, String> {
+struct RunLease(File);
+
+impl Drop for RunLease {
+    fn drop(&mut self) {
+        // A child between fork and exec can still hold a copy of the descriptor.
+        // Closing just our copy would then block an immediate resume.
+        let _ = self.0.unlock();
+    }
+}
+
+fn take_lease(path: &Path) -> Result<RunLease, String> {
     let file = OpenOptions::new()
         .read(true)
         .write(true)
@@ -140,7 +152,7 @@ fn take_lease(path: &Path) -> Result<File, String> {
         .map_err(|_| "Cannot open Orion’s agent run lock")?;
     file.try_lock()
         .map_err(|_| "Another run in this conversation is still active")?;
-    Ok(file)
+    Ok(RunLease(file))
 }
 
 impl Journal {
@@ -178,7 +190,7 @@ impl Journal {
 
     fn new(
         db: Connection,
-        lease: Option<File>,
+        lease: Option<RunLease>,
         chat: &str,
         turn: String,
         binding: Option<String>,
@@ -264,7 +276,7 @@ impl Journal {
         let saved: SavedRun =
             serde_json::from_str(&raw).map_err(|_| "Orion’s saved step could not be read")?;
         if self.binding.as_deref() != Some(&saved.binding) {
-            return Err("Restore the run’s original model, permissions and context, or continue with a new message.".into());
+            return Err("The saved model, permissions, context or tool definitions have changed. Restore the original setup or inspect saved work and continue with a new message. Nothing was replayed.".into());
         }
         if saved.step.round() >= MAX_ROUNDS {
             return Err("This turn reached its tool round limit".into());
@@ -302,15 +314,21 @@ impl Journal {
         Ok(())
     }
 
-    pub(super) fn save_step(
+    #[cfg(test)]
+    fn save_step(&self, step: Step, history: &[Msg], answer: &str, finished_tool: bool) -> Result<(), String> {
+        self.save_progress(step, history, answer, finished_tool, &FailureGuard::default()).map(|_| ())
+    }
+
+    pub(super) fn save_progress(
         &self,
         step: Step,
         history: &[Msg],
         answer: &str,
         finished_tool: bool,
-    ) -> Result<(), String> {
+        guard: &FailureGuard,
+    ) -> Result<Option<usize>, String> {
         if self.binding.is_none() && !finished_tool {
-            return Ok(());
+            return Ok(None);
         }
         let snapshot = self
             .binding
@@ -322,11 +340,13 @@ impl Journal {
                     step,
                     history,
                     answer,
+                    guard: guard.clone(),
                 })
             })
             .transpose()
-            .map_err(|_| "Could not encode Orion’s saved step")?
-            .filter(|json| json.len() <= SNAPSHOT_BYTES);
+            .map_err(|_| "Could not encode Orion’s saved step")?;
+        let size = snapshot.as_ref().map(String::len);
+        let snapshot = snapshot.filter(|json| json.len() <= SNAPSHOT_BYTES);
         // Commit the tool result and advance the cursor in the same write as clearing its in-flight flag.
         let changed = self.db.execute(
             &format!("UPDATE {} SET resume_json = ?3, tool_in_flight = NULL,
@@ -337,18 +357,24 @@ impl Journal {
         if changed != 1 {
             return Err("The conversation changed before saving the run step".into());
         }
-        Ok(())
+        Ok(size)
     }
 
     pub(crate) fn finish(&self, state: &str, answer: &str) -> Result<(), String> {
+        self.finish_outcome(state, answer, false)
+    }
+
+    // Completed checkpoints are never resumable. Keep a terminal marker so
+    // Recent tasks can distinguish a partial report without parsing its prose.
+    pub(super) fn finish_outcome(&self, state: &str, answer: &str, partial: bool) -> Result<(), String> {
         let end = answer.floor_char_boundary(128_000.min(answer.len()));
         let changed = self.db.execute(
             &format!("UPDATE {} SET state = ?3, answer = ?4,
                 tool_in_flight = CASE WHEN ?3 = 'completed' THEN NULL ELSE tool_in_flight END,
-                resume_json = CASE WHEN ?3 = 'completed' OR tool_in_flight IS NOT NULL THEN NULL ELSE resume_json END,
+                resume_json = CASE WHEN ?3 = 'completed' THEN ?5 WHEN tool_in_flight IS NOT NULL THEN NULL ELSE resume_json END,
                 cli_resume_json = NULL
              WHERE chat_id = ?1 AND turn_id = ?2 AND state = 'running'", self.table),
-            params![self.chat, self.turn, state, &answer[..end]],
+            params![self.chat, self.turn, state, &answer[..end], partial.then_some(r#"{"partial":true}"#)],
         ).map_err(|e| format!("Could not save Orion’s final checkpoint: {e}"))?;
         if changed != 1 {
             return Err("The conversation changed before saving the result".into());
@@ -442,6 +468,7 @@ impl ConnectorCheckpoint {
 
 #[cfg(test)]
 mod tests {
+    mod failure_recovery;
     use super::*;
 
     struct Fixture(std::path::PathBuf);
@@ -517,6 +544,27 @@ mod tests {
             name: Some(call.name.clone()),
             response_output: Vec::new(),
         }
+    }
+
+    #[test]
+    fn measured_snapshot_matches_the_stored_utf8_boundary_even_when_too_large_to_resume() {
+        let fixture = Fixture::new();
+        let journal = fixture.journal("scope");
+        journal.start().unwrap();
+        let save = |text: &str| journal.save_progress(
+            Step::Model { round: 2 }, &[], text, false, &FailureGuard::default(),
+        ).unwrap().unwrap();
+        let overhead = save("🪐");
+        let mut answer = format!("🪐{}", "x".repeat(SNAPSHOT_BYTES - overhead));
+        assert_eq!(save(&answer), SNAPSHOT_BYTES);
+        let stored = || journal.db.query_row(
+            "SELECT length(CAST(resume_json AS BLOB)) FROM orion_agent_run_checkpoints",
+            [], |row| row.get::<_, Option<usize>>(0),
+        ).unwrap();
+        assert_eq!(stored(), Some(SNAPSHOT_BYTES));
+        answer.push('x');
+        assert_eq!(save(&answer), SNAPSHOT_BYTES + 1);
+        assert_eq!(stored(), None);
     }
 
     #[test]
@@ -610,6 +658,67 @@ mod tests {
             )
             .unwrap();
         assert_eq!((finished, answer, snapshot), (2, "Done".into(), None));
+    }
+
+    #[test]
+    fn terminal_partial_keeps_a_report_but_never_a_replayable_tool_cursor() {
+        let fixture = Fixture::new();
+        let journal = fixture.journal("scope");
+        journal.start().unwrap();
+        journal.save_step(Step::Model { round: 23 }, &[], "draft", false).unwrap();
+        journal.finish_outcome("completed", "Partial result", true).unwrap();
+        drop(journal);
+        let journal = fixture.journal("scope");
+        let (state,answer,marker): (String,String,String) = journal.db.query_row(
+            "SELECT state,answer,resume_json FROM orion_agent_run_checkpoints", [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        ).unwrap();
+        assert_eq!(state, "completed");
+        assert_eq!(answer, "Partial result");
+        assert_eq!(marker, r#"{"partial":true}"#);
+        assert!(journal.resume(Some("project"), Some("/workspace")).is_err());
+    }
+
+    #[test]
+    fn an_older_reader_binding_requires_fresh_instructions_without_replaying() {
+        use crate::runtime::{Request, policy::RuntimeConfig, tools::ToolDef};
+        let fixture = Fixture::new();
+        let mut request = Request {
+            workflow: None,
+            provider_id: "provider".into(), model: "model".into(), system: "system".into(), ui_run_id: None,
+            config: RuntimeConfig { kind: "custom".into(), key_ref: "ref".into(), endpoint: "local".into() },
+            tools: vec![ToolDef { name:"orion_read_file".into(), description:"Read".into(),
+                parameters: serde_json::json!({"properties":{"path":{"type":"string"}},"required":["path"]}) }],
+        };
+        let original = request.binding("");
+        {
+            let journal = fixture.journal(&original);
+            journal.start().unwrap();
+            journal.save_step(Step::Model { round: 0 }, &[], "", false).unwrap();
+        }
+        let definitions = crate::mcp_server::tool_definitions();
+        let reader = definitions.as_array().unwrap().iter().find(|tool| tool["name"] == "orion_read_file").unwrap();
+        request.tools[0].parameters = reader["inputSchema"].clone();
+        let updated = request.binding("");
+        assert_ne!(updated, original);
+        let error = fixture.journal(&updated).resume(Some("project"), Some("/workspace")).err().unwrap();
+        assert!(error.contains("tool definitions") && error.contains("new message"));
+        assert!(fixture.journal(&original).resume(Some("project"), Some("/workspace")).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn releasing_a_run_unlocks_before_inherited_descriptors_close() {
+        let fixture = Fixture::new();
+        let owner = fixture.journal("scope");
+        let path = fixture.0.with_extension("lease");
+        let inherited = owner._lease.as_ref().unwrap().0.try_clone().unwrap();
+        assert!(take_lease(&path).is_err());
+        drop(owner);
+        let next = take_lease(&path).expect("a completed run must release its lease");
+        drop(inherited);
+        assert!(take_lease(&path).is_err());
+        drop(next);
     }
 
     #[test]

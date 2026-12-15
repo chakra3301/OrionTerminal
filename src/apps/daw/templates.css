@@ -1,0 +1,45 @@
+.daw .dw-dialog:has(.dw-templates){width:min(620px,96%);container-type:inline-size}
+.daw .dw-dialog-body:has(.dw-templates){padding:9px}
+.daw .dw-templates header,.daw .dw-template-settings,.daw .dw-template-delete,
+.daw .dw-template-save label,.daw .dw-template-settings label{display:flex;gap:7px;align-items:center}
+.daw .dw-templates button,.daw .dw-template-save button{gap:5px}
+.daw .dw-templates header{padding-left:5px}
+.daw .dw-templates header button,.daw .dw-templates aside button,.daw .dw-template-settings select{
+  min-height:25px;padding:2px 7px;border-radius:3px;background:var(--dw-metal);color:#deebee;border:1px solid #253037
+}
+.daw .dw-templates aside button[aria-pressed=true]{color:#bbe786}
+.daw .dw-templates :is(header,aside) button:hover{filter:brightness(1.18)}
+.daw .dw-templates main{margin:9px 0;display:grid;grid-template-columns:46% 1fr;gap:1px;background:#202a30;
+  height:clamp(185px,48vh,323px);border:1px solid #202a30;border-radius:4px;overflow:hidden}
+.daw .dw-template-list,.daw .dw-templates aside{overflow:auto;overscroll-behavior:contain;background:#39454d}
+.daw .dw-template-list h4{margin:0;padding:2px 7px;background:#29353d;color:#b3c4cc;letter-spacing:.05em;text-transform:uppercase;font-size:10px}
+.daw .dw-template-list button{width:100%;padding:5px 7px;justify-content:flex-start;color:#dfe7ec;min-height:26px}
+.daw .dw-template-list button span,.daw .dw-template-settings span,.daw .dw-template-strips span{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.daw .dw-template-list button svg{flex:none;color:#a0b2bc}
+.daw .dw-template-list button svg[fill=currentColor]{color:#ffcf81}
+.daw .dw-template-list button small{margin-left:auto;color:#bcc9cf;font-size:10px;white-space:nowrap}
+.daw .dw-template-list button:hover{background:#4e606c}
+.daw .dw-template-list button[aria-selected=true]{background:#566e7b;color:white}
+.daw .dw-template-list p{padding:9px}
+.daw .dw-templates aside{background:#333e45;padding:12px;overflow-wrap:anywhere}
+.daw .dw-templates aside h3{font-size:16px;line-height:1.3;color:#e6f0f0;margin:0 0 4px}
+.daw .dw-templates aside p{color:#c8d3d8}
+.daw .dw-template-stats{color:#95cacc}
+.daw .dw-template-strips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;margin:7px 0 12px}
+.daw .dw-template-strips span{background:#43525c;padding:2px 5px;border-left:4px solid;font-size:11px;border-radius:2px}
+.daw .dw-template-delete{margin:7px 0;color:#b5c3cb}
+.daw .dw-template-delete button:first-child{color:#f6b5ac}
+.daw .dw-template-settings{justify-content:space-between;gap:10px;color:#cbd6db}
+.daw .dw-template-settings label{flex:none}
+.daw .dw-templates .dw-actions{margin-top:9px;flex-wrap:wrap}
+.daw .dw-templates .dw-actions button{padding:4px 8px;min-width:0}
+.daw .dw-templates .dw-actions button:nth-last-child(2){margin-left:auto}
+.daw :is(.dw-templates,.dw-template-save) p[role=alert]{color:#ffd299;margin-top:8px}
+.daw .dw-template-save label{margin-bottom:10px}
+.daw .dw-template-save p{color:#bccbd2}
+@container(max-width:465px){
+  .daw .dw-templates aside{padding:7px}
+  .daw .dw-template-list button small{display:none}
+  .daw .dw-templates .dw-actions{gap:4px}
+  .daw .dw-template-settings{flex-wrap:wrap;gap:5px}
+}

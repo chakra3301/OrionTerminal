@@ -183,6 +183,8 @@ pub fn parse_imagen(v: &Value) -> Result<GeneratedImage, String> {
 /// endpoint. Returns base64 bytes + mime for frontend asset ingestion.
 #[tauri::command]
 pub async fn xdesign_image_gen(
+    app: AppHandle,
+    workflow: Option<crate::runtime::workflow::Workflow>,
     provider_kind: String,
     base_url: String,
     key_ref: String,
@@ -190,7 +192,8 @@ pub async fn xdesign_image_gen(
     prompt: String,
     size: String,
 ) -> Result<GeneratedImage, String> {
-    generate(&provider_kind, &base_url, &key_ref, &model, &prompt, &size).await
+    let budget = crate::runtime::workflow::Budget::open(&app, workflow)?;
+    generate(&provider_kind, &base_url, &key_ref, &model, &prompt, &size, &budget).await
 }
 
 #[derive(Deserialize)]
@@ -216,7 +219,7 @@ pub async fn xdesign_generate_canvas_image(app: AppHandle, request: CanvasImageR
     let journal = Journal::xdesign_image(&app, &request.chat_id, request.turn_id)?;
     let dir = crate::asset::asset_dir(&app)?;
     journal.begin_xdesign_image()?;
-    let image = generate(&request.provider_kind, &request.base_url, &request.key_ref, &request.model, &request.prompt, &request.size)
+    let image = generate(&request.provider_kind, &request.base_url, &request.key_ref, &request.model, &request.prompt, &request.size, &Default::default())
         .await.and_then(decode_canvas_image);
     let (bytes, ext, mime) = match image {
         Ok(image) => image,
@@ -275,9 +278,10 @@ async fn generate(
     model: &str,
     prompt: &str,
     size: &str,
+    budget: &crate::runtime::workflow::Budget,
 ) -> Result<GeneratedImage, String> {
     if provider_kind == "codex_cli" {
-        return crate::codex_subscription::generate_image(prompt, size).await;
+        return crate::codex_subscription::generate_image(prompt, size, budget).await;
     }
 
     let key = crate::provider_keys::read(key_ref).unwrap_or_default();
@@ -308,7 +312,8 @@ async fn generate(
     for (k, v) in headers {
         rb = rb.header(k, v);
     }
-    let resp = rb.send().await.map_err(|e| e.to_string())?;
+    let request = rb.build().map_err(|e| e.to_string())?;
+    let resp = budget.dispatch(|_| Ok(client.execute(request)))?.await.map_err(|e| e.to_string())?;
     let status = resp.status();
     let text = resp.text().await.map_err(|e| e.to_string())?;
     let v: Value = serde_json::from_str(&text).map_err(|_| {

@@ -27,3 +27,10 @@ describe("XDesign Edit menu", () => {
     expect(useFxStore.getState().scene).toBe(edited);
   });
 });
+
+it("exposes window controls for the titleless Orion Browser", () => {
+  const items = buildMenu("browser", "Window");
+  expect(items.map(item => item.type === "separator" ? null : item.label)).toEqual(
+    expect.arrayContaining(["Minimize", "Zoom", "Enter Full Screen", "Close Window"]),
+  );
+});

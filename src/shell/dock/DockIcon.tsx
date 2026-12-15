@@ -10,7 +10,7 @@ export function DockIcon({ glyph, Icon, utility = false, lifted, reduced }: {
   const current = useRef(lifted); current.current = lifted;
   const [fallback, setFallback] = useState(false);
   useEffect(() => {
-    const cv = ref.current, host = cv?.parentElement, x = cv?.getContext("2d");
+    const cv = ref.current, host = cv?.closest("button"), x = cv?.getContext("2d");
     if (!cv || !host || !x) { setFallback(true); return; }
     let disposed = false, frame = 0, cleanup = () => {};
     const src = glyph ?? `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(sourceRef.current!))}`;

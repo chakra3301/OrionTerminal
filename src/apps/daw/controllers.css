@@ -1,0 +1,69 @@
+.daw .dw-dialog:has(.dw-ctrl-link){width:min(464px,95%)}
+.daw .dw-ctrl-link,.daw .dw-ctrl-link label,.daw .dw-ctrl-map>div{display:flex;flex-flow:column;gap:8px;min-width:0}
+.daw .dw-ctrl-link label {gap:3px;flex:1;color:#dae5e8;font-size:11px}
+.daw .dw-ctrl-link strong{color:var(--dw-hilight);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.daw .dw-ctrl-row,.daw .dw-ctrl-map{display:flex;gap:8px;align-items:flex-end}
+.daw .dw-ctrl-map>div{flex:1}
+.daw .dw-ctrl-link .dw-field{font-size:12px;width:100%;height:30px;flex:none}
+.daw .dw-ctrl-link select.dw-field{cursor:pointer}
+.daw .dw-ctrl-link input{font-family:ui-monospace,monospace}
+.daw .dw-ctrl-link .dw-actions{margin-top:3px}
+.daw .dw-ctrl-link .dw-actions button:first-child:nth-last-child(3){margin-right:auto}
+.daw .dw-ctrl-link small{font-size:11px;color:#c1d0d7}
+.daw .dw-ctrl-link [role=alert]{color:#ffb59a}
+.daw .dw-ctrl-chart{background-color:#202c31;background-image:linear-gradient(#7a99a61c 1px,transparent 1px),linear-gradient(90deg,#7a99a61c 1px,transparent 1px);background-size:12.5% 25%;border-radius:3px;box-shadow:var(--dw-groove)}
+.daw .dw-ctrl-link svg{width:40%;height:89px}
+.daw .dw-controller {
+  --ring:#ffbb4d;
+  flex:1 0 auto;display:flex;flex-flow:column;gap:6px;min-width:401px;
+  background:#3b4449;color:#e3ecef;box-shadow:var(--dw-groove);padding:6px;border-radius:3px;font-size:11px
+}
+.daw .dw-controller.peak {min-height:192px}
+.daw .dw-controller.formula {min-height:284px}
+.daw .dw-controller fieldset {
+  display:flex;align-items:center;justify-content:space-evenly;min-width:0;
+  border:1px solid #2c353a;box-shadow:0 1px #62717960;margin:0;padding:4px 4px 6px;
+  background:#434c51;gap:2px;flex:none
+}
+.daw .dw-controller legend {font-weight:600;font-size:11px;padding:0 6px 0 4px;line-height:13px}
+.daw .dw-ctrl-knobs {display:grid;grid-template-columns:4fr 6fr;gap:6px}
+.daw .dw-ctrl-knobs fieldset+fieldset {--ring:#bee769}
+.daw .dw-ctrl-dial,.daw .dw-ctrl-shape {display:flex;flex-flow:column;align-items:center;flex:1;gap:5px;min-width:0}
+.daw .dw-ctrl-dial>span,.daw .dw-ctrl-shape span {font-size:9px;line-height:11px;text-transform:uppercase;letter-spacing:.02em}
+.daw .dw-ctrl-dial>div {
+  position:relative;display:grid;align-items:center;justify-items:center;
+  padding:3px;border-radius:50%;box-shadow:0 1px #85959e42,0 -1px #252f33;
+  background:conic-gradient(from 215deg,#364146 0 var(--start),var(--ring) var(--start) var(--end),#364146 var(--end) 360deg)
+}
+.daw .dw-ctrl-dial .dw-knob>span::before {height:5px;background:var(--ring)}
+.daw .dw-ctrl-shape {position:relative;flex:1.22}
+.daw .dw-ctrl-shape svg {width:92%;height:35px;box-shadow:var(--dw-groove);border-radius:3px;background:#333d43}
+.daw .dw-plugin .dw-ctrl-shape select {inset:0;position:absolute;height:100%;width:100%;opacity:0;cursor:pointer}
+.daw .dw-ctrl-shape:focus-within svg {outline:1px solid var(--ring)}
+.daw .dw-ctrl-scope {flex:1;min-height:66px;position:relative;overflow:hidden}
+.daw .dw-ctrl-scope canvas {position:absolute;inset:0;width:100%;height:100%;display:block}
+.daw .dw-ctrl-scope output {position:absolute;right:8px;bottom:4px;color:#becfcf;font:13px ui-monospace,monospace}
+.daw .dw-ctrl-foot {display:flex;align-items:center;gap:3px;color:#c9d9e2}
+.daw .dw-ctrl-foot i {flex:1}
+.daw .dw-ctrl-foot label {display:flex;align-items:center;gap:6px;padding:0 4px}
+.daw .dw-ctrl-foot .dw-light {width:12px;height:12px}
+.daw .dw-ctrl-foot button:not(.dw-light) {display:flex;align-items:center;gap:4px;font-size:11px;padding:4px 8px;border-radius:2px;background:linear-gradient(#455157,#384146);box-shadow:var(--dw-lip)}
+.daw .dw-ctrl-foot button:hover:not(.dw-light){background:#576570}
+.daw .dw-ctrl-foot button.linked,.daw .dw-ctrl-foot button[aria-pressed=true]:not(.dw-light){color:#ffcd71;background:#283237;box-shadow:var(--dw-groove)}
+.daw .dw-ctrl-foot output{color:#ffca61;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.daw .dw-controller.formula .dw-ctrl-dial{--tone:#bdd779;flex-flow:row;gap:7px;justify-content:center}
+.daw .dw-controller.formula .dw-ctrl-dial.b{--tone:#75bbdf}
+.daw .dw-controller.formula .dw-ctrl-dial.c{--tone:#db799b}
+.daw .dw-controller.formula .dw-ctrl-dial>div{background:#263035}
+.daw .dw-controller.formula .dw-ctrl-dial .dw-knob{background:linear-gradient(155deg,var(--tone),color-mix(in srgb,var(--tone),#161e25 45%))}
+.daw .dw-controller.formula .dw-knob>span::before{background:#ecf4fa;height:4px}
+.daw .dw-controller.formula .dw-ctrl-dial b{pointer-events:none;position:absolute;color:#1a252d;font-size:14px;font-weight:500}
+.daw .dw-controller.formula .dw-ctrl-dial>output{align-self:end;font:12px ui-monospace,monospace;color:#bbccd2}
+.daw .dw-controller .dw-ctrl-expression {display:block;padding:5px 8px}
+.daw .dw-ctrl-expression input.dw-field {display:block;width:100%;font:12px/1.35 ui-monospace,monospace;margin-bottom:5px;color:#e7f4f6}
+.daw .dw-ctrl-notes {position:relative;flex:1;min-height:72px;display:flex;overflow:hidden}
+.daw .dw-ctrl-notes>textarea,.daw .dw-ctrl-notes>div:not(.dw-ctrl-scope){position:absolute;inset:0;width:100%;height:100%;resize:none;border:0;background:#263034da;color:#d9eaf1;padding:8px;font-size:11px;line-height:1.5;overflow:auto}
+@container plugin (max-width:464px){
+  .daw .dw-ctrl-dial>span,.daw .dw-ctrl-shape span {font-size:8px;letter-spacing:-.01em}
+  .daw .dw-controller.peak .dw-ctrl-knobs{gap:3px}
+}

@@ -8,7 +8,7 @@ let registerPromise: Promise<void> | null = null;
 
 export function ensureOrionTheme(): Promise<void> {
   if (registerPromise) return registerPromise;
-  registerPromise = loader.init().then((monaco) => {
+  registerPromise = import("@/lib/monacoRuntime").then(() => loader.init()).then((monaco) => {
     defineEditorThemes(monaco);
     configureTypescript(monaco);
     trackMarkers(monaco);

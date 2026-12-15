@@ -1,0 +1,46 @@
+.daw .dw-sampler-body:has(> .dw-og){padding:4px;gap:4px}
+.daw .dw-og {
+  display:flex;flex:1 0 264px;flex-direction:column;min-width:0;overflow:auto;container-type:inline-size;
+  font-size:11px;font-weight:530;color:#e5eee9;background:linear-gradient(105deg,#41494b,#343d40);
+  border-radius:5px;border:1px solid #14191b;box-shadow:inset 0 1px #70797a,0 1px #717f82;
+}
+.daw .dw-og header,.daw .dw-og-rich,.daw .dw-og-tabs,.daw .dw-og section{
+  display:flex;align-items:center;gap:5px;flex:none;padding:4px 6px;
+}
+.daw .dw-og header b{font-weight:850;letter-spacing:2.3px;color:#ffc87b;margin-right:5px}
+.daw .dw-og header .dw-og-env{flex:none;width:36px;border-radius:3px}
+.daw .dw-og-auto{display:flex;align-items:center;gap:3px;padding:4px 6px;color:#f2c58c;background:#333b3f}
+.daw .dw-og-auto input{font:12px ui-monospace,monospace;text-align:center;flex:1;min-width:35px;height:23px;border-radius:3px;background:#172125;box-shadow:var(--dw-groove);color:#fff3ce}
+.daw .dw-og .dw-og-auto label{flex-direction:row;text-align:center;font-size:10px}
+.daw .dw-og-auto .dw-knob{flex:none}
+.daw .dw-og select{flex:1;min-width:0;background:#1d272a;box-shadow:var(--dw-groove);height:22px;border-radius:3px;color:#e0e7e9;padding:0 5px}
+.daw .dw-og .dw-tool{width:22px;height:22px;flex:none;justify-content:center;padding:0}
+.daw .dw-og-tabs{padding:0;gap:1px;background:#202629}
+.daw .dw-og-tabs button,.daw .dw-og-rich button,.daw .dw-og-env{
+  flex:1;min-width:0;height:22px;background:linear-gradient(#485557,#323b3f);box-shadow:inset 0 1px #566566;
+  font-size:11px;color:#c4d1d6;
+}
+.daw .dw-og button[aria-pressed=true]{color:#ffdb9f;background:#5e4733;box-shadow:inset 0 -2px #ffb764}
+.daw .dw-og-tabs button:hover,.daw .dw-og-rich button:hover,.daw .dw-og-env:hover{filter:brightness(1.25)}
+.daw .dw-og-plot{
+  position:relative;flex:1 0 80px;margin:4px 6px 0;border-radius:3px;overflow:hidden;box-shadow:var(--dw-groove);
+  background:linear-gradient(#a8bcb417 1px,transparent 1px),linear-gradient(90deg,#a8bcb41f 1px,transparent 1px),#152122;
+  background-size:100% 25%,6.25% 100%;
+}
+.daw .dw-og-map{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.daw .dw-og-map polyline{stroke:#f7a952;stroke-width:1.5;fill:none;vector-effect:non-scaling-stroke}
+.daw .dw-og-map polygon{fill:#f7a95228}
+.daw .dw-og-map circle{fill:#fff4d0;stroke:#ce8141;stroke-width:1}
+.daw .dw-og-rich button{flex:0 0 46px;height:18px;border-radius:2px}
+.daw .dw-og-rich input{flex:1;min-width:0;accent-color:#ffb764;cursor:ew-resize;height:15px}
+.daw .dw-og-rich output{min-width:75px;text-align:right}
+.daw .dw-og section{justify-content:space-evenly;padding:5px 3px;gap:0}
+.daw .dw-og section>div{min-width:0;flex:1}
+.daw .dw-og label{display:flex;flex-direction:column;align-items:center;gap:5px;text-transform:capitalize}
+.daw .dw-og .dw-knob{background:linear-gradient(#56676a,#253033);border:2px solid #151f22;box-shadow:0 2px 2px #1c2426,inset 0 1px #96a4a7}
+.daw .dw-og .dw-knob >span::before{background:#ffb964}
+.daw .dw-og output{font-size:10px;color:#ffce8f;line-height:13px;font-variant-numeric:tabular-nums;text-transform:none}
+.daw .dw-og .dw-og-env{border-radius:3px;margin:0 5px}
+@container (max-width:365px){
+  .daw .dw-og-tabs button,.daw .dw-og label{font-size:10px}
+}

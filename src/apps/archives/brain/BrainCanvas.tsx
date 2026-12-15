@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useWindowVisible } from "@/shell/WindowOcclusionContext";
 import { BrainScene, type AtlasForm, type FormState, type NodePose, type SceneConfig } from './scene/BrainScene.js';
 import { buildSceneRecipe } from './sceneRecipe';
 import type { BrainGraph } from './graphBuild';
@@ -8,6 +9,7 @@ export function BrainCanvas({ graph, config, onSelect, onOpen, onFormState, cont
   graph: BrainGraph; config: SceneConfig; onSelect(id: string | null): void; onOpen(id: string): void;
   onFormState(state: FormState): void; controls: React.RefObject<BrainCanvasHandle | null>;
 }) {
+  const visible = useWindowVisible();
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<BrainScene | null>(null);
   const poses = useRef(new Map<string, NodePose>());
@@ -37,6 +39,7 @@ export function BrainCanvas({ graph, config, onSelect, onOpen, onFormState, cont
     };
   }, [graph, controls]);
   useEffect(() => { scene.current?.configure(config); }, [config]);
+  useEffect(() => { scene.current?.setVisible(visible); }, [visible, graph, controls]);
   return <>
     <canvas ref={canvas} className="ar-brain-canvas" tabIndex={0} aria-label="Interactive Brain. Drag a node to move it, drag the background to orbit, Shift-drag to pan, scroll to zoom. Arrow keys select nodes; Enter opens; Home resets." />
     {fallback && <div className="ar-brain-fallback" role="status">Using Studio’s compatible renderer. Your graph and controls are available.</div>}

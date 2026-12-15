@@ -11,12 +11,9 @@ import { internalPluginHost } from "./host";
 import { internalEventRegistry } from "./internalEventRegistry";
 import { internalActionRegistry } from "./internalActionRegistry";
 import { overlayRegistry } from "./overlayRegistry";
-import { COMMAND_CENTER_EVENT_IDS } from "@/apps/command/pluginContributions";
 import { ARCHIVES_CONTRIBUTION_IDS } from "@/apps/archives/pluginContributions";
 import { XDESIGN_CONTRIBUTION_IDS } from "@/apps/xdesign/pluginContributions";
 import { ORION_CONTRIBUTION_IDS } from "@/apps/orion/pluginContributions";
-import { newRun } from "@/apps/command/ccRun";
-import { useCommand } from "@/store/commandStore";
 import { beginUiRun, currentUiRun, revokeUiRun, uiActionGuard } from "@/features/agents/uiActionRuns";
 import { useXDProjects } from "@/apps/xdesign/projectsStore";
 import { useXDesign } from "@/apps/xdesign/store";
@@ -42,21 +39,32 @@ function reset() {
   internalActionRegistry.clear();
   overlayRegistry.clear();
   useShell.setState({ windows: [], focusedWindowId: null, maxZ: 10 });
-  useCommand.setState({ activeRun: null, planning: false, dispatching: false });
 }
 
 beforeEach(reset);
 afterEach(reset);
 
 describe("built-in app plugins", () => {
-  it("hides Command Center and Hermes only from the dock", () => {
+  it("omits retired plugins from the dock, registry, event bridge and commands", () => {
     ensureBuiltinAppPlugins();
-    expect(dockApps(appRegistry.list()).map((app) => app.id)).toEqual(["archives", "orion", "xdesign", "incubator"]);
-    expect(registry.has("app.openCommandCenter")).toBe(true);
-    expect(registry.has("app.openHermes")).toBe(true);
-    expect(appRegistry.has("command")).toBe(true);
-    expect(appRegistry.has("hermes")).toBe(true);
+    expect(dockApps(appRegistry.list()).map((app) => app.id)).toEqual(["archives", "orion", "xdesign", "daw", "browser", "incubator"]);
+    expect(internalEventRegistry.has("command-center.event.stream")).toBe(false);
+    expect(registry.has("app.openCommandCenter")).toBe(false);
+    expect(registry.has("app.openHermes")).toBe(false);
+    expect(appRegistry.has("command")).toBe(false);
+    expect(appRegistry.has("hermes")).toBe(false);
   });
+  it("launches a single music workspace and closes it on plugin deactivation", async () => {
+    ensureBuiltinAppPlugins();
+    expect(registry.ownerOf("app.openDAW")).toBe(BUILTIN_APP_PLUGIN_IDS.daw);
+    await registry.run("app.openDAW");
+    await registry.run("app.openDAW");
+    expect(useShell.getState().windows.map(w => w.app)).toEqual(["daw"]);
+    expect(deactivateBuiltinAppPlugin(BUILTIN_APP_PLUGIN_IDS.daw)).toEqual([]);
+    expect(registry.has("app.openDAW")).toBe(false);
+    expect(useShell.getState().windows).toEqual([]);
+  });
+
   it("autosaves webpage-only edits through the project queue without a canvas mutation", async () => {
     vi.useFakeTimers();
     const id = "01ARZ3NDEKTSV4RRFFQ69G5FAZ";
@@ -104,12 +112,12 @@ describe("built-in app plugins", () => {
       "archives",
       "orion",
       "xdesign",
-      "command",
-      "hermes",
+      "daw",
+      "browser",
       "incubator",
     ]);
-    expect(appRegistry.ownerOf("hermes")).toBe(BUILTIN_APP_PLUGIN_IDS.hermes);
-    expect(registry.ownerOf("app.openHermes")).toBe(BUILTIN_APP_PLUGIN_IDS.hermes);
+    expect(appRegistry.ownerOf("browser")).toBe(BUILTIN_APP_PLUGIN_IDS.browser);
+    expect(registry.ownerOf("app.openBrowser")).toBe(BUILTIN_APP_PLUGIN_IDS.browser);
     expect(registry.ownerOf("note.quickCapture")).toBe(BUILTIN_APP_PLUGIN_IDS.archives);
     expect(internalActionRegistry.ownerOf(ARCHIVES_CONTRIBUTION_IDS.openNoteAction)).toBe(
       BUILTIN_APP_PLUGIN_IDS.archives,
@@ -119,7 +127,6 @@ describe("built-in app plugins", () => {
   it("deactivating Archives removes its UI, commands, actions, events, and note tabs", () => {
     ensureBuiltinAppPlugins();
     const windowId = useShell.getState().openApp("archives");
-    useCommand.setState({ activeRun: null });
     useWorkspace.getState().openTab({ kind: "note", noteId: "note-1" });
     expect(overlayRegistry.ownerOf(ARCHIVES_CONTRIBUTION_IDS.askOverlay)).toBe(
       BUILTIN_APP_PLUGIN_IDS.archives,
@@ -181,40 +188,6 @@ describe("built-in app plugins", () => {
     expect(useShell.getState().windows.some((windowState) => windowState.id === windowId)).toBe(false);
   });
 
-  it("deactivating Command Center removes its app, command, event handlers, and window", () => {
-    ensureBuiltinAppPlugins();
-    const windowId = useShell.getState().openApp("command");
-    useCommand.setState({
-      activeRun: newRun("run-1", "profile-1", "channel-1"),
-    });
-    internalEventRegistry.dispatch("cc:event", {
-      runId: "run-1",
-      event: { kind: "assistant", text: 47 },
-    });
-    expect(useCommand.getState().activeRun?.text).toBe("");
-    internalEventRegistry.dispatch("cc:event", {
-      runId: "run-1",
-      event: { kind: "assistant", text: "before disable" },
-    });
-    expect(useCommand.getState().activeRun?.text).toBe("before disable");
-    expect(internalEventRegistry.ownerOf(COMMAND_CENTER_EVENT_IDS.stream)).toBe(
-      BUILTIN_APP_PLUGIN_IDS.command,
-    );
-
-    expect(deactivateBuiltinAppPlugin(BUILTIN_APP_PLUGIN_IDS.command)).toEqual([]);
-    expect(appRegistry.has("command")).toBe(false);
-    expect(registry.has("app.openCommandCenter")).toBe(false);
-    expect(internalEventRegistry.has(COMMAND_CENTER_EVENT_IDS.stream)).toBe(false);
-    expect(internalEventRegistry.has(COMMAND_CENTER_EVENT_IDS.exit)).toBe(false);
-    expect(useShell.getState().windows.some((windowState) => windowState.id === windowId)).toBe(false);
-
-    internalEventRegistry.dispatch("cc:event", {
-      runId: "run-1",
-      event: { kind: "assistant", text: "after disable" },
-    });
-    expect(useCommand.getState().activeRun?.text).toBe("before disable");
-  });
-
   it("Incubator owns its Dock/Spotlight descriptor, command and disposable window", () => {
     ensureBuiltinAppPlugins();
     expect(appRegistry.ownerOf("incubator")).toBe(BUILTIN_APP_PLUGIN_IDS.incubator);
@@ -226,15 +199,4 @@ describe("built-in app plugins", () => {
     expect(useShell.getState().windows.some((w) => w.app === "incubator")).toBe(false);
   });
 
-  it("deactivating Hermes removes its app, command, and open window", () => {
-    ensureBuiltinAppPlugins();
-    const windowId = useShell.getState().openApp("hermes");
-    expect(useShell.getState().windows.some((windowState) => windowState.id === windowId)).toBe(true);
-
-    expect(deactivateBuiltinAppPlugin(BUILTIN_APP_PLUGIN_IDS.hermes)).toEqual([]);
-    expect(appRegistry.has("hermes")).toBe(false);
-    expect(registry.has("app.openHermes")).toBe(false);
-    expect(useShell.getState().windows.some((windowState) => windowState.app === "hermes")).toBe(false);
-    expect(() => useShell.getState().openApp("hermes")).toThrow(/unknown or disabled app/);
-  });
 });
