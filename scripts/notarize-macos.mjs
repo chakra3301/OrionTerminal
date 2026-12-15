@@ -59,6 +59,7 @@ function verifyApp(app) {
     requireValue(run("plutil", "-extract", key, "raw", plist) === expected, "Unexpected " + key);
   }
   const binary = join(app, "Contents/MacOS/orion-terminal");
+  requireValue(realpathSync(binary) === binary && lstatSync(binary).isFile(), "Expected a regular executable inside Studio.");
   requireValue(run("lipo", "-archs", binary) === "arm64", "Expected an Apple Silicon build.");
   requireValue(!run("find", app, "-type", "f", "(", "-perm", "+111", "-o", "-name", "*.dylib", ")", "!", "-path", binary),
     "Review nested code and sign it inside out before signing this bundle.");
@@ -81,11 +82,20 @@ function packageImage(source, hash, target, identity, team) {
     run("hdiutil", "convert", input, "-format", "UDRW", "-o", writable);
     withImage(writable, true, app => {
       verifyApp(app);
+      // The image may have less space free than codesign needs to rewrite the executable.
+      const stagedApp = join(scratch, "Orion Studio.app");
+      run("ditto", app, stagedApp);
+      verifyApp(stagedApp);
       if (identity) {
         run("codesign", "--force", "--sign", identity, "--options", "runtime", "--timestamp",
-          "--entitlements", join(tauri, "DeveloperID.entitlements"), app);
-        verifyID(app, team);
+          "--entitlements", join(tauri, "DeveloperID.entitlements"), stagedApp);
+        verifyID(stagedApp, team);
       }
+      // Reuse the space occupied by the executable on the disposable working image.
+      rmSync(join(app, "Contents/MacOS/orion-terminal"));
+      run("ditto", stagedApp, app);
+      verifyApp(app);
+      if (identity) verifyID(app, team);
     });
     run("hdiutil", "convert", writable, "-format", "UDZO", "-o", target);
     if (identity) {

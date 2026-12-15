@@ -27,6 +27,8 @@ npm run release:mac -- --team "$TEAM_ID" --out "$OUTPUT" "$INPUT" "$SHA256"
 
 The check rehearses the disk conversion using a temporary copy. It checks the original hash, disk integrity, Finder layout, bundle ID, versions, executable, architecture and signature. It does not require credentials or contact the notary service.
 
+The source image may have too little free space for `codesign` to rewrite the executable. Both modes copy the app into a temporary directory on the release Mac, then put it back on the working image and verify it again. Only the signing pass replaces the signature.
+
 The signing pass uses Hardened Runtime, a secure timestamp and the [audio input entitlement](../../src-tauri/DeveloperID.entitlements) for Rosie dictation. The current app has a single executable. Review and sign any new helpers or frameworks before extending the script to support them. Following [Apple’s packaging guidance](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution), the script signs the app and the disk image, then submits the outer DMG once.
 
 ## Resume and publish
