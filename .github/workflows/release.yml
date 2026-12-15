@@ -80,6 +80,9 @@ jobs:
           rm -rf src-tauri/target/aarch64-apple-darwin/release/bundle
           npm run tauri build -- --target aarch64-apple-darwin
 
+      - name: Check beta app inventory
+        run: node scripts/check-beta-package.mjs "$PWD/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Orion Studio.app/Contents/MacOS/orion-terminal"
+
       - name: Verify packaged MCP grants without a model or user profile
         run: |
           test "$(uname -m)" = arm64

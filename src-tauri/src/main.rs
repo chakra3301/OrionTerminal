@@ -2,7 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    #[cfg(not(xdesign_app))]
+    #[cfg(studio_daw)]
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--orion-daw-audio-unit")) {
         orion_terminal_lib::daw_au::helper()
     }

@@ -37,6 +37,7 @@ Use the source tag to reproduce a particular version. Older GitHub releases are 
 
 | Milestone | Source | Scope |
 | --- | --- | --- |
+| Beta 3 · December 2026 | [`v0.2.0-beta.3`](https://github.com/chakra3301/OrionTerminal/tree/v0.2.0-beta.3) | [Mac download and release notes](releases/v0.2.0-beta.3.md) · Archives 47, Orion, XDesign and Browser |
 | Beta 2 · December 2026 | [`v0.2.0-beta.2`](https://github.com/chakra3301/OrionTerminal/tree/v0.2.0-beta.2) | [Mac download and release notes](releases/v0.2.0-beta.2.md) · WindowX, Browser, DAW, search and agent updates |
 | Alpha v1 · November 2026 | [`v0.1.0-alpha.v1`](https://github.com/chakra3301/OrionTerminal/tree/v0.1.0-alpha.v1) | [Integrated Studio checkpoint](releases/v0.1.0-alpha.v1.md) with Welcome, Atlas, Infinity and Rosie |
 | Alpha 2 · November 2026 | [`v0.1.0-alpha.2`](https://github.com/chakra3301/OrionTerminal/tree/v0.1.0-alpha.2) | [Orion Studio rename and editor updates](releases/v0.1.0-alpha.2.md) |

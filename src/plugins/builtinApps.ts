@@ -1,3 +1,4 @@
+import { developmentDaw } from "./developmentApps";
 import { lazy } from "react";
 import { Archive, Atom, AudioLines, Code2, Palette } from "lucide-react";
 import { BrowserIcon } from "@/apps/browser/BrowserIcon";
@@ -17,7 +18,7 @@ export const BUILTIN_APP_PLUGIN_IDS = {
   xdesign: "@orion/xdesign",
   incubator: "@orion/incubator",
   browser: "@orion/browser",
-  daw: "@orion/daw",
+  ...(developmentDaw ? { daw: "@orion/daw" } : {}),
 } as const;
 
 export const BUILTIN_APP_DESCRIPTORS: readonly AppDescriptor[] = [
@@ -36,7 +37,7 @@ export const BUILTIN_APP_DESCRIPTORS: readonly AppDescriptor[] = [
     menuNames: ["File", "Edit", "View", "Window"],
     openCommand: { id: "app.openBrowser", label: "Open Orion Browser", keywords: ["browser", "web", "rosie", "tabs"] },
   },
-  {
+  ...(developmentDaw ? [{
     id: "daw",
     name: "Orion DAW",
     order: 32,
@@ -54,7 +55,7 @@ export const BUILTIN_APP_DESCRIPTORS: readonly AppDescriptor[] = [
       label: "Open Orion DAW",
       keywords: ["daw", "fl studio", "flp", "beats", "audio", "music", "sequencer", "midi", "piano roll", "mixer"],
     },
-  },
+  } satisfies AppDescriptor] : []),
   {
     id: "incubator",
     name: "Incubator",
@@ -189,14 +190,14 @@ export const BUILTIN_APP_PLUGIN_CATALOG: readonly BuiltinAppPluginInfo[] = [
     capabilities: ["Browsing", "Rosie tab sharing"],
     disableable: true,
   },
-  {
-    pluginId: BUILTIN_APP_PLUGIN_IDS.daw,
+  ...(developmentDaw ? [{
+    pluginId: "@orion/daw",
     appId: "daw",
     version: "0.1.0",
     description: "Sequence beats and melodies, arrange clips, mix effects and export your music.",
     capabilities: ["Audio", "Sequencing", "MIDI", "FLP import"],
     disableable: true,
-  },
+  } satisfies BuiltinAppPluginInfo] : []),
   {
     pluginId: BUILTIN_APP_PLUGIN_IDS.incubator,
     appId: "incubator",
@@ -237,6 +238,7 @@ export function builtinAppDescriptor(appId: string): AppDescriptor | undefined {
 
 function pluginFor(descriptor: AppDescriptor): InternalPlugin {
   const pluginId = BUILTIN_APP_PLUGIN_IDS[descriptor.id as keyof typeof BUILTIN_APP_PLUGIN_IDS];
+  if (!pluginId) throw new Error(`Missing built-in plugin for ${descriptor.id}`);
   return {
     id: pluginId,
     activate: ({ pluginId: ownerId, subscriptions }) => {

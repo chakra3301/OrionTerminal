@@ -4,7 +4,7 @@
 
 # Orion Studio
 
-**An open-source Mac workspace for notes, code, design, music and browsing.**
+**An open-source Mac workspace for notes, code, design and browsing.**
 
 [Website](https://orionterminal.app) · [Standalone apps](#standalone-apps) · [Build from source](#getting-started) · [User guide](BETA.md) · [Documentation](docs/README.md) · [Contribute](CONTRIBUTING.md)
 
@@ -13,9 +13,9 @@
 
 </div>
 
-> **[Download Orion Studio 0.2.0 Beta 2 for Apple Silicon](https://github.com/chakra3301/OrionTerminal/releases/download/v0.2.0-beta.2/Orion-Studio_aarch64.dmg)**
+> **[Download Orion Studio 0.2.0 Beta 3 for Apple Silicon](https://github.com/chakra3301/OrionTerminal/releases/download/v0.2.0-beta.3/Orion-Studio_aarch64.dmg)**
 >
-> Ad hoc signed, without Apple notarization. Back up your work before upgrading. [Read the release notes and verify the download](docs/releases/v0.2.0-beta.2.md).
+> Ad hoc signed, without Apple notarization. Back up your work before upgrading. [Read the release notes and verify the download](docs/releases/v0.2.0-beta.3.md).
 
 ## Inside Studio
 
@@ -26,7 +26,6 @@ Keep a reference board open while editing a project, or switch to a full-screen 
 | **[Archives 47](src/apps/archives)** | Link notes, keep a journal, explore connections in Brain and collect images or 3D models on mood boards. |
 | **[Orion](src/apps/orion)** | Open a project folder, edit code in Monaco, preview a site and run commands in the integrated terminal. Review Git changes and connect optional language servers. |
 | **[XDesign](src/apps/xdesign)** | Arrange designs on the Infinity canvas, edit photos, draw in Pencil and open linked FX scenes to refine motion. |
-| **[Orion DAW](src/apps/daw)** | Build patterns, arrange clips, edit MIDI notes and mix audio. |
 | **[Orion Browser](src/apps/browser)** | Keep personal tabs and Rosie’s web research in separate spaces. |
 
 **Rosie** keeps conversations and tasks across sessions and can work with a shared wiki in Archives. Choose Claude, ChatGPT/Codex, Gemini or a configured API or local model in **Control Panel → Providers**. You can set a default and override it per tool. [Provider support varies](docs/setup-and-verification.md#capability-matrix). Inline edits and Tab completion require an Anthropic API key.
@@ -52,7 +51,7 @@ Use a Mac with Apple Silicon, Xcode Command Line Tools, [Node.js](https://nodejs
 ### Build the beta
 
 ```sh
-git clone --depth 1 --branch v0.2.0-beta.2 https://github.com/chakra3301/OrionTerminal.git
+git clone --depth 1 --branch v0.2.0-beta.3 https://github.com/chakra3301/OrionTerminal.git
 cd OrionTerminal
 npm ci
 npm run doctor -- --strict

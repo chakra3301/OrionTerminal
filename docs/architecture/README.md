@@ -2,7 +2,7 @@
 
 [Repository map](../repo-map.md) · [System design](system-design.md) · [Performance plan](performance-plan.md) · [Development setup](../../CONTRIBUTING.md#local-development)
 
-Orion Studio runs a **single native Mac window** with a React desktop inside it. The main webview runs the editors, DAW and Browser controls. Web content uses separate native views. The apps share the shell, commands and local services. Rust hosts the window, native operations and subprocesses. Editing local work does not require an AI account or a running room server.
+Orion Studio runs a **single native Mac window** with a React desktop inside it. The main webview runs the editors and Browser controls. Web content uses separate native views. The apps share the shell, commands and local services. Rust hosts the window, native operations and subprocesses. Editing local work does not require an AI account or a running room server.
 
 ## Runtime boundaries
 
@@ -16,8 +16,6 @@ flowchart TB
     Desktop --> Apps
     Desktop --> Plugin
     Apps <--> State
-    Apps --> Audio["Web Audio"]
-    Apps --> Sessions[("DAW IndexedDB")]
     Desktop <--> State
   end
   subgraph Host["Tauri host"]
@@ -32,7 +30,6 @@ flowchart TB
   SQL --> DB[("orion.db")]
   Rust --> DB
   Rust --> Pages["Browser WKWebViews"]
-  Rust --> MIDI["CoreMIDI, capture and audio plug-ins"]
   Rust --> Disk["Projects and assets"]
   Rust --> Services["CLIs, language servers and APIs"]
   Broker --> Grants["Granted resources"]
@@ -47,7 +44,7 @@ The diagram follows the main data paths. The host page mediates plugin requests.
 3. **Registration.** [Built-in descriptors](../../src/plugins/builtinApps.ts) supply app IDs, lazy React components, window sizes, dock metadata and open commands. The [plugin manager](../../src/store/pluginManagerStore.ts) activates enabled apps through the [internal host](../../src/plugins/host.ts). Registrations belong to a plugin so deactivation can dispose of its commands and handlers.
 4. **Opening a window.** [WindowX](../../src/shell/store/studioLayout.ts) is the default layout. The app rail, dock and Spotlight use the [app registry](../../src/plugins/appRegistry.ts). For example, `app.openOrion` calls `useShell.openApp("orion")`. [useShell](../../src/shell/store/useShell.ts) restores or focuses an existing window, or creates one from the descriptor. [Shell](../../src/shell/Shell.tsx) renders [WindowFrame](../../src/shell/WindowFrame.tsx) with a per-window error boundary.
 
-**If an app is missing**, check its enabled state and registry entry first. [Fresh profiles](../../src/lib/firstLaunchDefaults.ts) enable Archives 47, Orion, XDesign, Orion DAW and Orion Browser. Incubator starts disabled. Command Center and Hermes are outside the active registry. Restoring a session filters out unavailable apps and clamps saved geometry to the current viewport.
+**If an app is missing**, check its enabled state and registry entry first. [Fresh profiles](../../src/lib/firstLaunchDefaults.ts) enable Archives 47, Orion, XDesign and Orion Browser. Incubator starts disabled. Command Center and Hermes are outside the active registry. Restoring a session filters out unavailable apps and clamps saved geometry to the current viewport.
 
 ## Who owns what
 
@@ -57,7 +54,7 @@ The diagram follows the main data paths. The host page mediates plugin requests.
 | Notes, journal, media and knowledge graph | [Archives 47](../../src/apps/archives/) | [NoteEditor](../../src/features/notes/NoteEditor.tsx) also opens in Orion. Both views use the same [notes store](../../src/store/notesStore.ts). |
 | Code, project and terminal | [Orion](../../src/apps/orion/) | Monaco buffers live in [tabsStore](../../src/store/tabsStore.ts). File writes, Git, pseudo-terminals and language servers run natively. |
 | Design, Photo, web and FX | [XDesign](../../src/apps/xdesign/) | The [project store](../../src/apps/xdesign/projectsStore.ts) coordinates editors. [Infinity boards](../../src/apps/xdesign/infinity/model.ts) can carry an FX scene or reference a photo. Native Photo owns layered image data. |
-| Audio and MIDI | [Orion DAW](../../src/apps/daw/) | Sequencing and mixing use Web Audio. The Mac host provides [MIDI](../../src-tauri/src/daw_midi.rs), [audio plug-ins](../../src-tauri/src/daw_au.rs) and [file access](../../src-tauri/src/daw_files.rs). |
+| Audio and MIDI (development only) | [Orion DAW](../../src/apps/daw/) | The [development flag](../../src/plugins/developmentApps.ts) is off in release builds. Only the [debug host](../../src-tauri/build.rs) builds [MIDI](../../src-tauri/src/daw_midi.rs), [audio plug-ins](../../src-tauri/src/daw_au.rs) and [file access](../../src-tauri/src/daw_files.rs). |
 | Tabs and web pages | [Orion Browser](../../src/apps/browser/) | React controls tabs and navigation. [Rust](../../src-tauri/src/orion_browser.rs) connects them to [WKWebView](../../src-tauri/src/orion_browser.m). |
 | Assistants and automation | [Rosie](../../src/features/rosie/), [shared agents](../../src/features/agents/), [Command Center](../../src/apps/command/), [Hermes](../../src/apps/hermes/) | Shared chat has multiple provider routes. The unregistered Command Center and Hermes apps use Pi and Claude respectively. See [AI routing](system-design.md#shared-ai-turns). |
 | Imports and extensions | [Incubator](../../src/apps/incubator/), [community runtime](../../src/plugins/communityRuntime.ts) | Intake reviews packages. Plugin Manager controls activation. Community views use sandboxed frames and a [native broker](../../src-tauri/src/plugin_runtime.rs). |

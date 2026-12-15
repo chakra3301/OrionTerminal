@@ -76,6 +76,8 @@ design/  docs/                  Design source, guides and engineering notes
 
 ## DAW and Browser
 
+Orion Browser ships in the beta. The DAW is development-only. To work on it locally, use `VITE_ORION_DAW=1 npm run tauri dev`. The [frontend switch](../src/plugins/developmentApps.ts) requires development mode. The [native build](../src-tauri/build.rs) excludes the DAW modules, helper and handlers from release builds.
+
 | Task | Start here | Follow through |
 | --- | --- | --- |
 | Sequencing, playback or mixer | [DawApp](../src/apps/daw/DawApp.tsx) → [audio](../src/apps/daw/audio.ts) | [Mixer](../src/apps/daw/audioMixer.ts), [native plug-ins](../src-tauri/src/daw_au.rs), [capture](../src-tauri/src/daw_capture.rs) |

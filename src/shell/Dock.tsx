@@ -1,3 +1,4 @@
+import { developmentDaw } from "@/plugins/developmentApps";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Search, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
@@ -75,8 +76,8 @@ export const Dock = memo(function Dock({ placement = "bottom" }: { placement?: "
   const items: Item[] = [
     ...apps.map((app) => ({
       id: app.id, name: app.name, Icon: app.dock.Icon, coachId: `app-${app.id}`,
-      // Browser and DAW supply SVG silhouettes; DockIcon uses it as the shared canvas mask.
-      glyph: app.id === "browser" || app.id === "daw" ? undefined : appGlyph(app.id),
+      // Browser supplies its own silhouette for the canvas mask.
+      glyph: app.id === "browser" || (developmentDaw && app.id === "daw") ? undefined : appGlyph(app.id),
       color: app.id === "browser" ? "var(--dock-crimson)" : fixedDockAccent(app.accent),
       active: activeIds.has(app.id), onClick: () => handleDockClick(app.id),
     })),

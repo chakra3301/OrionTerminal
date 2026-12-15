@@ -1,3 +1,4 @@
+import { developmentDaw } from "@/plugins/developmentApps";
 import type { MenuItem } from "@/components/ContextMenu";
 import { registry } from "@/commands/registry";
 import { useShell, type AppId } from "@/shell/store/useShell";
@@ -178,7 +179,7 @@ export function appMenu(): MenuItem[] {
 export function buildMenu(app: AppId | null, name: string): MenuItem[] {
   if (app === "browser" && name === "Window") return windowMenu();
 
-  if (app === "daw") {
+  if (developmentDaw && app === "daw") {
     if (name === "Window") return windowMenu();
     const action = (label: string, command: string, hint?: string): MenuItem => ({
       label, hint,

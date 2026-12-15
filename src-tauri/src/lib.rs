@@ -21,22 +21,23 @@ mod quit_guard;
 #[cfg(target_os = "macos")]
 mod quit_guard_macos;
 mod fs_ops;
-#[cfg(not(xdesign_app))]
+#[cfg(studio_daw)]
 pub mod daw_au;
-#[cfg(not(xdesign_app))]
+#[cfg(studio_daw)]
 mod daw_capture;
-#[cfg(not(xdesign_app))]
+#[cfg(studio_daw)]
 mod daw_encode;
-#[cfg(not(xdesign_app))]
+#[cfg(studio_daw)]
 mod daw_files;
-#[cfg(not(xdesign_app))]
+#[cfg(studio_daw)]
 mod daw_library;
+#[cfg(studio_daw)]
 mod daw_keys;
-#[cfg(not(xdesign_app))]
+#[cfg(studio_daw)]
 mod flex_catalog;
-#[cfg(not(xdesign_app))]
+#[cfg(studio_daw)]
 mod daw_midi;
-#[cfg(not(xdesign_app))]
+#[cfg(studio_daw)]
 mod daw_midi_out;
 mod fx_tool_output;
 mod fs_watch;
@@ -530,28 +531,51 @@ pub fn run() {
             fs_ops::count_files,
             fs_ops::save_file_atomic,
             fs_ops::write_file_base64,
+            #[cfg(studio_daw)]
             daw_au::daw_audio_unit,
+            #[cfg(studio_daw)]
             daw_capture::daw_input_devices,
+            #[cfg(studio_daw)]
             daw_capture::daw_capture_start,
+            #[cfg(studio_daw)]
             daw_capture::daw_capture_poll,
+            #[cfg(studio_daw)]
             daw_capture::daw_capture_finish,
+            #[cfg(studio_daw)]
             daw_files::daw_read_file,
+            #[cfg(studio_daw)]
             daw_files::daw_write_file,
+            #[cfg(studio_daw)]
             daw_files::daw_decode_audio,
+            #[cfg(studio_daw)]
             daw_encode::daw_encode_audio,
+            #[cfg(studio_daw)]
             daw_library::daw_music_library,
+            #[cfg(studio_daw)]
             daw_library::daw_visual_image,
+            #[cfg(studio_daw)]
             daw_keys::daw_keys_bank,
+            #[cfg(studio_daw)]
             flex_catalog::daw_flex_catalog,
+            #[cfg(studio_daw)]
             daw_midi::daw_midi_start,
+            #[cfg(studio_daw)]
             daw_midi::daw_midi_stop,
+            #[cfg(studio_daw)]
             daw_midi::daw_midi_clock_watch,
+            #[cfg(studio_daw)]
             daw_midi_out::daw_midi_clock_list,
+            #[cfg(studio_daw)]
             daw_midi_out::daw_midi_clock_open,
+            #[cfg(studio_daw)]
             daw_midi_out::daw_midi_out_list,
+            #[cfg(studio_daw)]
             daw_midi_out::daw_midi_out_open,
+            #[cfg(studio_daw)]
             daw_midi_out::daw_midi_out_send,
+            #[cfg(studio_daw)]
             daw_midi_out::daw_midi_out_panic,
+            #[cfg(studio_daw)]
             daw_midi_out::daw_midi_out_close,
             fs_ops::analysis_work_dir,
             fs_ops::path_exists,

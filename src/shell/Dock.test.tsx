@@ -31,7 +31,7 @@ const button = (name: string) => host.querySelector<HTMLButtonElement>(`[aria-la
 it.each(["bottom", "rail"] as const)("renders the approved %s order with accessible names, coach marks, and no native tooltips", (placement) => {
   act(() => root.render(<Dock placement={placement} />));
   expect([...host.querySelectorAll("button")].map((el) => el.getAttribute("aria-label"))).toEqual([
-    "Archives 47", "Orion", "XDesign", "Orion DAW", "Orion Browser", "Incubator", "R.O.S.I.E (⌘L)", "Spotlight (⌘K)", "Control Panel (⌘,)",
+    "Archives 47", "Orion", "XDesign", "Orion Browser", "Incubator", "R.O.S.I.E (⌘L)", "Spotlight (⌘K)", "Control Panel (⌘,)",
   ]);
   expect(host.querySelectorAll("button[title]")).toHaveLength(0);
   expect(button("Archives 47").dataset.coach).toBe("app-archives");
@@ -84,7 +84,7 @@ it.each(["bottom", "rail"] as const)("puts community apps before Rosie in the %s
   appRegistry.register("community", { ...BUILTIN_APP_DESCRIPTORS[0]!, id: "community:app", name: "Community", order: 1000, dock: { ...BUILTIN_APP_DESCRIPTORS[0]!.dock, Icon: Blocks } });
   act(() => root.render(<Dock placement={placement} />));
   const items = [...host.querySelectorAll("button")];
-  expect(items.slice(6, 9).map((el) => el.dataset.dockId)).toEqual(["community:app", "rosie", "spotlight"]);
+  expect(items.slice(-4, -1).map((el) => el.dataset.dockId)).toEqual(["community:app", "rosie", "spotlight"]);
   expect(button("Community").querySelector("svg")).not.toBeNull();
 });
 

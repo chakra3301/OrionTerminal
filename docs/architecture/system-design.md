@@ -15,7 +15,7 @@ A Studio window can show edits before they reach disk. To diagnose a missing cha
 | Imported media | SQLite asset metadata points to files or bundles under the app data directory. | [assetsStore](../../src/store/assetsStore.ts) calls [asset.rs](../../src-tauri/src/asset.rs) to copy bytes before inserting a row. Check both steps. |
 | Orion source code | Files in the user's project directory | [File buffers](../../src/store/tabsStore.ts) track working text and the last saved baseline. [Workspace layout](../../src/components/workspace/workspaceStore.ts) tracks tabs and splits. |
 | XDesign | `xdesign.projects` indexes `xdesign.project.<id>` and `xdesign.fx.<id>` in `app_state`. Design documents can reference native image versions. | [Project registry](../../src/apps/xdesign/projectsStore.ts), [history](../../src-tauri/src/xdesign_history.rs), [Photo bundles](../../src-tauri/src/xdesign_photo_bundle.rs) |
-| Orion DAW | IndexedDB `orion-daw` stores sessions and catalog entries. Exported projects live separately on disk. | [DAW persistence](../../src/apps/daw/persistence.ts), [file commands](../../src-tauri/src/daw_files.rs) |
+| Orion DAW (development only) | IndexedDB `orion-daw` stores sessions and catalog entries. Exported projects live separately on disk. | [DAW persistence](../../src/apps/daw/persistence.ts), [file commands](../../src-tauri/src/daw_files.rs) |
 | Orion Browser | `browser.session` in SQLite `app_state` stores tab and history data. WebKit manages website data. | [Session state](../../src/apps/browser/browserSession.ts), [native browser](../../src-tauri/src/orion_browser.m) |
 | Provider access | SQLite stores provider settings and key references. API keys use OS keychain entries. Subscription CLIs manage their own login state. | [Native provider policy](../../src-tauri/src/runtime/policy.rs), [provider keys](../../src-tauri/src/provider_keys.rs), [Anthropic key](../../src-tauri/src/api_key.rs), [CLI auth](../../src-tauri/src/cli_auth.rs) |
 
@@ -72,6 +72,8 @@ The queue orders saves from this editor. Another process can still change a file
 | Portable `.xdesign` file | [Project files](../../src/apps/xdesign/projectFiles.ts) flush and validate the design before [native archive export](../../src-tauri/src/xdesign_archive.rs). | Opening an archive stages a fresh project identity. Check both archive validation and registry publication. |
 
 ### DAW projects and browser sessions
+
+Beta 3 excludes the DAW renderer and native audio commands. The shell skips unavailable apps when it restores a layout. Existing session data stays on disk.
 
 - **DAW.** [Persistence](../../src/apps/daw/persistence.ts) commits session data and a catalog entry together. If a write fails, a temporary session can remain in memory. Export the project before quitting. A SQLite restore does not restore the session library. [Clock listeners](../../src/apps/daw/midiClockInput.ts) use session IDs so a late [CoreMIDI disconnect](../../src-tauri/src/daw_midi.rs) cannot stop a newer listener.
 - **Browser.** [Session restore](../../src/apps/browser/browserSession.ts) validates saved tabs and history and tracks active tabs separately for personal and Rosie spaces. URL cleanup removes recognized credential parameters. [BrowserApp](../../src/apps/browser/BrowserApp.tsx) coordinates visibility and geometry with the [native host](../../src-tauri/src/orion_browser.rs). When investigating a blank tab, check the active space, selected tab and native view visibility together.

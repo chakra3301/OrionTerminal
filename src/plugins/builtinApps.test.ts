@@ -4,6 +4,7 @@ import { useShell } from "@/shell/store/useShell";
 import { appRegistry } from "./appRegistry";
 import {
   BUILTIN_APP_PLUGIN_IDS,
+  BUILTIN_APP_PLUGIN_CATALOG,
   deactivateBuiltinAppPlugin,
   ensureBuiltinAppPlugins,
 } from "./builtinApps";
@@ -47,21 +48,24 @@ afterEach(reset);
 describe("built-in app plugins", () => {
   it("omits retired plugins from the dock, registry, event bridge and commands", () => {
     ensureBuiltinAppPlugins();
-    expect(dockApps(appRegistry.list()).map((app) => app.id)).toEqual(["archives", "orion", "xdesign", "daw", "browser", "incubator"]);
+    expect(dockApps(appRegistry.list()).map((app) => app.id)).toEqual(["archives", "orion", "xdesign", "browser", "incubator"]);
     expect(internalEventRegistry.has("command-center.event.stream")).toBe(false);
     expect(registry.has("app.openCommandCenter")).toBe(false);
     expect(registry.has("app.openHermes")).toBe(false);
     expect(appRegistry.has("command")).toBe(false);
     expect(appRegistry.has("hermes")).toBe(false);
   });
-  it("launches a single music workspace and closes it on plugin deactivation", async () => {
+  it("keeps DAW out of the beta, including saved windows and launch commands", () => {
     ensureBuiltinAppPlugins();
-    expect(registry.ownerOf("app.openDAW")).toBe(BUILTIN_APP_PLUGIN_IDS.daw);
-    await registry.run("app.openDAW");
-    await registry.run("app.openDAW");
-    expect(useShell.getState().windows.map(w => w.app)).toEqual(["daw"]);
-    expect(deactivateBuiltinAppPlugin(BUILTIN_APP_PLUGIN_IDS.daw)).toEqual([]);
+    expect(appRegistry.has("daw")).toBe(false);
     expect(registry.has("app.openDAW")).toBe(false);
+    expect(BUILTIN_APP_PLUGIN_CATALOG.some(info => info.appId === "daw")).toBe(false);
+    expect(() => useShell.getState().openApp("daw")).toThrow(/unknown or disabled/);
+    const saved = {
+      id: "previous-session", app: "daw", x: 0, y: 0, w: 900, h: 600, z: 1,
+      minimized: false, maximized: false, fullscreen: false,
+    };
+    expect(useShell.getState().restoreWindows([saved], saved.id)).toBe(false);
     expect(useShell.getState().windows).toEqual([]);
   });
 
@@ -112,7 +116,6 @@ describe("built-in app plugins", () => {
       "archives",
       "orion",
       "xdesign",
-      "daw",
       "browser",
       "incubator",
     ]);

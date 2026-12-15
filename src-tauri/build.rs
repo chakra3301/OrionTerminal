@@ -7,6 +7,12 @@ fn main() {
         Ok("orion") => println!("cargo:rustc-cfg=orion_app"),
         _ => {}
     }
+    println!("cargo:rustc-check-cfg=cfg(studio_daw)");
+    let studio_daw = std::env::var("PROFILE").as_deref() == Ok("debug")
+        && std::env::var("ORION_APP_TARGET").unwrap_or_default().is_empty();
+    if studio_daw {
+        println!("cargo:rustc-cfg=studio_daw");
+    }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         use std::process::Command;
         let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
@@ -15,6 +21,9 @@ fn main() {
         let arch = if arch == "aarch64" { "arm64" } else { &arch };
         let mut objects = Vec::new();
         for name in ["rosie_web_capture", "orion_browser", "studio_window_chrome", "daw_midi", "daw_midi_out", "daw_au", "daw_capture", "daw_au_plugins"] {
+            if !studio_daw && name.starts_with("daw_") {
+                continue;
+            }
             let cpp = name == "daw_au_plugins";
             let source = format!("src/{name}.{}", if cpp { "mm" } else { "m" });
             let object = out.join(format!("{name}.o"));
@@ -40,6 +49,10 @@ fn main() {
             objects.push(object);
             println!("cargo:rerun-if-changed={source}");
         }
+        // ar replaces named members but retains omitted ones on incremental builds.
+        if archive.exists() {
+            std::fs::remove_file(&archive).expect("replace the native object archive");
+        }
         let archived = Command::new("xcrun")
             .args(["ar", "crs"])
             .arg(&archive)
@@ -49,10 +62,12 @@ fn main() {
         assert!(archived.success(), "archive the macOS WebKit objects");
         println!("cargo:rustc-link-search=native={}", out.display());
         println!("cargo:rustc-link-lib=static=orion_webkit");
-        for header in ["daw_pitch.h", "daw_au_plugins.h", "daw_au_vst3.hpp", "daw_au_clap.hpp"] {
-            println!("cargo:rerun-if-changed=src/{header}");
+        if studio_daw {
+            for header in ["daw_pitch.h", "daw_au_plugins.h", "daw_au_vst3.hpp", "daw_au_clap.hpp"] {
+                println!("cargo:rerun-if-changed=src/{header}");
+            }
+            println!("cargo:rustc-link-lib=c++");
         }
-        println!("cargo:rustc-link-lib=c++");
         println!("cargo:rustc-link-lib=framework=AppKit");
         println!("cargo:rustc-link-lib=framework=QuartzCore");
         println!("cargo:rustc-link-lib=framework=WebKit");

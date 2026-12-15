@@ -8,16 +8,14 @@ Read [PLAN.md](PLAN.md) for the rebuild plan and [design/](design/DESIGN.md) for
 
 ## Summary
 
-**Orion Studio** is a Mac desktop with in-canvas windows, a dock, Spotlight (⌘K) and Rosie. Five apps are enabled on fresh profiles.
+**Orion Studio** is a Mac desktop with in-canvas windows, a dock, Spotlight (⌘K) and Rosie. Four apps are enabled on fresh profiles.
 
 - **Archives 47** manages notes, journal entries, media, mood boards and the Brain graph.
 - **Orion** edits code with Monaco, preview, terminal, Git and AI assistance.
 - **XDesign** combines Design, Photo, websites and FX on the Infinity canvas.
-
-- **Orion DAW** handles audio, MIDI, sequencing and mixing.
 - **Orion Browser** hosts personal and Rosie tabs in native webviews.
 
-Incubator is optional. Command Center and Hermes are present in source but absent from the [built-in registry](src/plugins/builtinApps.ts). See [first-launch defaults](src/lib/firstLaunchDefaults.ts).
+Orion DAW is development-only. Release builds exclude its UI and native commands. Incubator is optional. Command Center and Hermes are present in source but absent from the [built-in registry](src/plugins/builtinApps.ts). See [first-launch defaults](src/lib/firstLaunchDefaults.ts).
 
 "Orion Studio" is the product. "Orion" is the editor app inside it. **Never reuse `OrionTerminal` as a component name.**
 
