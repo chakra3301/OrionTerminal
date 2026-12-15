@@ -220,10 +220,10 @@
       }
     ]
   },
-  "dompurify@3.4.17": {
+  "dompurify@3.5.1": {
     "license": "(MPL-2.0 OR Apache-2.0)",
     "selectedLicense": "Apache-2.0",
-    "reason": "Select the Apache-2.0 alternative explicitly offered by DOMPurify 3.4.17. The published package contains the complete Apache LICENSE and alternative LICENSE-MPL, collected directly without modifying either.",
+    "reason": "Select the Apache-2.0 alternative explicitly offered by DOMPurify 3.5.1. The published package contains the complete Apache LICENSE and alternative LICENSE-MPL, collected directly without modifying either.",
     "files": []
   }
 }

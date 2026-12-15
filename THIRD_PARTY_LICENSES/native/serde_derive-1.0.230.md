@@ -1,4 +1,4 @@
-# serde_derive@1.0.229
+# serde_derive@1.0.230
 
 Declared license: MIT OR Apache-2.0
 

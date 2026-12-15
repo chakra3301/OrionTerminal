@@ -1,4 +1,4 @@
-# pin-project-lite@0.2.17
+# pin-project-lite@0.2.19
 
 Declared license: Apache-2.0 OR MIT
 

@@ -1,9 +1,9 @@
 {
   "target": "aarch64-apple-darwin",
   "scope": "Selected native normal/build graph; build-only crates conservatively included",
-  "cargoLockSha256": "7ad559675f31f3b13edb019ee4ca91251799a02e89240ed176f4fc8bbfd61b57",
+  "cargoLockSha256": "fc3a458062fac9465d0c67e0cf2b1f4bfc821f9061a991d7d65c2b9a87b59546",
   "cargoManifestSha256": "7d97f055830813fa4e731b9f6e180dc2c5b17fe867522a9331b1aff23c0aceca",
-  "npmLockSha256": "afefdeb9d0bd58b281c0646943914b9a7b6463e6e6aa9ea48f4bcc94aff30169",
+  "npmLockSha256": "fd1a5d90e8abf614a7d23d86d70428e0ab0f5698b4c68abc105e81b5bee42cbe",
   "native": [
     {
       "name": "adler2",
@@ -2059,11 +2059,11 @@
     },
     {
       "name": "pin-project-lite",
-      "version": "0.2.17",
+      "version": "0.2.19",
       "license": "Apache-2.0 OR MIT",
-      "crateSha256": "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd",
-      "notice": "THIRD_PARTY_LICENSES/native/pin-project-lite-0.2.17.md",
-      "noticeSha256": "0c14010f828d997f813a40347aa3ae21a23f212ef6b5ba23540f1f0f780be15e"
+      "crateSha256": "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe",
+      "notice": "THIRD_PARTY_LICENSES/native/pin-project-lite-0.2.19.md",
+      "noticeSha256": "a78b28c350ffe3d62b1448bba0fe4501ca9add6d7505e324e6e98ac80b8353cc"
     },
     {
       "name": "pkg-config",
@@ -2491,11 +2491,11 @@
     },
     {
       "name": "serde",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "license": "MIT OR Apache-2.0",
-      "crateSha256": "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba",
-      "notice": "THIRD_PARTY_LICENSES/native/serde-1.0.229.md",
-      "noticeSha256": "10aa50c926c1886c9178a44cd1ac1c1fcefe362281a84ad5f5f7a1cbc7615d9f"
+      "crateSha256": "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9",
+      "notice": "THIRD_PARTY_LICENSES/native/serde-1.0.230.md",
+      "noticeSha256": "d3862c373b50323a049f2bdf2359feaf74d9938db9c709cf757a7137953a3787"
     },
     {
       "name": "serde-untagged",
@@ -2507,19 +2507,19 @@
     },
     {
       "name": "serde_core",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "license": "MIT OR Apache-2.0",
-      "crateSha256": "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48",
-      "notice": "THIRD_PARTY_LICENSES/native/serde_core-1.0.229.md",
-      "noticeSha256": "34c83897624d1320ac30d2fa53137a77d4df8d53fb9df2cb1833cff0785c92d6"
+      "crateSha256": "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28",
+      "notice": "THIRD_PARTY_LICENSES/native/serde_core-1.0.230.md",
+      "noticeSha256": "7ad1a43b112a92054e4055dadc1604c1821d59728d7271afde2a31e9f37b5e09"
     },
     {
       "name": "serde_derive",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "license": "MIT OR Apache-2.0",
-      "crateSha256": "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348",
-      "notice": "THIRD_PARTY_LICENSES/native/serde_derive-1.0.229.md",
-      "noticeSha256": "8782715b955a553008866192096a755ba9eca11bb72445108334223d83f16732"
+      "crateSha256": "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e",
+      "notice": "THIRD_PARTY_LICENSES/native/serde_derive-1.0.230.md",
+      "noticeSha256": "4370bee66eca6afa9feee522aa74e5f10a78c285cf231a3bb529d647d7d36f68"
     },
     {
       "name": "serde_derive_internals",
@@ -2531,11 +2531,11 @@
     },
     {
       "name": "serde_json",
-      "version": "1.0.151",
+      "version": "1.0.157",
       "license": "MIT OR Apache-2.0",
-      "crateSha256": "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14",
-      "notice": "THIRD_PARTY_LICENSES/native/serde_json-1.0.151.md",
-      "noticeSha256": "35aac2b7f195bb6497ed484caed275fae8d84e0838b755f3fcbaf4b58bb1e385"
+      "crateSha256": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc",
+      "notice": "THIRD_PARTY_LICENSES/native/serde_json-1.0.157.md",
+      "noticeSha256": "6bd7b0272efc4f35024a574903ea76711c98f6d967a727019a0e572dfd7a6da5"
     },
     {
       "name": "serde_repr",

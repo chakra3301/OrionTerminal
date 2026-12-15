@@ -1,8 +1,8 @@
-# serde_core@1.0.229
+# serde_json@1.0.157
 
 Declared license: MIT OR Apache-2.0
 
-Repository: https://github.com/serde-rs/serde
+Repository: https://github.com/serde-rs/json
 
 ## LICENSE-APACHE
 
